@@ -1326,6 +1326,17 @@ async function reloadBase() {
   setGenLabel();
   return true;
 }
+
+/* home-screen apps keep old code in memory: if a newer version was published, reload the page */
+const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
+async function checkCodeVersion() {
+  if (!CODE_V) return;
+  try {
+    const html = await (await fetch(location.pathname + "?cv=" + Date.now(), { cache: "no-store" })).text();
+    const v = (html.match(/(?:app|esoccer)\.js\?v=([A-Za-z0-9]+)/) || [])[1];
+    if (v && v !== CODE_V) location.reload();
+  } catch (e) { /* offline: keep going */ }
+}
 async function liveTick(manual) {
   if (LIVE.busy) return;
   LIVE.busy = true; paintLive("updating…");
@@ -1363,11 +1374,12 @@ function paintLive(msg) {
 }
 function startLive() {
   $("#meta").insertAdjacentHTML("afterbegin", `<span id="live-st">connecting…</span><button class="theme-btn" id="refresh-btn" type="button">Refresh</button>`);
-  $("#refresh-btn").addEventListener("click", () => liveTick(true));
+  $("#refresh-btn").addEventListener("click", () => { checkCodeVersion(); liveTick(true); });
   liveTick(true);
+  checkCodeVersion();
   setInterval(() => { if (!document.hidden) liveTick(false); }, 30000);
 
-  const resume = () => { if (!document.hidden && LIVE.on && Date.now() - (LIVE.last || 0) > 10000) liveTick(true); };
+  const resume = () => { if (!document.hidden) checkCodeVersion(); if (!document.hidden && LIVE.on && Date.now() - (LIVE.last || 0) > 10000) liveTick(true); };
   document.addEventListener("visibilitychange", resume);
   window.addEventListener("pageshow", (e) => { if (e.persisted) resume(); });
   window.addEventListener("focus", resume);
