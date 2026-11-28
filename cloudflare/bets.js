@@ -83,20 +83,29 @@ async function kalshi(sign, path, query) {
   if (!r.ok) throw new Error("Kalshi " + path + " " + r.status + " " + (await r.text()).slice(0, 200));
   return r.json();
 }
-async function marketInfo(ticker) {
-  var r = await fetch(KAPI + KBASE + "/markets/" + encodeURIComponent(ticker));
+var PUB = { headers: { "User-Agent": "radar-live-bets/1.0", "Accept": "application/json" } };
+async function marketInfo(ticker, sign) {
+  // public endpoints need a User-Agent from Cloudflare; fall back to the signed request
+  var get = async function (path) {
+    var r0 = await fetch(KAPI + KBASE + path, PUB);
+    if (r0.ok) return r0.json();
+    if (sign) { try { return await kalshi(sign, path, ""); } catch (e) { return null; } }
+    return null;
+  };
+  var mj = await get("/markets/" + encodeURIComponent(ticker));
+  var r = { ok: !!mj, json: async function () { return mj; } };
   if (!r.ok) return null;
   var m = (await r.json()).market || {};
   var ev = null;
   if (m.event_ticker) {
-    var e = await fetch(KAPI + KBASE + "/events/" + encodeURIComponent(m.event_ticker));
-    if (e.ok) ev = (await e.json()).event || null;
+    var ej = await get("/events/" + encodeURIComponent(m.event_ticker));
+    ev = ej ? ej.event || null : null;
   }
   var slug = "market";
   var series = (ev && ev.series_ticker) || String(ticker).split("-")[0];
-  var sr = await fetch(KAPI + KBASE + "/series/" + encodeURIComponent(series));
-  if (sr.ok) {
-    var title = ((await sr.json()).series || {}).title || "";
+  var sj = await get("/series/" + encodeURIComponent(series));
+  if (sj) {
+    var title = (sj.series || {}).title || "";
     slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "market";
   }
   return { m: m, ev: ev, slug: slug };
@@ -108,12 +117,13 @@ function sportOf(ticker, ev) {
 function describe(ticker, side, info) {
   var m = info ? info.m : {};
   var ev = info ? info.ev : null;
-  var game = (ev && ev.title) || m.title || ticker;
+  // "eSoccer: Palmeiras (Vini) vs Flamengo (Bradley)" -> "Palmeiras (Vini) vs Flamengo (Bradley)"
+  var game = ((ev && ev.title) || m.title || ticker).replace(/^[A-Za-z ]+:\s*/, "");
   var pickName = m.yes_sub_title || m.subtitle || m.title || ticker;
   var pick = side === "yes" ? pickName : "NO on " + pickName;
   var sp = sportOf(ticker, ev);
   // same pattern as the Radar pages: kalshi.com/markets/<series>/<slug of series title>/<event>
-  var evt = (m && m.event_ticker) || (ev && ev.event_ticker) || "";
+  var evt = (m && m.event_ticker) || (ev && ev.event_ticker) || String(ticker).split("-").slice(0, 2).join("-");
   var link = "https://kalshi.com/markets/" + sp.series.toLowerCase() + (evt ? "/" + ((info && info.slug) || "market") + "/" + evt.toLowerCase() : "");
   return { game: game, pick: pick, side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
 }
@@ -170,7 +180,11 @@ async function confidence(ticker, side, priceC, d) {
     if (!m) return null;
     var suffix = String(ticker).split("-")[2] || "";
     var name = (d.side || "").replace(/^(YES|NO) /, "");
-    var p = suffix === "TIE" ? m.md : name === m.a ? m.ma : name === m.b ? m.mb : null;
+    var inPar = (name.match(/\(([^)]+)\)/) || [])[1];
+    if (inPar) name = inPar;
+    var code = function (n) { return String(n || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); };
+    var isA = name === m.a || code(m.a) === suffix, isB = name === m.b || code(m.b) === suffix;
+    var p = suffix === "TIE" ? m.md : isA ? m.ma : isB ? m.mb : null;
     if (p == null) return null;
     if (side === "no") p = 1 - p;
     var edge = p - priceC / 100;
@@ -218,7 +232,7 @@ export async function checkBets(env) {
   for (var k in groups) {
     var g = groups[k];
     if (st.pending[g.ticker] && st.pending[g.ticker].side === g.side) continue;  // already announced
-    var d = describe(g.ticker, g.side, await marketInfo(g.ticker));
+    var d = describe(g.ticker, g.side, await marketInfo(g.ticker, sign));
     var price = g.w ? Math.round(g.px / g.w) + "¢" : null;
     var conf = await confidence(g.ticker, g.side, g.w ? g.px / g.w : null, d);
     var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "");
