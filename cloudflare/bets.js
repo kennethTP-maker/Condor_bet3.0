@@ -44,9 +44,18 @@ function pemToPkcs8(pem) {
   var algo = new Uint8Array([48, 13, 6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 1, 5, 0]);
   return der(48, concat([version, algo, der(4, raw)]));
 }
+async function importKey(pem) {
+  var algo = { name: "RSA-PSS", hash: "SHA-256" };
+  var text = pem.replace(/\\n/g, "\n");
+  var body = b64ToBytes(text.replace(/-----[^-]+-----/g, "").replace(/[^A-Za-z0-9+\/=]/g, ""));
+  // the header may be missing or not match the content: try both encodings
+  try { return await crypto.subtle.importKey("pkcs8", body, algo, false, ["sign"]); } catch (e) { /* try PKCS#1 */ }
+  var version = new Uint8Array([2, 1, 0]);
+  var rsa = new Uint8Array([48, 13, 6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 1, 5, 0]);
+  return crypto.subtle.importKey("pkcs8", der(48, concat([version, rsa, der(4, body)])), algo, false, ["sign"]);
+}
 async function signer(env) {
-  var key = await crypto.subtle.importKey("pkcs8", pemToPkcs8(String(env.KALSHI_PRIVATE_KEY)),
-    { name: "RSA-PSS", hash: "SHA-256" }, false, ["sign"]);
+  var key = await importKey(String(env.KALSHI_PRIVATE_KEY));
   return async function (method, path) {
     var ts = String(Date.now());
     var data = new TextEncoder().encode(ts + method + path);
