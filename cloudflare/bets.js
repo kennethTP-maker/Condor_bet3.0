@@ -96,8 +96,24 @@ async function discord(env, embed) {
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
 
+// Kalshi keys set but no Discord yet: only check that Kalshi accepts the keys (no bet details kept).
+async function connectionCheck(env) {
+  var note;
+  try {
+    var sign = await signer(env);
+    var f = await kalshi(sign, "/portfolio/fills", "limit=5");
+    note = { ok: true, fillsVisible: (f.fills || []).length };
+  } catch (e) {
+    note = { ok: false, error: String(e).slice(0, 300) };
+  }
+  var txt = JSON.stringify(note);
+  if ((await env.STATUS.get("bets-check")) !== txt) await env.STATUS.put("bets-check", txt);
+  return "check " + txt;
+}
+
 export async function checkBets(env) {
-  if (!env.DISCORD_WEBHOOK || !env.KALSHI_KEY_ID || !env.KALSHI_PRIVATE_KEY || !env.STATUS) return "not configured";
+  if (!env.KALSHI_KEY_ID || !env.KALSHI_PRIVATE_KEY || !env.STATUS) return "not configured";
+  if (!env.DISCORD_WEBHOOK) return connectionCheck(env);
   var raw = await env.STATUS.get("bets-state");
   var st = raw ? JSON.parse(raw) : null;
   var nowS = Math.floor(Date.now() / 1000);
