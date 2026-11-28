@@ -1,5 +1,6 @@
 // Kalshi bets -> Discord. Runs from the Worker's cron every minute.
-// Shows only WHAT was bet on and, later, whether it WON or LOST: no amounts, prices or profit.
+// Shows WHAT was bet on and the entry price, later whether it WON or LOST. Never the amount
+// (contracts or money) nor the profit.
 // Secrets (Cloudflare -> radar-live -> Settings -> Variables and Secrets, type Secret):
 //   DISCORD_WEBHOOK     Discord channel webhook URL
 //   KALSHI_KEY_ID       Kalshi API key id
@@ -105,13 +106,13 @@ function describe(ticker, side, info) {
   var pick = side === "yes" ? pickName : "NO on " + pickName;
   var sp = sportOf(ticker, ev);
   var link = "https://kalshi.com/markets/" + sp.series.toLowerCase();
-  return { game: game, pick: pick, sport: sp.name, link: link };
+  return { game: game, pick: pick, side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
 }
-async function discord(env, embed) {
+async function discord(env, embed, content) {
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "Radar Bets", embeds: [embed], allowed_mentions: { parse: [] } })
+    body: JSON.stringify({ username: "Radar Bets", content: content || "", embeds: [embed], allowed_mentions: { parse: [] } })
   });
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
@@ -134,6 +135,14 @@ async function connectionCheck(env) {
   var txt = JSON.stringify(note);
   if ((await env.STATUS.get("bets-check")) !== txt) await env.STATUS.put("bets-check", txt);
   return "check " + txt;
+}
+
+// entry price in cents for the side bought (Kalshi gives cents or dollars depending on the field)
+function priceCents(f) {
+  var yes = f.yes_price != null ? Number(f.yes_price) : f.yes_price_dollars != null ? Number(f.yes_price_dollars) * 100 : null;
+  var no = f.no_price != null ? Number(f.no_price) : f.no_price_dollars != null ? Number(f.no_price_dollars) * 100 : (yes != null ? 100 - yes : null);
+  var v = f.side === "no" ? no : yes;
+  return v == null || isNaN(v) ? null : v;
 }
 
 export async function checkBets(env) {
@@ -167,15 +176,21 @@ export async function checkBets(env) {
     if (t > maxTs) maxTs = t;
     if (seen.indexOf(id) >= 0 || f.action !== "buy") return;
     seen.push(id);
-    groups[f.ticker + "|" + f.side] = { ticker: f.ticker, side: f.side };
+    var g0 = groups[f.ticker + "|" + f.side] || { ticker: f.ticker, side: f.side, w: 0, px: 0 };
+    var px = priceCents(f);
+    var c = Number(f.count || f.count_fp || 1) || 1;   // used only to average the entry price, never shown
+    if (px != null) { g0.px += px * c; g0.w += c; }
+    groups[f.ticker + "|" + f.side] = g0;
   });
   for (var k in groups) {
     var g = groups[k];
     if (st.pending[g.ticker] && st.pending[g.ticker].side === g.side) continue;  // already announced
     var d = describe(g.ticker, g.side, await marketInfo(g.ticker));
+    var price = g.w ? Math.round(g.px / g.w) + "¢" : null;
+    var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "");
     await discord(env, { title: "🟢 New bet", color: 3447003, url: d.link,
-      description: "**" + d.pick + "**\n" + d.game, footer: { text: d.sport } });
-    st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS };
+      description: "**" + d.pick + "**" + (price ? " @ " + price : "") + "\n" + d.game, footer: { text: d.sport } }, line);
+    st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS, line: line, price: price };
     changed = true; log.push("bet " + g.ticker);
   }
   if (maxTs > st.cursor) { st.cursor = maxTs; changed = true; }
@@ -194,7 +209,8 @@ export async function checkBets(env) {
       var voided = s.market_result !== "yes" && s.market_result !== "no";
       await discord(env, { title: voided ? "⚪ Bet voided" : won ? "✅ Bet won" : "❌ Bet lost",
         color: voided ? 9807270 : won ? 3066993 : 15158332, url: p.link,
-        description: "**" + p.pick + "**\n" + p.game, footer: { text: p.sport } });
+        description: "**" + p.pick + "**" + (p.price ? " @ " + p.price : "") + "\n" + p.game, footer: { text: p.sport } },
+        (p.line || ("KALSHI PICK: " + p.game)) + " — " + (voided ? "VOID" : won ? "WIN" : "LOSS"));
       delete st.pending[s.ticker];
       changed = true; log.push((won ? "won " : "lost ") + s.ticker);
     }

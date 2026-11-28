@@ -20,6 +20,7 @@ GitHub's own `schedule` often skips hours, so the Worker also has a cron trigger
 ## Kalshi bets → Discord (bets.js)
 
 Every minute the Worker reads the owner's Kalshi fills and settlements and posts to a Discord channel:
-"🟢 New bet" (what was bet on) and later "✅ Bet won" / "❌ Bet lost". No amounts, prices or profit are posted.
+"🟢 New bet" (what was bet on and the entry price) and later "✅ Bet won" / "❌ Bet lost", plus a text line
+"KALSHI PICK: <game> — YES <pick> @ 34¢ — WIN". The amount (contracts or money) and profit are never posted.
 Secrets (type **Secret**): `DISCORD_WEBHOOK`, `KALSHI_KEY_ID`, `KALSHI_PRIVATE_KEY` (full PEM text).
 The first run only sets a starting point, so older bets are not replayed. Errors go to KV key `last-bets-error`.
