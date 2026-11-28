@@ -1,0 +1,159 @@
+// Kalshi bets -> Discord. Runs from the Worker's cron every minute.
+// Shows only WHAT was bet on and, later, whether it WON or LOST: no amounts, prices or profit.
+// Secrets (Cloudflare -> radar-live -> Settings -> Variables and Secrets, type Secret):
+//   DISCORD_WEBHOOK     Discord channel webhook URL
+//   KALSHI_KEY_ID       Kalshi API key id
+//   KALSHI_PRIVATE_KEY  Kalshi API private key (the whole PEM text)
+// State lives in KV (STATUS): "bets-state" = { cursor, pending: { ticker: { side, label, at } } }.
+
+var KAPI = "https://api.elections.kalshi.com";
+var KBASE = "/trade-api/v2";
+var SPORTS = { KXESOCCERGAME: "⚽ eSoccer", KXEBASKETBALLGAME: "🏀 eBasketball", KXNHLGAME: "🏒 NHL", KXNHLGOAL: "🏒 NHL", KXNHLPTS: "🏒 NHL", KXNHLAST: "🏒 NHL", KXNHLSAVE: "🏒 NHL" };
+
+function b64ToBytes(b64) {
+  var bin = atob(b64);
+  var out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function derLen(n) {
+  if (n < 128) return [n];
+  var bytes = [];
+  while (n > 0) { bytes.unshift(n & 255); n = n >> 8; }
+  return [128 | bytes.length].concat(bytes);
+}
+function der(tag, body) {
+  var head = [tag].concat(derLen(body.length));
+  var out = new Uint8Array(head.length + body.length);
+  out.set(head, 0); out.set(body, head.length);
+  return out;
+}
+function concat(parts) {
+  var len = 0; parts.forEach(function (p) { len += p.length; });
+  var out = new Uint8Array(len); var o = 0;
+  parts.forEach(function (p) { out.set(p, o); o += p.length; });
+  return out;
+}
+// Kalshi hands out PKCS#1 keys ("BEGIN RSA PRIVATE KEY"); WebCrypto needs PKCS#8.
+function pemToPkcs8(pem) {
+  var isPkcs1 = pem.indexOf("BEGIN RSA PRIVATE KEY") >= 0;
+  var body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  var raw = b64ToBytes(body);
+  if (!isPkcs1) return raw;
+  var version = new Uint8Array([2, 1, 0]);
+  var algo = new Uint8Array([48, 13, 6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 1, 5, 0]);
+  return der(48, concat([version, algo, der(4, raw)]));
+}
+async function signer(env) {
+  var key = await crypto.subtle.importKey("pkcs8", pemToPkcs8(String(env.KALSHI_PRIVATE_KEY)),
+    { name: "RSA-PSS", hash: "SHA-256" }, false, ["sign"]);
+  return async function (method, path) {
+    var ts = String(Date.now());
+    var data = new TextEncoder().encode(ts + method + path);
+    var sig = new Uint8Array(await crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, data));
+    var s = ""; for (var i = 0; i < sig.length; i++) s += String.fromCharCode(sig[i]);
+    return { "KALSHI-ACCESS-KEY": String(env.KALSHI_KEY_ID).trim(), "KALSHI-ACCESS-TIMESTAMP": ts, "KALSHI-ACCESS-SIGNATURE": btoa(s) };
+  };
+}
+async function kalshi(sign, path, query) {
+  var headers = await sign("GET", KBASE + path);
+  headers["Accept"] = "application/json";
+  var r = await fetch(KAPI + KBASE + path + (query ? "?" + query : ""), { headers: headers });
+  if (!r.ok) throw new Error("Kalshi " + path + " " + r.status + " " + (await r.text()).slice(0, 200));
+  return r.json();
+}
+async function marketInfo(ticker) {
+  var r = await fetch(KAPI + KBASE + "/markets/" + encodeURIComponent(ticker));
+  if (!r.ok) return null;
+  var m = (await r.json()).market || {};
+  var ev = null;
+  if (m.event_ticker) {
+    var e = await fetch(KAPI + KBASE + "/events/" + encodeURIComponent(m.event_ticker));
+    if (e.ok) ev = (await e.json()).event || null;
+  }
+  return { m: m, ev: ev };
+}
+function sportOf(ticker, ev) {
+  var series = (ev && ev.series_ticker) || String(ticker).split("-")[0];
+  return { name: SPORTS[series] || "🎯 " + series, series: series };
+}
+function describe(ticker, side, info) {
+  var m = info ? info.m : {};
+  var ev = info ? info.ev : null;
+  var game = (ev && ev.title) || m.title || ticker;
+  var pickName = m.yes_sub_title || m.subtitle || m.title || ticker;
+  var pick = side === "yes" ? pickName : "NO on " + pickName;
+  var sp = sportOf(ticker, ev);
+  var link = "https://kalshi.com/markets/" + sp.series.toLowerCase();
+  return { game: game, pick: pick, sport: sp.name, link: link };
+}
+async function discord(env, embed) {
+  var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "Radar Bets", embeds: [embed], allowed_mentions: { parse: [] } })
+  });
+  if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
+}
+
+export async function checkBets(env) {
+  if (!env.DISCORD_WEBHOOK || !env.KALSHI_KEY_ID || !env.KALSHI_PRIVATE_KEY || !env.STATUS) return "not configured";
+  var raw = await env.STATUS.get("bets-state");
+  var st = raw ? JSON.parse(raw) : null;
+  var nowS = Math.floor(Date.now() / 1000);
+  if (!st) {  // first run: start from now, do not replay old bets
+    await env.STATUS.put("bets-state", JSON.stringify({ cursor: nowS, pending: {} }));
+    return "initialised";
+  }
+  var sign = await signer(env);
+  var changed = false;
+  var log = [];
+
+  // 1) new buys since the cursor -> one message per market and side
+  var fills = (await kalshi(sign, "/portfolio/fills", "limit=200&min_ts=" + (st.cursor - 5))).fills || [];
+  var seen = st.seen || [];
+  var groups = {};
+  var maxTs = st.cursor;
+  fills.forEach(function (f) {
+    var id = f.fill_id || f.trade_id || (f.ticker + f.created_time);
+    var t = Math.floor(new Date(f.created_time).getTime() / 1000);
+    if (t > maxTs) maxTs = t;
+    if (seen.indexOf(id) >= 0 || f.action !== "buy") return;
+    seen.push(id);
+    groups[f.ticker + "|" + f.side] = { ticker: f.ticker, side: f.side };
+  });
+  for (var k in groups) {
+    var g = groups[k];
+    if (st.pending[g.ticker] && st.pending[g.ticker].side === g.side) continue;  // already announced
+    var d = describe(g.ticker, g.side, await marketInfo(g.ticker));
+    await discord(env, { title: "🟢 New bet", color: 3447003, url: d.link,
+      description: "**" + d.pick + "**\n" + d.game, footer: { text: d.sport } });
+    st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS };
+    changed = true; log.push("bet " + g.ticker);
+  }
+  if (maxTs > st.cursor) { st.cursor = maxTs; changed = true; }
+  st.seen = seen.slice(-300);
+
+  // 2) settlements of announced bets -> won / lost
+  var tickers = Object.keys(st.pending);
+  if (tickers.length) {
+    var oldest = Math.min.apply(null, tickers.map(function (t) { return st.pending[t].at; }));
+    var sets = (await kalshi(sign, "/portfolio/settlements", "limit=200&min_ts=" + (oldest - 60))).settlements || [];
+    for (var i = 0; i < sets.length; i++) {
+      var s = sets[i];
+      var p = st.pending[s.ticker];
+      if (!p || !s.market_result) continue;
+      var won = s.market_result === p.side;
+      var voided = s.market_result !== "yes" && s.market_result !== "no";
+      await discord(env, { title: voided ? "⚪ Bet voided" : won ? "✅ Bet won" : "❌ Bet lost",
+        color: voided ? 9807270 : won ? 3066993 : 15158332, url: p.link,
+        description: "**" + p.pick + "**\n" + p.game, footer: { text: p.sport } });
+      delete st.pending[s.ticker];
+      changed = true; log.push((won ? "won " : "lost ") + s.ticker);
+    }
+    // forget bets older than 7 days that never settled
+    Object.keys(st.pending).forEach(function (t) { if (nowS - st.pending[t].at > 7 * 86400) { delete st.pending[t]; changed = true; } });
+  }
+  if (changed) await env.STATUS.put("bets-state", JSON.stringify(st));  // KV writes only when something happened
+  return log.join(", ") || "no news";
+}

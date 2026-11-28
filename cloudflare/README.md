@@ -16,3 +16,10 @@ GitHub's own `schedule` often skips hours, so the Worker also has a cron trigger
    name `GH_TOKEN`, value = the token.
 3. Paste the new `worker.js` (Edit code → Deploy).
 4. Settings → Trigger events → **Cron Triggers** → Add → `*/20 * * * *`.
+
+## Kalshi bets → Discord (bets.js)
+
+Every minute the Worker reads the owner's Kalshi fills and settlements and posts to a Discord channel:
+"🟢 New bet" (what was bet on) and later "✅ Bet won" / "❌ Bet lost". No amounts, prices or profit are posted.
+Secrets (type **Secret**): `DISCORD_WEBHOOK`, `KALSHI_KEY_ID`, `KALSHI_PRIVATE_KEY` (full PEM text).
+The first run only sets a starting point, so older bets are not replayed. Errors go to KV key `last-bets-error`.
