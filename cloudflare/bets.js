@@ -148,6 +148,12 @@ export async function checkBets(env) {
   }
   var sign = await signer(env);
   var changed = false;
+  if (!st.webhookChecked) {  // check the webhook once without posting anything (GET returns its info)
+    var wr = await fetch(String(env.DISCORD_WEBHOOK).trim());
+    await env.STATUS.put("bets-webhook", JSON.stringify({ at: new Date().toISOString(), status: wr.status }));
+    st.webhookChecked = wr.ok;
+    changed = true;
+  }
   var log = [];
 
   // 1) new buys since the cursor -> one message per market and side
