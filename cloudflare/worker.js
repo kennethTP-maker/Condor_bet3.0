@@ -1,3 +1,4 @@
+import { checkBets } from "./bets.js";
 // Radar live proxy (Cloudflare Worker). Read-only for visitors. No keys in the code.
 // Scheduled (cron trigger): asks GitHub to run the data workflow, because GitHub's own
 // schedule often skips hours. Needs the secret GH_TOKEN (fine-grained token, this repo only,
@@ -54,7 +55,11 @@ async function dispatch(env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(dispatch(env));
+    // every minute: Kalshi bets -> Discord; at :00/:20/:40 also rebuild the site data
+    if (event.cron === "*/20 * * * *") ctx.waitUntil(dispatch(env));
+    if (event.cron === "* * * * *") ctx.waitUntil(checkBets(env).catch(async function (e) {
+      if (env.STATUS) await env.STATUS.put("last-bets-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) }));
+    }));
   },
 
   async fetch(request, env, ctx) {
