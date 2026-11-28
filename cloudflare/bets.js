@@ -92,7 +92,14 @@ async function marketInfo(ticker) {
     var e = await fetch(KAPI + KBASE + "/events/" + encodeURIComponent(m.event_ticker));
     if (e.ok) ev = (await e.json()).event || null;
   }
-  return { m: m, ev: ev };
+  var slug = "market";
+  var series = (ev && ev.series_ticker) || String(ticker).split("-")[0];
+  var sr = await fetch(KAPI + KBASE + "/series/" + encodeURIComponent(series));
+  if (sr.ok) {
+    var title = ((await sr.json()).series || {}).title || "";
+    slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "market";
+  }
+  return { m: m, ev: ev, slug: slug };
 }
 function sportOf(ticker, ev) {
   var series = (ev && ev.series_ticker) || String(ticker).split("-")[0];
@@ -105,7 +112,9 @@ function describe(ticker, side, info) {
   var pickName = m.yes_sub_title || m.subtitle || m.title || ticker;
   var pick = side === "yes" ? pickName : "NO on " + pickName;
   var sp = sportOf(ticker, ev);
-  var link = "https://kalshi.com/markets/" + sp.series.toLowerCase();
+  // same pattern as the Radar pages: kalshi.com/markets/<series>/<slug of series title>/<event>
+  var evt = (m && m.event_ticker) || (ev && ev.event_ticker) || "";
+  var link = "https://kalshi.com/markets/" + sp.series.toLowerCase() + (evt ? "/" + ((info && info.slug) || "market") + "/" + evt.toLowerCase() : "");
   return { game: game, pick: pick, side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
 }
 async function discord(env, embed, content) {
@@ -187,7 +196,7 @@ export async function checkBets(env) {
     if (st.pending[g.ticker] && st.pending[g.ticker].side === g.side) continue;  // already announced
     var d = describe(g.ticker, g.side, await marketInfo(g.ticker));
     var price = g.w ? Math.round(g.px / g.w) + "¢" : null;
-    var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "");
+    var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "") + "\n<" + d.link + ">";
     await discord(env, { title: "🟢 New bet", color: 3447003, url: d.link,
       description: "**" + d.pick + "**" + (price ? " @ " + price : "") + "\n" + d.game, footer: { text: d.sport } }, line);
     st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS, line: line, price: price };
@@ -210,7 +219,7 @@ export async function checkBets(env) {
       await discord(env, { title: voided ? "⚪ Bet voided" : won ? "✅ Bet won" : "❌ Bet lost",
         color: voided ? 9807270 : won ? 3066993 : 15158332, url: p.link,
         description: "**" + p.pick + "**" + (p.price ? " @ " + p.price : "") + "\n" + p.game, footer: { text: p.sport } },
-        (p.line || ("KALSHI PICK: " + p.game)) + " — " + (voided ? "VOID" : won ? "WIN" : "LOSS"));
+        (p.line ? p.line.split("\n")[0] : "KALSHI PICK: " + p.game) + " — " + (voided ? "VOID" : won ? "WIN" : "LOSS") + "\n<" + p.link + ">");
       delete st.pending[s.ticker];
       changed = true; log.push((won ? "won " : "lost ") + s.ticker);
     }
