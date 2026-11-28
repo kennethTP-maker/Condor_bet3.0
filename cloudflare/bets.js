@@ -243,6 +243,18 @@ export async function checkBets(env) {
   if (maxTs > st.cursor) { st.cursor = maxTs; changed = true; }
   st.seen = seen.slice(-300);
 
+  // resend the open bets once when the KV key "bets-resend" is set (e.g. after fixing a bad message)
+  if (await env.STATUS.get("bets-resend")) {
+    await env.STATUS.delete("bets-resend");
+    for (var tk in st.pending) {
+      var pp = st.pending[tk];
+      var pc = pp.price ? parseFloat(pp.price) : null;
+      var cf = await confidence(tk, pp.side, pc, { side: (pp.line || "").split(" — ").slice(-1)[0].replace(/ @ .*$/, "") });
+      await discord(env, pp.line + (cf ? " — confidence: " + cf : "") + "\n<" + pp.link + ">");
+      log.push("resent " + tk);
+    }
+  }
+
   // 2) settlements of announced bets -> won / lost
   var tickers = Object.keys(st.pending);
   if (tickers.length) {
