@@ -117,11 +117,11 @@ function describe(ticker, side, info) {
   var link = "https://kalshi.com/markets/" + sp.series.toLowerCase() + (evt ? "/" + ((info && info.slug) || "market") + "/" + evt.toLowerCase() : "");
   return { game: game, pick: pick, side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
 }
-async function discord(env, embed, content) {
+async function discord(env, content) {
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "Radar Bets", content: content || "", embeds: [embed], allowed_mentions: { parse: [] } })
+    body: JSON.stringify({ username: "Radar Bets", content: content, allowed_mentions: { parse: [] } })
   });
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
@@ -152,6 +152,30 @@ function priceCents(f) {
   var no = f.no_price != null ? Number(f.no_price) : f.no_price_dollars != null ? Number(f.no_price_dollars) * 100 : (yes != null ? 100 - yes : null);
   var v = f.side === "no" ? no : yes;
   return v == null || isNaN(v) ? null : v;
+}
+
+// "high" / "medium" / "low" from the Radar model: our probability for the side bought minus the entry price.
+// Only for eSoccer and eBasketball match markets; otherwise no confidence is added.
+var RADAR = { KXESOCCERGAME: "https://kennethtp-maker.github.io/Condor_bet3.0/esoccer/data/esoccer.json",
+              KXEBASKETBALLGAME: "https://kennethtp-maker.github.io/Condor_bet3.0/ebasketball/data/ebasketball.json" };
+async function confidence(ticker, side, priceC, d) {
+  try {
+    var series = String(ticker).split("-")[0];
+    if (!RADAR[series] || priceC == null) return null;
+    var r = await fetch(RADAR[series], { cf: { cacheTtl: 120 } });
+    if (!r.ok) return null;
+    var data = await r.json();
+    var evt = String(ticker).split("-").slice(0, 2).join("-");
+    var m = (data.upcoming || []).concat(data.justStarted || []).find(function (x) { return x.id === evt; });
+    if (!m) return null;
+    var suffix = String(ticker).split("-")[2] || "";
+    var name = (d.side || "").replace(/^(YES|NO) /, "");
+    var p = suffix === "TIE" ? m.md : name === m.a ? m.ma : name === m.b ? m.mb : null;
+    if (p == null) return null;
+    if (side === "no") p = 1 - p;
+    var edge = p - priceC / 100;
+    return edge >= 0.06 ? "high" : edge >= 0.02 ? "medium" : "low";
+  } catch (e) { return null; }
 }
 
 export async function checkBets(env) {
@@ -196,9 +220,9 @@ export async function checkBets(env) {
     if (st.pending[g.ticker] && st.pending[g.ticker].side === g.side) continue;  // already announced
     var d = describe(g.ticker, g.side, await marketInfo(g.ticker));
     var price = g.w ? Math.round(g.px / g.w) + "¢" : null;
-    var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "") + "\n<" + d.link + ">";
-    await discord(env, { title: "🟢 New bet", color: 3447003, url: d.link,
-      description: "**" + d.pick + "**" + (price ? " @ " + price : "") + "\n" + d.game, footer: { text: d.sport } }, line);
+    var conf = await confidence(g.ticker, g.side, g.w ? g.px / g.w : null, d);
+    var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "");
+    await discord(env, line + (conf ? " — confidence: " + conf : "") + "\n<" + d.link + ">");
     st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS, line: line, price: price };
     changed = true; log.push("bet " + g.ticker);
   }
@@ -216,10 +240,7 @@ export async function checkBets(env) {
       if (!p || !s.market_result) continue;
       var won = s.market_result === p.side;
       var voided = s.market_result !== "yes" && s.market_result !== "no";
-      await discord(env, { title: voided ? "⚪ Bet voided" : won ? "✅ Bet won" : "❌ Bet lost",
-        color: voided ? 9807270 : won ? 3066993 : 15158332, url: p.link,
-        description: "**" + p.pick + "**" + (p.price ? " @ " + p.price : "") + "\n" + p.game, footer: { text: p.sport } },
-        (p.line ? p.line.split("\n")[0] : "KALSHI PICK: " + p.game) + " — " + (voided ? "VOID" : won ? "WIN" : "LOSS") + "\n<" + p.link + ">");
+      await discord(env, (p.line ? p.line.split("\n")[0] : "KALSHI PICK: " + p.game) + " — " + (voided ? "VOID" : won ? "WIN" : "LOSS") + "\n<" + p.link + ">");
       delete st.pending[s.ticker];
       changed = true; log.push((won ? "won " : "lost ") + s.ticker);
     }
