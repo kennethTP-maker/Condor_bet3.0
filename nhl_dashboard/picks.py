@@ -84,7 +84,14 @@ def summary(store, recent=60):
     markets = sorted({r["market"] for r in rows})
     first = min((r["at"] for r in rows), default=None)
     last_rows = sorted(rows, key=lambda r: r["start"], reverse=True)[:recent]
-    return dict(since=first, all=agg(rows), byRating=by, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
+    by_player = {}
+    for r in rows:
+        if r.get("pid") is None or r["status"] != "settled":
+            continue
+        x = by_player.setdefault(str(r["pid"]), [0, 0])
+        x[0] += 1
+        x[1] += 1 if r["won"] else 0
+    return dict(since=first, all=agg(rows), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
                 recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game")} for r in last_rows])
 
 

@@ -1237,8 +1237,23 @@ function pickCard(x) {
     <div class="pickc-m"><span class="mk ${x.mk.cls}">${x.mk.long}</span>
       <span class="pickc-p num">${pct(x.p)}</span>
       ${x.ask != null ? `<span class="dim num" style="font-size:12px">Kalshi ${cents(x.ask)}</span> ${edgeCell(x.p, x.ask)}` : `<span class="dim" style="font-size:12px">no price yet</span>`}</div>
+    ${pickRecord(x)}
     <ul class="why">${x.reasons.map((t) => `<li>${t}</li>`).join("")}</ul>
   </article>`;
+}
+/* how often this player has hit this market (season, last 10, vs this opponent) and the Analyst's record on him */
+function pickRecord(x) {
+  const idx = { goal: 3, point: 5, assist: 4 }[x.id];
+  if (idx == null || !x.s.log || !x.s.log.length) return "";
+  const lg = x.s.log;
+  const hit = (rows) => [rows.filter((r) => r[idx] > 0).length, rows.length];
+  const cell = (lbl, [h, n]) => (n ? `<span><span class="dim">${lbl}</span> <b>${h}/${n}</b> <span class="dim">(${Math.round((100 * h) / n)}%)</span></span>` : "");
+  const vs = lg.filter((r) => r[1] === x.opp);
+  const ap = (D.picks && D.picks.byPlayer && D.picks.byPlayer[String(x.s.id)]) || null;
+  const word = { goal: "Scored", point: "Got a point", assist: "Got an assist" }[x.id];
+  return `<div class="pick-rec"><div class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em">${word} in</div>
+    <div class="pick-rec-row">${cell("Season", hit(lg))}${cell("Last 10", hit(lg.slice(-10)))}${vs.length ? cell("vs " + esc(x.opp), hit(vs)) : ""}
+    ${ap ? `<span><span class="dim">Analyst on him</span> <b>${ap[1]}/${ap[0]} won</b></span>` : ""}</div></div>`;
 }
 
 function viewAnalyst(app) {

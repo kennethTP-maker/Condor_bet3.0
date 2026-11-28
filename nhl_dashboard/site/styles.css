@@ -331,3 +331,5 @@ td.pv-win { color: var(--up); font-weight: 700; background: color-mix(in srgb, v
 .pv-pt tr { cursor: default; }
 .pv-pos { color: var(--up); font-weight: 700; }
 .pv-neg { color: var(--down); }
+.pick-rec { display: grid; gap: 3px; padding: 6px 8px; border-radius: 8px; background: var(--line-soft); }
+.pick-rec-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
