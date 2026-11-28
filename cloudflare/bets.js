@@ -237,7 +237,8 @@ export async function checkBets(env) {
     var price = g.w ? Math.round(g.px / g.w) + "¢" : null;
     var conf = await confidence(g.ticker, g.side, g.w ? g.px / g.w : null, d);
     var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "");
-    await discord(env, line + (conf ? " — confidence: " + conf : "") + "\n<" + d.link + ">");
+    // new bet: plain link so Discord shows Kalshi's card (title, chart, odds); results keep <link> without a card
+    await discord(env, line + (conf ? " — confidence: " + conf : "") + "\n" + d.link);
     st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS, line: line, price: price };
     changed = true; log.push("bet " + g.ticker);
   }
@@ -251,7 +252,7 @@ export async function checkBets(env) {
       var pp = st.pending[tk];
       var pc = pp.price ? parseFloat(pp.price) : null;
       var cf = await confidence(tk, pp.side, pc, { side: (pp.line || "").split(" — ").slice(-1)[0].replace(/ @ .*$/, "") });
-      await discord(env, pp.line + (cf ? " — confidence: " + cf : "") + "\n<" + pp.link + ">");
+      await discord(env, pp.line + (cf ? " — confidence: " + cf : "") + "\n" + pp.link);
       log.push("resent " + tk);
     }
   }
