@@ -131,7 +131,8 @@ async function discord(env, content) {
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "Radar Bets", content: content, allowed_mentions: { parse: [] } })
+    // Discord groups consecutive messages from the same sender: an invisible first line keeps them apart
+    body: JSON.stringify({ username: "Radar Bets", content: "\u200b\n" + content, allowed_mentions: { parse: [] } })
   });
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
