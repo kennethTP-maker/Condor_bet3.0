@@ -51,6 +51,13 @@ async function importKey(pem) {
   var mm = text.match(/-----BEGIN[^-]*-----([\s\S]*?)-----END[^-]*-----/);
   var core = mm ? mm[1] : text.replace(/-----[^-]+-----/g, "");
   var body = b64ToBytes(core.replace(/[^A-Za-z0-9+\/=]/g, ""));
+  // Ed25519 keys (newer Kalshi keys): PKCS#8 of 48 bytes with OID 1.3.101.112 (06 03 2B 65 70)
+  for (var i = 0; i + 4 < body.length && i < 20; i++) {
+    if (body[i] === 6 && body[i + 1] === 3 && body[i + 2] === 43 && body[i + 3] === 101 && body[i + 4] === 112) {
+      var ek = await crypto.subtle.importKey("pkcs8", body, { name: "Ed25519" }, false, ["sign"]);
+      return ek;
+    }
+  }
   // the header may be missing or not match the content: try both encodings
   try { return await crypto.subtle.importKey("pkcs8", body, algo, false, ["sign"]); } catch (e) { /* try PKCS#1 */ }
   var version = new Uint8Array([2, 1, 0]);
@@ -62,7 +69,8 @@ async function signer(env) {
   return async function (method, path) {
     var ts = String(Date.now());
     var data = new TextEncoder().encode(ts + method + path);
-    var sig = new Uint8Array(await crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, data));
+    var alg = key.algorithm && key.algorithm.name === "Ed25519" ? { name: "Ed25519" } : { name: "RSA-PSS", saltLength: 32 };
+    var sig = new Uint8Array(await crypto.subtle.sign(alg, key, data));
     var s = ""; for (var i = 0; i < sig.length; i++) s += String.fromCharCode(sig[i]);
     return { "KALSHI-ACCESS-KEY": String(env.KALSHI_KEY_ID).trim(), "KALSHI-ACCESS-TIMESTAMP": ts, "KALSHI-ACCESS-SIGNATURE": btoa(s) };
   };
