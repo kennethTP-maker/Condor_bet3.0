@@ -132,7 +132,7 @@ async function discord(env, content) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // Discord groups consecutive messages from the same sender: an invisible first line keeps them apart
-    body: JSON.stringify({ username: "Radar Bets", content: "\u200b\n" + content, allowed_mentions: { parse: [] } })
+    body: JSON.stringify({ username: "KJTP's PICK", content: "\u200b\n" + content, allowed_mentions: { parse: [] } })
   });
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
