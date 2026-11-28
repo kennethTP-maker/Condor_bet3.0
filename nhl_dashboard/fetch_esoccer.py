@@ -403,6 +403,7 @@ def data_pick_record(matches, params, now, days=7):
                 d1=dict(win=agg(last), total=agg(last, "totalHit"), fire=agg([r for r in last if r["fire"]])),
                 d7=dict(win=agg(rows), total=agg(rows, "totalHit"), fire=agg([r for r in rows if r["fire"]]),
                         byConf={c: agg([r for r in rows if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}),
+                byPlayer={nm: agg([r for r in rows if r["pick"] == nm]) for nm in {r["pick"] for r in rows} if nm != "Draw"},
                 recent=rows[-40:][::-1])
 
 

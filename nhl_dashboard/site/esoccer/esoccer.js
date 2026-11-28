@@ -744,6 +744,23 @@ function fireBadge(m) {
   const tip = `${who}: ` + f.map((x) => `${x.label} (won ${pct(x.hit)} of ${x.n.toLocaleString("en-US")})`).join(" · ");
   return `<span class="pv-fire" title="${esc(tip)}" aria-label="${esc(tip)}">🔥</span>`;
 }
+/* how the picked player has done: last 10, last 24 h, vs this opponent, and the data pick on him (7 days) */
+function pickRecordES(m, dp) {
+  if (!dp || dp.k === "T") return "";
+  const me = dp.k === "A" ? m.a : m.b, opp = dp.k === "A" ? m.b : m.a, p = P[me];
+  if (!p) return "";
+  const w = (s) => [...(s || "")].filter((c) => c === "W").length;
+  const now = Date.now();
+  const d24 = p.log.filter((r) => now - new Date(r[0]).getTime() < 864e5);
+  const vs = p.log.filter((r) => r[1] === opp);
+  const [hw, , hl] = m.h2h || [0, 0, 0], hn = (m.h2h || [0, 0, 0]).reduce((a, b) => a + b, 0);
+  const meW = dp.k === "A" ? hw : hl;
+  const rec = D.model && D.model.dataPicks && D.model.dataPicks.byPlayer ? D.model.dataPicks.byPlayer[me] : null;
+  const cell = (lbl, h, n) => (n ? `<span><span class="dim">${lbl}</span> <b>${h}/${n}</b> <span class="dim">(${Math.round((100 * h) / n)}%)</span></span>` : "");
+  return `<div class="pick-rec"><div class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em">${esc(me)} won</div>
+    <div class="pick-rec-row">${cell("Last 10", w(p.l10), (p.l10 || "").length)}${cell("Last 24 h", d24.filter((r) => r[3] === "W").length, d24.length)}${cell("vs " + esc(opp), meW, hn)}
+    ${rec && rec[0] ? `<span><span class="dim">Data pick on ${esc(me)} (7 d)</span> <b>${Math.round(rec[0] * rec[1])}/${rec[0]}</b></span>` : ""}</div></div>`;
+}
 function dataPickLine(dp) {
   return `<div class="pv-pick"><span class="dim">Data pick</span> <b>${esc(dp.label)}</b> <span class="rt ${dp.conf[1]}">${dp.conf[0]}</span>${dp.agree ? ` <span class="pv-tag ${dp.agree.cls}">${esc(dp.agree.tag)}</span>` : ""}${dp.total ? ` <span class="dim">·</span> <b>${esc(dp.total.label)}</b> <span class="dim">${pct(dp.total.p)}</span>` : ""}</div>`;
 }
@@ -840,7 +857,7 @@ function previewCard(m, frozen, pre) {
     ${priceTable(m, pre)}
     <div>${h2hBar(m)}</div>
     <div style="font-size:12.5px">${verdict(m, rows)}</div>
-    ${dataPickLine(dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
+    ${dataPickLine(dp)}${pickRecordES(m, dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
     <button class="theme-btn" type="button" data-open-match="${esc(m.id)}">Full comparison →</button>
   </article>`;
 }

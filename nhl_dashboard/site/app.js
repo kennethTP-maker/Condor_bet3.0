@@ -555,7 +555,8 @@ function gameCard(g) {
     const goal = bestFor(ab, opp, "pGoal", 4, g), point = bestFor(ab, opp, "pPoint", 4, g);
     const goalie = probableGoalie(ab, g);
     const oppGk = probableGoalie(opp, g);
-    const pk = (x, k) => `<button class="pick" data-p="${x.s.id}" type="button"><span>${esc(x.s.name)} ${x.s.form === "hot" ? "🔥" : x.s.form === "cold" ? "❄" : ""}</span><span style="display:flex;gap:8px;align-items:baseline">${kPriceTag(x.s.id, k === "pGoal" ? "goal" : "pts", g.id)}<b class="num">${pct(x[k])}</b></span></button>`;
+    const l10 = (x, k) => { const lg = (x.s.log || []).slice(-10), i = k === "pGoal" ? 3 : 5; return lg.length ? `<small class="dim num" title="${k === "pGoal" ? "Scored" : "Got a point"} in ${lg.filter((r) => r[i] > 0).length} of his last ${lg.length} games">${lg.filter((r) => r[i] > 0).length}/${lg.length}</small>` : ""; };
+    const pk = (x, k) => `<button class="pick" data-p="${x.s.id}" type="button"><span>${esc(x.s.name)} ${x.s.form === "hot" ? "🔥" : x.s.form === "cold" ? "❄" : ""}</span><span style="display:flex;gap:8px;align-items:baseline">${kPriceTag(x.s.id, k === "pGoal" ? "goal" : "pts", g.id)}${l10(x, k)}<b class="num">${pct(x[k])}</b></span></button>`;
     const win = kGame(g.id)?.win?.[ab];
     const t = TEAM[ab];
     return `<div style="min-width:0"><div style="display:grid;gap:2px;margin-bottom:6px">${teamBadge(ab)}<span class="dim num" style="font-size:12px">${t ? `${t.w}-${t.l}-${t.otl} · L10 ${t.l10.w}-${t.l10.l}-${t.l10.otl}` : ""}${win && win.ask ? ` · <span class="kal-price" title="Kalshi price for this team to win">Win ${cents(win.ask)}</span>` : ""}</span></div>
