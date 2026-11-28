@@ -58,6 +58,13 @@ jobs:
           fi
         continue-on-error: true   # never block the page deploy below
 
+      - name: Versión en los archivos (la app del teléfono no se queda con código viejo)
+        run: |
+          V=${GITHUB_SHA::8}
+          cd nhl_dashboard/site
+          sed -i -E "s#(href=\"(\.\./)?styles\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html
+          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
