@@ -47,7 +47,10 @@ function pemToPkcs8(pem) {
 async function importKey(pem) {
   var algo = { name: "RSA-PSS", hash: "SHA-256" };
   var text = pem.replace(/\\n/g, "\n");
-  var body = b64ToBytes(text.replace(/-----[^-]+-----/g, "").replace(/[^A-Za-z0-9+\/=]/g, ""));
+  // keep only what is between BEGIN and END (labels or notes around the key are ignored)
+  var mm = text.match(/-----BEGIN[^-]*-----([\s\S]*?)-----END[^-]*-----/);
+  var core = mm ? mm[1] : text.replace(/-----[^-]+-----/g, "");
+  var body = b64ToBytes(core.replace(/[^A-Za-z0-9+\/=]/g, ""));
   // the header may be missing or not match the content: try both encodings
   try { return await crypto.subtle.importKey("pkcs8", body, algo, false, ["sign"]); } catch (e) { /* try PKCS#1 */ }
   var version = new Uint8Array([2, 1, 0]);
@@ -113,7 +116,12 @@ async function connectionCheck(env) {
     var f = await kalshi(sign, "/portfolio/fills", "limit=5");
     note = { ok: true, fillsVisible: (f.fills || []).length };
   } catch (e) {
-    note = { ok: false, error: String(e).slice(0, 300) };
+    // shape of the key only (never its content) to help fix a bad paste
+    var k = String(env.KALSHI_PRIVATE_KEY || "");
+    var core = (k.match(/-----BEGIN[^-]*-----([\s\S]*?)-----END[^-]*-----/) || [null, k])[1].replace(/[^A-Za-z0-9+\/=]/g, "");
+    note = { ok: false, error: String(e).slice(0, 300), keyShape: { chars: k.length, lines: k.split(/\n/).length,
+      hasBegin: /-----BEGIN/.test(k), hasEnd: /-----END/.test(k), header: (k.match(/-----BEGIN ([A-Z ]+)-----/) || [])[1] || null,
+      base64Chars: core.length }, keyIdChars: String(env.KALSHI_KEY_ID || "").trim().length };
   }
   var txt = JSON.stringify(note);
   if ((await env.STATUS.get("bets-check")) !== txt) await env.STATUS.put("bets-check", txt);
