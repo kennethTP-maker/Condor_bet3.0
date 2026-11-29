@@ -334,3 +334,4 @@ td.pv-win { color: var(--up); font-weight: 700; background: color-mix(in srgb, v
 .pick-rec { display: grid; gap: 3px; padding: 6px 8px; border-radius: 8px; background: var(--line-soft); }
 .pick-rec-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
 .nba-t td, .nba-t th { padding: 6px 6px; font-size: 13px; white-space: normal; }
+.pl-link { cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }

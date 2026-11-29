@@ -63,7 +63,7 @@ function recBox(m) {
 }
 function pickCard(x) {
   const m = x.m, [rl, rc] = rating(x.e), g = gameOf(m.gid);
-  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${esc(m.name)}&nbsp; <a style="font-size:13px;font-weight:600" href="${esc(m.url)}" target="_blank" rel="noopener">Kalshi</a></div>
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm"><span class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</span>&nbsp; <a style="font-size:13px;font-weight:600" href="${esc(m.url)}" target="_blank" rel="noopener">Kalshi</a></div>
       <div class="dim" style="font-size:12px">${esc(m.team)} ${g && g.home === m.team ? "vs" : "@"} ${esc(m.opp)} · ${g ? tShort(g.start) : ""}</div></div><span class="rt ${rc}">${rl}</span></div>
     <div class="pickc-m"><span class="mk mk-point">${m.line}+ ${STAT[m.s]}</span><span class="pickc-p num">${pct(m.p)}</span><span class="dim num" style="font-size:12px">Kalshi ${cents(m.ask)}</span></div>
     ${(PL[m.pid] || {}).mpg >= 28 ? `<div><span class="pv-tag ok" title="History: ~75% lines hit 85% for starters (28+ min) vs 77% for role players">⭐ Starter: more reliable</span></div>` : ""}
@@ -108,7 +108,7 @@ function viewGames(app) {
     const rows = ms.map((m) => ({ m, e: started(g) ? null : net(m) })).sort((a, b) => (b.e ?? -9) - (a.e ?? -9) || b.m.p - a.m.p).slice(0, 12);
     return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${started(g) ? '<span class="kal-live">● in progress</span>' : tShort(g.start)} · ${ms.length} props</span></div>
       <div class="panel-b">${started(g) ? `<div class="dim" style="font-size:12px;margin-bottom:6px">In progress: Kalshi prices are live in-game, so no edge is shown.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th>${started(g) ? "" : "<th>Edge</th>"}<th>L10</th></tr></thead><tbody>
-        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b>${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
+        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
           ${started(g) ? "" : `<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="empty">No Kalshi props for this game yet.</div>`}</div></section>`;
   };
@@ -129,7 +129,7 @@ function viewPlayers(app) {
   app.innerHTML = `<div class="view"><div class="filters"><label class="fld">Search<input type="search" id="q" value="${esc(st.q)}" placeholder="Name or team (e.g. LAL)…"></label></div>
     <section class="panel"><div class="panel-h"><h2>Players</h2><span class="sub">${rows.length} shown · season averages</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:640px">
     <thead><tr><th class="l">Player</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>PRA</th><th class="l">Last 10 PTS</th></tr></thead><tbody>
-    ${rows.map((p) => `<tr style="cursor:default"><td class="l"><b>${esc(p.name)}</b> <span class="dim">${esc(p.team)} ${esc(p.pos)}</span></td><td>${p.gp}</td><td>${p.mpg}</td><td><b>${p.avg.pts}</b></td><td>${p.avg.reb}</td><td>${p.avg.ast}</td><td>${p.avg.tpm}</td><td>${p.avg.pra}</td><td class="l dim">${p.l10.pts.join(" ")}</td></tr>`).join("")}
+    ${rows.map((p) => `<tr style="cursor:pointer" data-pid="${esc(p.id)}"><td class="l"><b class="pl-link">${esc(p.name)}</b> <span class="dim">${esc(p.team)} ${esc(p.pos)}</span></td><td>${p.gp}</td><td>${p.mpg}</td><td><b>${p.avg.pts}</b></td><td>${p.avg.reb}</td><td>${p.avg.ast}</td><td>${p.avg.tpm}</td><td>${p.avg.pra}</td><td class="l dim">${p.l10.pts.join(" ")}</td></tr>`).join("")}
     </tbody></table></div></div></section></div>`;
   const qi = $("#q");
   qi.addEventListener("input", () => { st.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { route(); const n = $("#q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); });
@@ -183,6 +183,42 @@ async function checkCodeVersion() {
 async function reloadBase() {
   try { const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return; const nd = await r.json(); if (nd.generatedAt !== D.generatedAt) { setData(nd); route(); } } catch (e) { /* keep */ }
 }
+
+/* ---------------- player sheet: season, last 15 games and his open props */
+function openPlayer(pid) {
+  const p = PL[pid];
+  if (!p) return;
+  const props = D.markets.filter((m) => m.pid === pid).sort((a, b) => (a.s > b.s ? 1 : a.s < b.s ? -1 : a.line - b.line));
+  const g = props.length ? gameOf(props[0].gid) : null;
+  const games = p.log.slice().reverse();
+  const hit = (s, line) => { const v = p.l10[s] || []; return v.length ? `${v.filter((x) => x >= line).length}/${v.length}` : "–"; };
+  const sh = $("#sheet");
+  sh.innerHTML = `
+    <div class="sheet-h"><span class="av lg" aria-hidden="true">${esc(p.name.split(" ").map((w) => w[0]).join("").slice(0, 2))}</span>
+      <div><h2 id="sheet-title">${esc(p.name)}</h2><div class="facts"><span>${esc(p.team)}</span><span>${esc(p.pos || "")}</span><span>${p.gp} games</span><span>${p.mpg} min</span>${p.mpg >= 28 ? '<span class="pv-tag ok">⭐ Starter</span>' : ""}${g ? `<span>Next: ${esc(g.away)} @ ${esc(g.home)} · ${tShort(g.start)}</span>` : ""}</div></div>
+      <button class="close" type="button" aria-label="Close">×</button></div>
+    <section class="panel"><div class="panel-h"><h3>Season averages</h3></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>PRA</th><th>MIN</th></tr></thead>
+      <tbody><tr style="cursor:default"><td><b>${p.avg.pts}</b></td><td>${p.avg.reb}</td><td>${p.avg.ast}</td><td>${p.avg.tpm}</td><td>${p.avg.pra}</td><td>${p.mpg}</td></tr></tbody></table></div></div></section>
+    ${props.length ? `<section class="panel"><div class="panel-h"><h3>His props on Kalshi</h3><span class="sub">Our % vs Kalshi · how often he reached the line${g && started(g) ? " · game in progress: Kalshi prices are live, no edge shown" : ""}</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%">
+      <thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th><th>Edge</th><th>L10</th><th>Szn</th></tr></thead><tbody>
+      ${props.map((m) => { const e = started(gameOf(m.gid)) ? null : net(m); return `<tr style="cursor:default"><td class="l" style="white-space:nowrap">${m.line}+ ${STAT_SHORT[m.s]}</td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
+        <td class="${e == null || e > MAX_NET ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}</td><td class="dim">${hit(m.s, m.line)}</td><td class="dim">${m.season[1] ? m.season[0] + "/" + m.season[1] : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div></div></section>` : ""}
+    <section class="panel"><div class="panel-h"><h3>Last ${games.length} games</h3></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%">
+      <thead><tr><th class="l">Date</th><th class="l">Opp</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>PRA</th></tr></thead><tbody>
+      ${games.map((r) => `<tr style="cursor:default"><td class="l">${new Date(r[0] + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td><td class="l">${r[2] ? "vs" : "@"} ${esc(r[1])}</td><td>${r[3]}</td><td><b>${r[4]}</b></td><td>${r[5]}</td><td>${r[6]}</td><td>${r[7]}</td><td>${r[4] + r[5] + r[6]}</td></tr>`).join("")}
+      </tbody></table></div></div></section>`;
+  $("#modal").hidden = false; document.body.style.overflow = "hidden"; sh.scrollTop = 0;
+  $(".close", sh).addEventListener("click", closeModal);
+}
+function closeModal() { $("#modal").hidden = true; document.body.style.overflow = ""; }
+document.addEventListener("click", (e) => {
+  if (e.target.closest("a")) return;
+  const el = e.target.closest("[data-pid]");
+  if (el && !el.closest("#sheet")) { openPlayer(el.dataset.pid); return; }
+  if (e.target.id === "modal") closeModal();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
 
 /* ---------------- boot */
 function setData(d) {
