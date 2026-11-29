@@ -813,6 +813,20 @@ function pickRecordES(m, dp) {
     <div class="pick-rec-row">${cell("Last 10", w(p.l10), (p.l10 || "").length)}${cell("Last 24 h", d24.filter((r) => r[3] === "W").length, d24.length)}${cell("vs " + esc(opp), meW, hn)}
     ${rec && rec[0] ? `<span><span class="dim">Data pick on ${esc(me)} (7 d)</span> <b>${Math.round(rec[0] * rec[1])}/${rec[0]}</b></span>` : ""}</div></div>`;
 }
+/* identifiers from the history (added, nothing replaced): groups / players / pairs / days where the data pick is
+   more or less reliable than usual, in both halves of the history */
+const DOWN = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
+function relBadges(m, dp) {
+  const R = D.model && D.model.reliability;
+  if (!R || !dp) return "";
+  const b = [], base = R.base;
+  const add = (f, txt, why) => { if (!f) return; b.push(`<span class="pv-tag ${f[0] > 0 ? "ok" : "ko"}" title="${esc(why)}: data pick hit ${pct(f[2])} in ${f[1]} matches (usual ${pct(base)})">${f[0] > 0 ? "⭐" : "⚠"} ${esc(txt)}</span>`); };
+  const t = R.tour && R.tour[m.tour]; add(t, t && t[0] > 0 ? "Reliable group" : "Unpredictable group", m.tour);
+  if (dp.k !== "T") { const pk = dp.k === "A" ? m.a : m.b, f = R.pick && R.pick[pk]; add(f, f && f[0] > 0 ? `${pk} reliable` : `${pk} unreliable`, `When the data pick is ${pk}`); }
+  const pr = [m.a, m.b].sort().join(" vs "), fp = R.pair && R.pair[pr]; add(fp, fp && fp[0] > 0 ? "Reliable matchup" : "Tricky matchup", pr);
+  const dow = (new Date(m.start).getUTCDay() + 6) % 7, fd = R.dow && R.dow[String(dow)]; add(fd, fd && fd[0] > 0 ? `Good on ${DOWN[dow]}` : `Weak on ${DOWN[dow]}`, DOWN[dow]);
+  return b.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${b.join("")}</div>` : "";
+}
 function dataPickLine(dp) {
   return `<div class="pv-pick"><span class="dim">Data pick</span> <b>${esc(dp.label)}</b> <span class="rt ${dp.conf[1]}">${dp.conf[0]}</span>${dp.agree ? ` <span class="pv-tag ${dp.agree.cls}">${esc(dp.agree.tag)}</span>` : ""}${dp.total ? ` <span class="dim">·</span> <b>${esc(dp.total.label)}</b> <span class="dim">${pct(dp.total.p)}</span>` : ""}</div>`;
 }
@@ -922,7 +936,7 @@ function previewCard(m, frozen, pre) {
     ${priceTable(m, pre)}
     <div>${h2hBar(m)}</div>
     <div style="font-size:12.5px">${verdict(m, rows)}</div>
-    ${dataPickLine(dp)}${pickRecordES(m, dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
+    ${dataPickLine(dp)}${relBadges(m, dp)}${pickRecordES(m, dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
     <button class="theme-btn" type="button" data-open-match="${esc(m.id)}">Full comparison →</button>
   </article>`;
 }
