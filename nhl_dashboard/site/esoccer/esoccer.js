@@ -61,9 +61,16 @@ const mInTour = (m) => st.tour === "all" || m.tour === st.tour;
 
 function tourSeg(id) {
   const opts = [["all", "All"], ...D.tournaments.map((t) => [t.name, t.name])];
+  // many tournaments (CS2): a dropdown instead of a row of buttons
+  if (opts.length > 6) return `<label class="fld" style="max-width:100%">Tournament<select id="${id}" style="max-width:100%">${opts.map(([v, l]) => `<option value="${esc(v)}" ${st.tour === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   return `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${st.tour === v}">${esc(l)}</button>`).join("")}</div>`;
 }
-function bindTour(id) { $("#" + id)?.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.tour = b.dataset.v; route(); } }); }
+function bindTour(id) {
+  const el = $("#" + id);
+  if (!el) return;
+  if (el.tagName === "SELECT") { el.addEventListener("change", () => { st.tour = el.value; route(); }); return; }
+  el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.tour = b.dataset.v; route(); } });
+}
 
 /* ---------------- charts */
 function baseOpts(extra = {}) {
@@ -103,7 +110,7 @@ async function boot() {
   $("#meta").innerHTML = `<span><span class="live-dot" aria-hidden="true"></span>Stats updated <b id="gen-at">${gen.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
     <span>Last result <b>${D.lastMatch ? dtShort(D.lastMatch) : "–"}</b></span>
     <span><a class="nhl-link" href="../">NHL Radar ↗</a></span>
-    <span>${SP.key === "ebasketball" ? '<a class="nhl-link" href="../esoccer/">eSoccer Radar ↗</a>' : '<a class="nhl-link" href="../ebasketball/">eBasketball Radar ↗</a>'}</span>
+    ${[["esoccer", "eSoccer Radar"], ["ebasketball", "eBasketball Radar"], ["cs2", "CS2 Radar"]].filter(([k]) => k !== SP.key).map(([k, l]) => `<span><a class="nhl-link" href="../${k}/">${l} ↗</a></span>`).join("")}
     <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
   window.addEventListener("hashchange", route);
@@ -135,7 +142,7 @@ function analyze(m) {
   ].map(([k, label, p, ask]) => ({ k, label, p, ask, edge: ask != null && ask > 0 && ask < 1 ? p - ask - kfee(ask) : null }));
   const fire = fireSignals(m).length ? (m.ma >= m.mb ? "A" : "B") : null;
   // net edge after Kalshi's fee; draws need a bigger edge; a 🔥 side goes first
-  const ok = opts.filter((o) => o.edge != null && o.edge >= (o.k === "T" ? MIN_NET_DRAW : MIN_NET));
+  const ok = opts.filter((o) => o.edge != null && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && (SP.teams ? Math.min(m.na ?? 99, m.nb ?? 99) >= 6 : true));
   const best = ok.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
   return { opts, best };
@@ -237,7 +244,7 @@ function dataRecordPanel() {
   const row = (lbl, a, b) => `<tr style="cursor:default"><td class="l">${lbl}</td><td>${c(a)}</td><td>${c(b)}</td></tr>`;
   return `<section class="panel"><div class="panel-h"><h2>Data pick record</h2><span class="sub">How the "Data pick" on each card did (no prices, no Analyst) · replayed with only pre-match information</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l"></th><th>Last 24 h</th><th>Last ${dp.days} days</th></tr></thead><tbody>
-    ${row("Winner pick", dp.d1.win, dp.d7.win)}${row(`${U().Many} pick (over/under ${dp.line})`, dp.d1.total, dp.d7.total)}${row("🔥 winner picks", dp.d1.fire, dp.d7.fire)}
+    ${row("Winner pick", dp.d1.win, dp.d7.win)}${dp.d7.total && dp.d7.total[0] ? row(`${U().Many} pick (over/under ${dp.line})`, dp.d1.total, dp.d7.total) : ""}${row("🔥 winner picks", dp.d1.fire, dp.d7.fire)}
     ${["Strong", "Lean", "Toss-up"].map((k) => row(`Winner · ${k}`, null, dp.d7.byConf[k])).join("")}
     </tbody></table></div>${SP.draws ? `<div class="dim" style="font-size:12px;margin-top:6px">A draw counts as a miss for a winner pick.</div>` : ""}</div></section>`;
 }
@@ -437,6 +444,7 @@ function parseKalshi(markets) {
     ms.forEach((m) => {
       const code = m.ticker.split("-").pop();
       if (code === "TIE") { tie = m; return; }
+      if (SP.teams) { const tt = (m.title || "").match(/^(.*) wins$/); if (tt) sides[code] = { team: tt[1], player: tt[1], m }; return; }
       const t = (m.title || "").match(/^(.*) \((.+)\) wins$/);
       if (t) sides[code] = { team: t[1], player: t[2], m };
     });
@@ -445,10 +453,12 @@ function parseKalshi(markets) {
     tie = tie || {};
     const rv = rules.match(/in the (.+?) \((.+?)\) vs (.+?) \((.+?)\) professional/);
     if (rv) codes.sort((x) => (sides[x].player === rv[2] ? -1 : 1));
+    let tourT = null;
+    if (SP.teams) { const tr = rules.match(/wins the (.+?): (.+?) vs\.? (.+?) (?:CS2 )?match/); if (tr) { tourT = tr[1]; codes.sort((x) => (sides[x].player === tr[2] ? -1 : 1)); } }
     const A = sides[codes[0]], B = sides[codes[1]];
     const res = A.m.result === "yes" ? "A" : B.m.result === "yes" ? "B" : tie.result === "yes" ? "T" : null;
     const open = [A.m, B.m, tie].some((m) => m && m.status === "active");
-    out.push({ id: et, tour, start: start.toISOString().slice(0, 16) + "Z", a: A.player, b: B.player, ta: A.team, tb: B.team, res, open,
+    out.push({ id: et, tour: tourT || tour, start: start.toISOString().slice(0, 16) + "Z", a: A.player, b: B.player, ta: A.team, tb: B.team, res, open,
       pa: { ask: money(A.m.yes_ask_dollars), bid: money(A.m.yes_bid_dollars) }, pb: { ask: money(B.m.yes_ask_dollars), bid: money(B.m.yes_bid_dollars) },
       pt: { ask: money(tie.yes_ask_dollars), bid: money(tie.yes_bid_dollars) } });
   });

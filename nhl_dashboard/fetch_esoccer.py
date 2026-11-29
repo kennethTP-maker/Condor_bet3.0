@@ -27,12 +27,17 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-API = "https://api.elections.kalshi.com/trade-api/v2"
+import os
+# KALSHI_API lets a local run go through the Radar proxy when Kalshi rate-limits the machine
+API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 SPORTS = {
     "esoccer": dict(name="eSoccer Radar", series="KXESOCCERGAME", kslug="esoccer-game", draws=True, unit="goal",
                     drafted=["valkyrie-cup", "valhalla-cup"], lines=[4.5, 5.5, 6.5], out="esoccer"),
     "ebasketball": dict(name="eBasketball Radar", series="KXEBASKETBALLGAME", kslug="ebasketball-game", draws=False, unit="point",
                         drafted=["valhalla-league"], lines=None, out="ebasketball"),
+    # Counter-Strike 2: team vs team, best-of series; markets are "<Team> wins", no scores source
+    "cs2": dict(name="CS2 Radar", series="KXCS2GAME", kslug="counter-strike-2-game", draws=False, unit="map",
+                drafted=[], lines=None, out="cs2", teams=True, min_net=0.05),
 }
 SPORT = SPORTS["esoccer"]
 SERIES = SPORT["series"]
@@ -97,6 +102,8 @@ def money(x):
 # event suffix: 26NOV270750TRINGIGI  -> date 2026-11-27, 07:50 ET, codes TRIN / GIGI
 EV_RE = re.compile(r"^(\d{2})([A-Z]{3})(\d{2})(\d{4})([A-Z0-9]+)$")
 TITLE_RE = re.compile(r"^(.*) \((.+)\) wins$")
+TEAM_TITLE_RE = re.compile(r"^(.*) wins$")
+TEAM_RULES_RE = re.compile(r"wins the (.+?): (.+?) vs\.? (.+?) (?:CS2 )?match")
 TOUR_RE = re.compile(r"professional (.+?) \d{4} Week")
 TIME_RE = re.compile(r"scheduled for (\w{3} \d{1,2}, \d{4}) at (\d{1,2}:\d{2} [AP]M) (E[SD]T)")
 
@@ -127,6 +134,11 @@ def parse_events(rows):
             if code == "TIE":
                 tie = m
                 continue
+            if SPORT.get("teams"):
+                t = TEAM_TITLE_RE.match(m.get("title") or "")
+                if t:
+                    sides[code] = dict(team=t.group(1), player=t.group(1), m=m)
+                continue
             t = TITLE_RE.match(m.get("title") or "")
             if t:
                 sides[code] = dict(team=t.group(1), player=t.group(2), m=m)
@@ -139,6 +151,11 @@ def parse_events(rows):
         if rv:
             first = rv.group(2)
             codes.sort(key=lambda c: 0 if sides[c]["player"] == first else 1)
+        if SPORT.get("teams"):
+            tr = TEAM_RULES_RE.search(rules)
+            if tr:
+                tour = tr.group(1)
+                codes.sort(key=lambda c: 0 if sides[c]["player"] == tr.group(2) else 1)
         a, b = sides[codes[0]], sides[codes[1]]
         status = "open" if any(x["m"].get("status") == "active" for x in (a, b)) or tie.get("status") == "active" else "closed"
         res = None
@@ -490,7 +507,7 @@ def main():
 
     # ---- Drafted.gg scores, matched to Kalshi results by players + kick-off time (±7 min)
     dmatch = {"drafted": 0, "matched": 0, "agree": 0}
-    if args.drafted_hours > 0:
+    if args.drafted_hours > 0 and SPORT["drafted"]:
         sys.path.insert(0, str(HERE))
         import drafted
         dg = drafted.update(args.drafted_hours, lambda m: print(m, file=sys.stderr), slugs=SPORT["drafted"])
@@ -653,7 +670,8 @@ def main():
         fire = (["A"] if pick_a else ["B"]) if hits else []
         up.append(dict(**{k: m[k] for k in ("id", "tour", "start", "a", "b", "ta", "tb", "pa", "pb", "pt")},
                        ma=round(pa, 4), md=round(pd, 4), mb=round(pb, 4), h2h=rec, xg=xg,
-                       ea=round(R[m["a"]], 1), eb=round(R[m["b"]], 1), fire=fire))
+                       ea=round(R[m["a"]], 1), eb=round(R[m["b"]], 1), fire=fire,
+                       na=n_seen.get(m["a"], 0), nb=n_seen.get(m["b"], 0)))
 
     # ---- pre-match price log: the last Kalshi quote seen before kick-off, with our model at that moment
     # (lets us measure later whether mixing the model with the market price helps)
@@ -719,7 +737,8 @@ def main():
         picks=track,
         generatedAt=now.isoformat(timespec="seconds"), source=f"Kalshi {SERIES} (settled by Drafted.gg)",
         sport=dict(key=args.sport, name=SPORT["name"], series=SERIES, kslug=SPORT["kslug"], draws=SPORT["draws"],
-                   unit=SPORT["unit"], drafted=SPORT["drafted"], lines=LINES),
+                   unit=SPORT["unit"], drafted=SPORT["drafted"], lines=LINES,
+                   teams=bool(SPORT.get("teams")), minNet=SPORT.get("min_net")),
         days=args.days, matches=len(done), firstMatch=done[0]["start"] if done else None, lastMatch=done[-1]["start"] if done else None,
         model=dict(**params, calibration=calib),
         tournaments=[dict(name=k, matches=v["matches"], drawRate=round(v["draws"] / max(1, v["matches"]), 3), players=len(v["players"])) for k, v in sorted(tours.items())],

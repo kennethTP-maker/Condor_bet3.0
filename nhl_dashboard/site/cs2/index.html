@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CS2 Radar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CS2">
+<meta name="theme-color" content="#6b3fd1">
+<meta name="description" content="Kalshi Counter-Strike 2 team ratings, form, head-to-head and model prices vs Kalshi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CS</div>
+        <div><h1>CS2 Radar</h1><small id="sub-lbl">Kalshi Counter-Strike 2 · team matches</small></div>
+      </div>
+      <div class="meta" id="meta"><span>Loading data…</span></div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a class="tab" href="#summary">Summary</a>
+      <a class="tab" href="#analyst">Analyst</a>
+      <a class="tab" href="#matches">Matches</a>
+      <a class="tab" href="#players">Teams</a>
+      <a class="tab" href="#h2h">Head-to-head</a>
+      <a class="tab" href="#method">Methodology</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><div class="loading">Loading CS2 data…</div></main>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>window.ES_DATA = "data/cs2.json";</script>
+<script src="../esoccer/esoccer.js"></script>
+</body>
+</html>
