@@ -1236,7 +1236,8 @@ function pickCard(x) {
   const [rl, rc] = rating(x);
   return `<article class="pickc" data-p="${x.s.id}">
     <div class="pickc-h">${avatar(x.s)}<div style="min-width:0"><div class="nm">${esc(x.s.name)} ${kLink(x.s.team)}</div>
-      <div class="dim" style="font-size:12px">${POS[x.s.pos] || x.s.pos} · ${x.s.gp} GP · ${x.s.g}G ${x.s.a}A ${x.s.p}P ${chipMini(x.s.form)}</div></div>
+      <div class="dim" style="font-size:12px">${POS[x.s.pos] || x.s.pos} · ${x.s.gp} GP · ${x.s.g}G ${x.s.a}A ${x.s.p}P ${chipMini(x.s.form)}</div>
+      ${x.s.pos === "D" ? `<div style="margin-top:4px"><span class="pv-tag ko" title="History: the #1 candidate hits 57.5% when he is a defenseman vs 63.5% for forwards">⚠ Defenseman: model tends to overrate</span></div>` : ""}</div>
       <span class="rt ${rc}">${rl}</span></div>
     <div class="pickc-m"><span class="mk ${x.mk.cls}">${x.mk.long}</span>
       <span class="pickc-p num">${pct(x.p)}</span>
@@ -1273,7 +1274,10 @@ function viewAnalyst(app) {
     all.push(...a, ...h);
     const side = (team, opp, picks) => `<div class="ana-side"><div class="ana-team">${teamBadge(team, true)} <span class="dim" style="font-size:12px">vs ${esc(probableGoalie(opp, g)?.name || opp)}</span></div>
       ${picks.length ? picks.map(pickCard).join("") : `<div class="empty" style="padding:14px">No value pick: no player beats the market price or our minimums.</div>`}</div>`;
-    return `<section class="panel"><div class="panel-h"><h3>${g.away} @ ${g.home}</h3><span class="sub">${g.start ? tLocal(g.start) : ""} · ${esc(g.venue || "")}</span><span class="right" style="display:flex;gap:12px">${kalshiLink(kUrl(g.id, "game"))}${nhlLink(g.link || gameUrl(g.away, g.home, false, g.date, g.id), "NHL.com")}</span></div>
+    const wd = g.start ? new Date(g.start).toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" }) : "";
+    const dayTag = wd === "Saturday" ? ` <span class="pv-tag ok" title="Two seasons of history: the #1 point candidate hits 66% on Saturdays (63% overall)">⭐ Saturdays: more reliable</span>`
+      : wd === "Sunday" ? ` <span class="pv-tag ko" title="Two seasons of history: the #1 point candidate hits 58% on Sundays (63% overall)">⚠ Sundays: less reliable</span>` : "";
+    return `<section class="panel"><div class="panel-h"><h3>${g.away} @ ${g.home}</h3><span class="sub">${g.start ? tLocal(g.start) : ""} · ${esc(g.venue || "")}${dayTag}</span><span class="right" style="display:flex;gap:12px">${kalshiLink(kUrl(g.id, "game"))}${nhlLink(g.link || gameUrl(g.away, g.home, false, g.date, g.id), "NHL.com")}</span></div>
       <div class="panel-b"><div class="ana-grid">${side(g.away, g.home, a)}${side(g.home, g.away, h)}</div></div></section>`;
   });
   const top = all.slice().sort((x, y) => y.score - x.score).slice(0, 5);

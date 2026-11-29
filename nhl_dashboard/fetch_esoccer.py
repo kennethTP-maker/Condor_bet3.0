@@ -426,6 +426,62 @@ def agreement_backtest(matches, params):
     out["signals"] = {k: [v[0], round(v[1] / v[0], 4)] for k, v in sig.items() if v[0] >= 100}
     return out
 
+def reliability(matches, params, min_games=15):
+    """Where the data pick is more (or less) reliable than usual: tournament, picked player, pair, weekday.
+    Flag +1 / -1 only when the group differs from the overall hit rate by 5+ pts (or from the model by z >= 2)
+    in the same direction in both halves of the history."""
+    R = defaultdict(lambda: 1500.0)
+    n = defaultdict(int)
+    H = defaultdict(lambda: [0, 0, 0])
+    rows = []
+    for m in matches:
+        a, b, r = m["a"], m["b"], m["res"]
+        key = (a, b) if a < b else (b, a)
+        h = H[key]
+        rec = h if key[0] == a else [h[2], h[1], h[0]]
+        pa, pd, pb = blend_pair(*probs(R[a], R[b], params["d0"], params["w"]), rec)
+        if n[a] >= min_games and n[b] >= min_games:
+            k = "A" if pa >= pb else "B"
+            dow = datetime.fromisoformat(m["start"].replace("Z", "+00:00")).weekday()
+            rows.append(dict(t=m["start"], won=r == k, p=max(pa, pb), tour=m["tour"], pick=a if k == "A" else b,
+                             pair=" vs ".join(sorted((a, b))), dow=dow))
+        s = {"A": 1.0, "T": 0.5, "B": 0.0}[r]
+        e = expected(R[a], R[b])
+        for pl, d in ((a, s - e), (b, e - s)):
+            R[pl] += params["K"] * (1.6 if n[pl] < 20 else 1.0) * d
+            n[pl] += 1
+        h[{"A": 0, "T": 1, "B": 2}[r] if key[0] == a else {"A": 2, "T": 1, "B": 0}[r]] += 1
+    if len(rows) < 100:
+        return {}
+    base = sum(x["won"] for x in rows) / len(rows)
+    half = rows[len(rows) // 2]["t"]
+    out = {}
+    for field, minn in (("tour", 150), ("pick", 120), ("pair", 120), ("dow", 150)):
+        g = defaultdict(list)
+        for x in rows:
+            g[x[field]].append(x)
+        flags = {}
+        for k, S in g.items():
+            if len(S) < minn:
+                continue
+            S1 = [x for x in S if x["t"] < half]
+            S2 = [x for x in S if x["t"] >= half]
+            if len(S1) < 20 or len(S2) < 20:
+                continue
+            hit = sum(x["won"] for x in S) / len(S)
+            exp = sum(x["p"] for x in S) / len(S)
+            z = (sum(x["won"] for x in S) - sum(x["p"] for x in S)) / math.sqrt(max(1e-9, sum(x["p"] * (1 - x["p"]) for x in S)))
+            h1 = sum(x["won"] for x in S1) / len(S1)
+            h2 = sum(x["won"] for x in S2) / len(S2)
+            if (hit - base >= 0.05 or z >= 2) and h1 > base and h2 > base:
+                flags[str(k)] = [1, len(S), round(hit, 3)]
+            elif (base - hit >= 0.05 or z <= -2) and h1 < base and h2 < base:
+                flags[str(k)] = [-1, len(S), round(hit, 3)]
+        out[field] = flags
+    out["base"] = round(base, 3)
+    return out
+
+
 def data_pick_record(matches, params, now, days=7):
     """Replay the Matches-tab data pick (no prices): winner = most likely outcome, total = over/under the
     middle line from both players' recent scored games. Only information known before kick-off."""
@@ -632,6 +688,7 @@ def main():
         med = tots[len(tots) // 2] if tots else 150
         LINES = [med - 10.5, med - 0.5, med + 9.5]
     params["dataPicks"] = data_pick_record(done, params, datetime.now(timezone.utc))
+    params["reliability"] = reliability(done, params, 6 if SPORT.get("teams") else 15)
     P = defaultdict(lambda: dict(w=0, d=0, l=0, gp=0, res=[], teams=defaultdict(lambda: [0, 0, 0]), tours=set(),
                                  hours=defaultdict(lambda: [0, 0, 0]), exp=[], goals=[]))
     h2h = defaultdict(lambda: [0, 0, 0])  # (a,b) -> wins a, draws, wins b
