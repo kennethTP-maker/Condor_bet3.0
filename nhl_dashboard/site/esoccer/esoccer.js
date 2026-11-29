@@ -248,12 +248,15 @@ function viewMatches(app) {
   const all = pvList().slice(0, 40).map((x) => ({ ...x, tag: pvTags(x) }));
   const PVF = [["all", "All"], ["fire", "🔥 Fire"], ["Strong", "Strong"], ["Lean", "Lean"], ["Toss-up", "Toss-up"], ["value", "Value on Kalshi"]];
   const count = (f) => all.filter((x) => pvMatch(x, f)).length;
-  const pv = all.filter((x) => pvMatch(x, st.pvf)).slice(0, 30);
+  // a saved filter with no matches right now must not hide everything: fall back to all
+  const emptyFilter = st.pvf !== "all" && count(st.pvf) === 0;
+  const pv = all.filter((x) => pvMatch(x, emptyFilter ? "all" : st.pvf)).slice(0, 30);
   app.innerHTML = `<div class="view">
     <div>${tourSeg("tour-seg")}</div>
     ${dataRecordPanel()}
     <section class="panel"><div class="panel-h"><h2>Match previews</h2><span class="sub">Who is stronger in each match · started matches stay 30 min with the result and whether the data pick hit · tap "Full comparison" for every stat</span></div>
       <div class="panel-b" style="display:grid;gap:12px"><div class="seg" id="pv-seg" style="flex-wrap:wrap">${PVF.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${st.pvf === v}">${l} <span class="dim">${count(v)}</span></button>`).join("")}</div>
+      ${emptyFilter ? `<div class="dim" style="font-size:12.5px">No matches with "${esc((PVF.find((f) => f[0] === st.pvf) || [, st.pvf])[1])}" right now, so all matches are shown.</div>` : ""}
       <div class="ana-top">${pv.map((x) => previewCard(x.m, x.dp, x.pre)).join("") || `<div class="empty">${st.pvf === "all" ? "No upcoming matches listed right now." : "No matches with this label right now."}</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Upcoming</h2><span class="sub">Ours vs Kalshi Yes price · ${SP.draws ? "A / Draw / B" : "A / B"}</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:900px">
       <thead><tr><th class="l">Start</th><th class="l">Tournament</th><th class="l">Match</th><th>A ours</th><th>A Kalshi</th>${SP.draws ? "<th>Draw ours</th><th>Draw Kalshi</th>" : ""}<th>B ours</th><th>B Kalshi</th><th class="l">H2H (${SP.draws ? "A-D-B" : "A-B"})</th><th title="Expected score from each player's scoring and conceding averages">Exp. score</th><th class="l"></th></tr></thead>
