@@ -142,7 +142,8 @@ function analyze(m) {
   ].map(([k, label, p, ask]) => ({ k, label, p, ask, edge: ask != null && ask > 0 && ask < 1 ? p - ask - kfee(ask) : null }));
   const fire = fireSignals(m).length ? (m.ma >= m.mb ? "A" : "B") : null;
   // net edge after Kalshi's fee; draws need a bigger edge; a 🔥 side goes first
-  const ok = opts.filter((o) => o.edge != null && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && (SP.teams ? Math.min(m.na ?? 99, m.nb ?? 99) >= 6 : true));
+  const ok = opts.filter((o) => o.edge != null && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && (SP.teams ? Math.min(m.na ?? 99, m.nb ?? 99) >= 6 : true)
+    && (!SP.band || (o.ask >= SP.band[0] && o.ask <= SP.band[1])));   // CS2: only 35-65c (underdogs lost money in the backtest)
   const best = ok.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
   return { opts, best };
