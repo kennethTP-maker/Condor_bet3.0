@@ -101,11 +101,14 @@ def esports(sport, upcoming, done, now):
     for m in upcoming:
         if m["start"] <= now.isoformat()[:16]:
             continue  # already started: in-game price
+        if min(m.get("na", 99), m.get("nb", 99)) < 6:
+            continue  # too few results for one side (CS2 teams): the rating is not reliable yet
         opts = [("A", m["a"] + " wins", m["ma"], m["pa"]["ask"]), ("B", m["b"] + " wins", m["mb"], m["pb"]["ask"])]
         if m.get("pt") and m["pt"].get("ask") is not None and m["md"]:
             opts.append(("T", "Draw", m["md"], m["pt"]["ask"]))
         opts = [(k, lbl, p, a, net_edge(p, a)) for k, lbl, p, a in opts if a and 0 < a < 1]
-        opts = [o for o in opts if o[4] >= (MIN_NET_DRAW if o[0] == "T" else MIN_NET)]
+        min_net = 0.05 if sport == "cs2" else MIN_NET   # thinner model for CS2 teams: ask for a bigger edge
+        opts = [o for o in opts if o[4] >= (MIN_NET_DRAW if o[0] == "T" else min_net)]
         if not opts:
             continue
         fire = set(m.get("fire") or [])
