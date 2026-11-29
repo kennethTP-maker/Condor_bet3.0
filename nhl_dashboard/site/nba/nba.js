@@ -16,7 +16,7 @@ const TAB_INTRO = {
 };
 
 let D = null, PL = {}, MK = new Map();
-const st = { stat: "all", q: "", game: null };
+const st = { stat: "all", q: "", game: null, lines: "useful" };
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
@@ -102,10 +102,16 @@ function viewAnalyst(app) {
 /* ---------------- games */
 function viewGames(app) {
   const stats = ["all", "pts", "reb", "ast", "tpm", "pra"];
-  const games = D.games;
+  const games = D.games.slice().sort((a, b) => started(a) - started(b) || a.start.localeCompare(b.start));
   const card = (g) => {
     const ms = D.markets.filter((m) => m.gid === g.id && (st.stat === "all" || m.s === st.stat));
-    const rows = ms.map((m) => ({ m, e: started(g) ? null : net(m) })).sort((a, b) => (b.e ?? -9) - (a.e ?? -9) || b.m.p - a.m.p).slice(0, 12);
+    // "useful" lines: priced 35-65c (the range the Analyst plays) or lines the model gives 60-85%;
+    // long shots (high lines at a few cents) go last: they lost money in the backtest
+    const useful = (m) => (m.ask != null && m.ask >= 0.35 && m.ask <= 0.65) || (m.p >= 0.6 && m.p <= 0.85);
+    const pool = st.lines === "all" ? ms : ms.filter(useful);
+    const rows = pool.map((m) => ({ m, e: started(g) ? null : net(m) }))
+      .sort((a, b) => started(g) ? Math.abs(a.m.p - 0.6) - Math.abs(b.m.p - 0.6)
+        : ((b.e != null && b.e <= MAX_NET ? b.e : -9) - (a.e != null && a.e <= MAX_NET ? a.e : -9)) || b.m.p - a.m.p).slice(0, 12);
     return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${started(g) ? '<span class="kal-live">● in progress</span>' : tShort(g.start)} · ${ms.length} props</span></div>
       <div class="panel-b">${started(g) ? `<div class="dim" style="font-size:12px;margin-bottom:6px">In progress: Kalshi prices are live in-game, so no edge is shown.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th>${started(g) ? "" : "<th>Edge</th>"}<th>L10</th></tr></thead><tbody>
         ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
@@ -117,9 +123,11 @@ function viewGames(app) {
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Stat</th><th>Picks</th><th>Model said</th><th>Hit</th></tr></thead><tbody>
     ${Object.entries(DR.byStat).map(([k, v]) => `<tr style="cursor:default"><td class="l">${STAT[k]}</td><td>${v[0]}</td><td>${pct(v[2])}</td><td><b>${pct(v[1])}</b></td></tr>`).join("")}
     </tbody></table></div></div></section>` : "";
-  app.innerHTML = `<div class="view"><div class="seg" id="stat-seg" style="flex-wrap:wrap">${stats.map((s) => `<button type="button" data-v="${s}" aria-pressed="${st.stat === s}">${s === "all" ? "All props" : STAT_SHORT[s]}</button>`).join("")}</div>${drPanel}
+  app.innerHTML = `<div class="view"><div class="seg" id="stat-seg" style="flex-wrap:wrap">${stats.map((s) => `<button type="button" data-v="${s}" aria-pressed="${st.stat === s}">${s === "all" ? "All props" : STAT_SHORT[s]}</button>`).join("")}</div>
+    <div class="seg" id="line-seg"><button type="button" data-v="useful" aria-pressed="${st.lines === "useful"}">Useful lines</button><button type="button" data-v="all" aria-pressed="${st.lines === "all"}">All lines (incl. long shots)</button></div>${drPanel}
     ${games.map(card).join("") || `<section class="panel"><div class="empty">No games scheduled in the next days.</div></section>`}</div>`;
   $("#stat-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.stat = b.dataset.v; route(); } });
+  $("#line-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.lines = b.dataset.v; route(); } });
 }
 
 /* ---------------- players */
