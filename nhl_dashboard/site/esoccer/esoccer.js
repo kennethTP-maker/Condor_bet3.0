@@ -23,7 +23,8 @@ const TAB_INTRO = {
 };
 
 let D = null, P = {}, charts = [], modalCharts = [];
-const st = { tour: "all", q: "", sort: "elo", dir: -1, h2hA: "", minGames: 20 };
+const st = { tour: "all", q: "", sort: "elo", dir: -1, h2hA: "", minGames: 20, pvf: "all" };
+try { st.pvf = localStorage.getItem("pvf_" + location.pathname) || "all"; } catch (e) { /* storage unavailable */ }
 
 /* ---------------- helpers */
 const $ = (s, el = document) => el.querySelector(s);
@@ -244,12 +245,16 @@ function viewMatches(app) {
   const ups = D.upcoming.filter(mInTour);
   const rec = D.recent.filter(mInTour).slice(-80).reverse();
   const resTxt = (m) => (m.res === "A" ? `<b>${esc(m.a)}</b> won` : m.res === "B" ? `<b>${esc(m.b)}</b> won` : "Draw");
-  const pv = pvList().slice(0, 30);
+  const all = pvList().slice(0, 40).map((x) => ({ ...x, tag: pvTags(x) }));
+  const PVF = [["all", "All"], ["fire", "🔥 Fire"], ["Strong", "Strong"], ["Lean", "Lean"], ["Toss-up", "Toss-up"], ["value", "Value on Kalshi"]];
+  const count = (f) => all.filter((x) => pvMatch(x, f)).length;
+  const pv = all.filter((x) => pvMatch(x, st.pvf)).slice(0, 30);
   app.innerHTML = `<div class="view">
     <div>${tourSeg("tour-seg")}</div>
     ${dataRecordPanel()}
     <section class="panel"><div class="panel-h"><h2>Match previews</h2><span class="sub">Who is stronger in each match · started matches stay 30 min with the result and whether the data pick hit · tap "Full comparison" for every stat</span></div>
-      <div class="panel-b"><div class="ana-top">${pv.map((x) => previewCard(x.m, x.dp, x.pre)).join("") || `<div class="empty">No upcoming matches listed right now.</div>`}</div></div></section>
+      <div class="panel-b" style="display:grid;gap:12px"><div class="seg" id="pv-seg" style="flex-wrap:wrap">${PVF.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${st.pvf === v}">${l} <span class="dim">${count(v)}</span></button>`).join("")}</div>
+      <div class="ana-top">${pv.map((x) => previewCard(x.m, x.dp, x.pre)).join("") || `<div class="empty">${st.pvf === "all" ? "No upcoming matches listed right now." : "No matches with this label right now."}</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Upcoming</h2><span class="sub">Ours vs Kalshi Yes price · ${SP.draws ? "A / Draw / B" : "A / B"}</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:900px">
       <thead><tr><th class="l">Start</th><th class="l">Tournament</th><th class="l">Match</th><th>A ours</th><th>A Kalshi</th>${SP.draws ? "<th>Draw ours</th><th>Draw Kalshi</th>" : ""}<th>B ours</th><th>B Kalshi</th><th class="l">H2H (${SP.draws ? "A-D-B" : "A-B"})</th><th title="Expected score from each player's scoring and conceding averages">Exp. score</th><th class="l"></th></tr></thead>
       <tbody>${ups.map((m) => `<tr data-open-match="${esc(m.id)}" style="cursor:pointer${started(m) ? ";opacity:.55" : ""}"><td class="l">${tShort(m.start)}${started(m) ? ' <span class="kal-live">● live</span>' : ""}</td><td class="l">${tourShort(m.tour)}</td>
@@ -262,6 +267,7 @@ function viewMatches(app) {
       <tbody>${rec.map((m) => `<tr style="cursor:default"><td class="l">${dtShort(m.start)}</td><td class="l">${tourShort(m.tour)}</td><td class="l"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span> <span class="dim">(${esc(m.ta)})</span> vs <span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> <span class="dim">(${esc(m.tb)})</span></td><td class="l">${scoreTxt(m.score, m.h1)}</td><td class="l">${resTxt(m)}</td></tr>`).join("")}</tbody></table></div></div></section>
   </div>`;
   bindTour("tour-seg");
+  $("#pv-seg")?.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; st.pvf = b.dataset.v; try { localStorage.setItem("pvf_" + location.pathname, st.pvf); } catch (er) { /* ignore */ } route(); });
 }
 
 function COLS_() {
@@ -851,6 +857,19 @@ function priceTable(m, pre) {
     ${kRef ? row(st ? "Kalshi at kick-off" : "Kalshi (buy Yes)", (c) => buy(kRef[c[3]])) + row("Model − Kalshi", (c) => diff(c[2], kRef[c[3]])) : ""}
     ${live ? row(`<span class="kal-live">●</span> Kalshi live`, (c) => buy(live[c[3]])) : ""}
   </tbody></table></div>${st ? `<div class="dim" style="font-size:11px">Live prices move with the score: compare the model with the kick-off price, not the live one.</div>` : ""}`;
+}
+/* labels of a preview for the filter: data-pick confidence, 🔥 signal, value vs Kalshi */
+function pvTags(x) {
+  const m = x.m, A = sideStats(m.a, m.ta, m.start), B = sideStats(m.b, m.tb, m.start);
+  if (!A || !B) return {};
+  const dp = started(m) && x.dp ? x.dp : dataPick(m, A, B, compareRows(m, A, B));
+  return { conf: dp.conf && dp.conf[0], fire: dp.k !== "T" && fireSignals(m).length > 0, value: !started(m) && !!analyze(m).best };
+}
+function pvMatch(x, f) {
+  if (f === "all") return true;
+  if (f === "fire") return !!x.tag.fire;
+  if (f === "value") return !!x.tag.value;
+  return x.tag.conf === f;
 }
 function previewCard(m, frozen, pre) {
   const A = sideStats(m.a, m.ta, m.start), B = sideStats(m.b, m.tb, m.start);
