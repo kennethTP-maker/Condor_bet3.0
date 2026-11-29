@@ -72,6 +72,12 @@ export default {
     var ttl = 10;
     var type = "application/json";
 
+    if (url.pathname === "/avatar.jpg") {  // profile picture for the Discord bets bot (stored in KV)
+      var img = env.STATUS ? await env.STATUS.get("avatar", "arrayBuffer") : null;
+      if (!img) return reply("Not found", 404, origin);
+      return new Response(img, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" } });
+    }
+
     if (url.pathname.indexOf("/kalshi/") === 0) {
       var path = url.pathname.slice(8);
       if (!KALSHI_PATHS.test(path)) return reply("Not allowed", 403, origin);

@@ -118,21 +118,25 @@ function describe(ticker, side, info) {
   var m = info ? info.m : {};
   var ev = info ? info.ev : null;
   // "eSoccer: Palmeiras (Vini) vs Flamengo (Bradley)" -> "Palmeiras (Vini) vs Flamengo (Bradley)"
-  var game = ((ev && ev.title) || m.title || ticker).replace(/^[A-Za-z ]+:\s*/, "");
+  // keep the "A vs B" part: "eSoccer: A vs B" -> "A vs B"; "Winnipeg vs New Jersey: Points" -> "Winnipeg vs New Jersey"
+  var rawTitle = (ev && ev.title) || m.title || ticker;
+  var game = rawTitle.split(/:\s*/).filter(function (x) { return / vs /i.test(x); })[0] || rawTitle;
   var pickName = m.yes_sub_title || m.subtitle || m.title || ticker;
   var pick = side === "yes" ? pickName : "NO on " + pickName;
   var sp = sportOf(ticker, ev);
   // same pattern as the Radar pages: kalshi.com/markets/<series>/<slug of series title>/<event>
   var evt = (m && m.event_ticker) || (ev && ev.event_ticker) || String(ticker).split("-").slice(0, 2).join("-");
   var link = "https://kalshi.com/markets/" + sp.series.toLowerCase() + (evt ? "/" + ((info && info.slug) || "market") + "/" + evt.toLowerCase() : "");
-  return { game: game, pick: pick, side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
+  // market name for the channel's format, e.g. "Palmeiras (Vini) vs Flamengo (Bradley): Flamengo (Bradley) wins"
+  var market = (game + ": " + (m.title || pickName)).replace(/\|/g, "/");
+  return { game: game, pick: pick, market: market, yesNo: side === "yes" ? "YES" : "NO", side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
 }
 async function discord(env, content) {
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // Discord groups consecutive messages from the same sender: an invisible first line keeps them apart
-    body: JSON.stringify({ username: "Radar Bets", content: "\u200b\n" + content, allowed_mentions: { parse: [] } })
+    body: JSON.stringify({ username: "KJTP's PICK", avatar_url: "https://radar-live.kenneth-tp.workers.dev/avatar.jpg?v=1", content: content, allowed_mentions: { parse: [] } })
   });
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
@@ -193,6 +197,8 @@ async function confidence(ticker, side, priceC, d) {
   } catch (e) { return null; }
 }
 
+function cap(c) { return c ? c.charAt(0).toUpperCase() + c.slice(1) : "N/A"; }
+
 export async function checkBets(env) {
   if (!env.KALSHI_KEY_ID || !env.KALSHI_PRIVATE_KEY || !env.STATUS) return "not configured";
   if (!env.DISCORD_WEBHOOK) return connectionCheck(env);
@@ -236,9 +242,10 @@ export async function checkBets(env) {
     var d = describe(g.ticker, g.side, await marketInfo(g.ticker, sign));
     var price = g.w ? Math.round(g.px / g.w) + "¢" : null;
     var conf = await confidence(g.ticker, g.side, g.w ? g.px / g.w : null, d);
-    var line = "KALSHI PICK: " + d.game + " — " + d.side + (price ? " @ " + price : "");
+    // channel format: 🎯 KALSHI PICK | <market> | YES @ 42¢ | Confidence: High
+    var line = "🎯 KALSHI PICK | " + d.market + " | " + d.yesNo + (price ? " @ " + price : "");
     // new bet: plain link so Discord shows Kalshi's card (title, chart, odds); results keep <link> without a card
-    await discord(env, line + (conf ? " — confidence: " + conf : "") + "\n" + d.link);
+    await discord(env, line + " | Confidence: " + cap(conf) + "\n" + d.link);
     st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS, line: line, price: price };
     changed = true; log.push("bet " + g.ticker);
   }
@@ -252,7 +259,7 @@ export async function checkBets(env) {
       var pp = st.pending[tk];
       var pc = pp.price ? parseFloat(pp.price) : null;
       var cf = await confidence(tk, pp.side, pc, { side: (pp.line || "").split(" — ").slice(-1)[0].replace(/ @ .*$/, "") });
-      await discord(env, pp.line + (cf ? " — confidence: " + cf : "") + "\n" + pp.link);
+      await discord(env, pp.line + " | Confidence: " + cap(cf) + "\n" + pp.link);
       log.push("resent " + tk);
     }
   }
@@ -268,7 +275,7 @@ export async function checkBets(env) {
       if (!p || !s.market_result) continue;
       var won = s.market_result === p.side;
       var voided = s.market_result !== "yes" && s.market_result !== "no";
-      await discord(env, (p.line ? p.line.split("\n")[0] : "KALSHI PICK: " + p.game) + " — " + (voided ? "VOID" : won ? "WIN" : "LOSS") + "\n<" + p.link + ">");
+      await discord(env, (p.line ? p.line.split("\n")[0] : "🎯 KALSHI PICK | " + p.game) + " | " + (voided ? "VOID" : won ? "WIN" : "LOSS") + "\n<" + p.link + ">");
       delete st.pending[s.ticker];
       changed = true; log.push((won ? "won " : "lost ") + s.ticker);
     }
