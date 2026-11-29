@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""
+Parlay Radar: the Analyst builds Kalshi combos (parlays) only from legs that have been winning,
+and only from markets Kalshi lets you combine (multivariate collection KXMVESPORTSMULTIGAMEEXTENDED).
+
+Leg types (see the backtests in the chat history / Methodology):
+  safe   NBA player props that are favourites (60-92c) AND our model gives at least the price,
+         8+ games, no recent absences, no "news" players (starters first).
+         Backtest: won 82.8% vs price 76.8%.
+  value  any eligible leg with a net edge of 3+ pts after the fee:
+         NBA points/PRA 35-65c (NBA Analyst rule), CS2 winners 35-65c with edge 5+ (CS2 Analyst rule),
+         NHL goals / assists (NHL Analyst markets). Backtest NBA+CS2: won 52.5% vs price 48.9%.
+
+Cards: "Safe 10x", "Safe 5x" and "Value 10x" (up to 3 of each, legs not reused inside a type).
+Every card is stored the first time it appears and settled when all legs are known.
+Reads site/nba/data/nba.json, site/cs2/data/cs2.json, site/data/nhl.json; writes site/parlays/data/parlays.json.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).parent
+SITE = HERE / "site"
+OUT = SITE / "parlays" / "data" / "parlays.json"
+STORE = HERE / "cache" / "parlays.json"
+KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
+COLLECTION = "KXMVESPORTSMULTIGAMEEXTENDED-R"
+
+
+def get_json(url, tries=5):
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "parlay-radar/1.0", "Accept": "application/json"}), timeout=40) as r:
+                return json.loads(r.read().decode())
+        except Exception:  # noqa: BLE001
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
+
+
+def fee(p):
+    return math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100
+
+
+def load(p):
+    try:
+        return json.loads(Path(p).read_text())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def eligible_events():
+    try:
+        d = get_json(f"{KALSHI}/multivariate_event_collections/{COLLECTION}")
+        c = d.get("multivariate_contract") or d.get("collection") or d
+    except Exception:  # noqa: BLE001
+        d = get_json(f"{KALSHI}/multivariate_event_collections?status=open&limit=200")
+        c = next((x for x in d.get("multivariate_contracts", []) if x.get("collection_ticker") == COLLECTION), {})
+    return {e.get("ticker") for e in (c.get("associated_events") or [])}
+
+
+def legs_now(now, elig):
+    out = []
+    nba, cs2, nhl = load(SITE / "nba" / "data" / "nba.json"), load(SITE / "cs2" / "data" / "cs2.json"), load(SITE / "data" / "nhl.json")
+    now_iso = now.isoformat()[:16]
+    # ---- NBA props
+    if nba:
+        games = {g["id"]: g for g in nba["games"]}
+        players = {p["id"]: p for p in nba["players"]}
+        per = {}
+        for m in nba["markets"]:
+            if m.get("ask") and 0 < m["ask"] < 1:
+                per.setdefault(m["pid"], []).append(m["p"] - m["ask"] - fee(m["ask"]))
+        news = {pid for pid, es in per.items() if len(es) >= 3 and sorted(es)[len(es) // 2] > 0.10}
+        for m in nba["markets"]:
+            g = games.get(m["gid"])
+            if not g or g["start"][:16] <= now_iso or m["ev"] not in elig or not m.get("ask"):
+                continue
+            if m.get("missed", 0) > 0 or m.get("gp", 0) < 8 or m["pid"] in news:
+                continue
+            q, p = m["ask"], m["p"]
+            e = p - q - fee(q)
+            pl = players.get(m["pid"], {})
+            label = f'{m["name"]} {m["line"]}+ {nba["model"]["labels"].get(m["s"], m["s"])}'
+            base = dict(sport="NBA", t=m["t"], ev=m["ev"], game=f'{g["away"]} @ {g["home"]}', gid=m["gid"], start=g["start"],
+                        label=label, p=round(p, 4), q=q, edge=round(e, 4), url=m["url"], player=m["pid"],
+                        settle=dict(kind="nba", gid=m["gid"], pid=m["pid"], stat=m["s"], line=m["line"]))
+            if 0.60 <= q <= 0.92 and p >= q:   # the backtested "safe" rule (starters are sorted first)
+                out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
+            if 0.35 <= q <= 0.65 and m["s"] in ("pts", "pra") and 0.03 <= e <= 0.15:
+                out.append(dict(base, kind="value"))
+    # ---- CS2 winners (CS2 Analyst rule)
+    if cs2:
+        for m in cs2["upcoming"]:
+            if m["start"] <= now_iso or min(m.get("na", 0), m.get("nb", 0)) < 6:
+                continue
+            for side, team, p, pr in (("A", m["a"], m["ma"], m["pa"]), ("B", m["b"], m["mb"], m["pb"])):
+                q = pr.get("ask")
+                if not q or not 0.35 <= q <= 0.65 or m["id"] not in elig:
+                    continue
+                e = p - q - fee(q)
+                if e >= 0.05:
+                    out.append(dict(sport="CS2", kind="value", t=f'{m["id"]}-{side}', ev=m["id"], game=f'{m["a"]} vs {m["b"]}', gid=m["id"],
+                                    start=m["start"], label=f"{team} wins", p=round(p, 4), q=q, edge=round(e, 4), player=team,
+                                    url=f'https://kalshi.com/markets/kxcs2game/counter-strike-2-game/{m["id"].lower()}',
+                                    settle=dict(kind="cs2", id=m["id"], side=side)))
+    # ---- NHL goals / assists (NHL Analyst markets)
+    if nhl:
+        sched = {g["id"]: g for g in nhl["schedule"]}
+        sk = {str(s["id"]): s for s in nhl["skaters"]}
+        for pid, kp in (nhl.get("kalshi") or {}).get("players", {}).items():
+            s = sk.get(str(pid))
+            g = sched.get(kp.get("game"))
+            if not s or not g or not g.get("start") or g["start"][:16] <= now_iso or g.get("state") not in ("FUT", "PRE"):
+                continue
+            for mk, key, word in (("goal", "pGoal", "goal"), ("ast", "pAssist", "assist")):
+                mm = next((x for x in kp.get(mk, []) if x.get("line") == 1), None)
+                if not mm or not mm.get("ask") or not 0 < mm["ask"] < 1:
+                    continue
+                ev = mm["ticker"].rsplit("-", 2)[0]
+                if ev not in elig:
+                    continue
+                p, q = (s.get("proj") or {}).get(key) or 0, mm["ask"]
+                e = p - q - fee(q)
+                if 0.03 <= e <= 0.15 and q >= 0.2:
+                    out.append(dict(sport="NHL", kind="value", t=mm["ticker"], ev=ev, game=f'{g["away"]} @ {g["home"]}', gid=g["id"],
+                                    start=g["start"], label=f'{s["name"]} 1+ {word}', p=round(p, 4), q=q, edge=round(e, 4), player=str(pid),
+                                    url=nhl["kalshi"]["games"].get(kp["event"], {}).get("links", {}).get(mk, "https://kalshi.com"),
+                                    settle=dict(kind="nhl", gid=g["id"], pid=str(pid), stat=mk)))
+    return out
+
+
+def build(legs, kind, target, n_cards=3, max_legs=12):
+    pool = [l for l in legs if l["kind"] == kind]
+    pool.sort(key=lambda l: (not l.get("starter"), -l["p"], -l["edge"]) if kind == "safe" else (-l["edge"], -l["p"]))
+    used, cards = set(), []
+    for _ in range(n_cards):
+        card, prod, players, per_game = [], 1.0, set(), {}
+        for l in pool:
+            if l["t"] in used or l["player"] in players or per_game.get(l["gid"], 0) >= 3:
+                continue
+            card.append(l)
+            prod *= l["q"]
+            players.add(l["player"])
+            per_game[l["gid"]] = per_game.get(l["gid"], 0) + 1
+            if prod <= 1 / target or len(card) >= max_legs:
+                break
+        if not card or prod > 1 / target:
+            break
+        used.update(l["t"] for l in card)
+        cards.append(dict(kind=kind, target=target, legs=card, price=round(prod, 4), mult=round(1 / prod, 1),
+                          prob=round(math.prod(l["p"] for l in card), 4), first=min(l["start"] for l in card)))
+    return cards
+
+
+def settle_leg(l, nba_cache, cs2_cache, nhl):
+    s = l["settle"]
+    if s["kind"] == "nba":
+        g = nba_cache.get(s["gid"])
+        if not g or not g.get("players"):
+            return None
+        row = next((r for r in g["players"] if r[0] == s["pid"]), None)
+        if not row:
+            return "void"
+        v = {"pts": row[5], "reb": row[6], "ast": row[7], "tpm": row[8], "pra": row[5] + row[6] + row[7]}[s["stat"]]
+        return v >= s["line"]
+    if s["kind"] == "cs2":
+        m = cs2_cache.get(s["id"])
+        return None if not m or not m.get("res") else m["res"] == s["side"]
+    if s["kind"] == "nhl":
+        sk = next((x for x in nhl["skaters"] if str(x["id"]) == s["pid"]), None) if nhl else None
+        finished = {gg[8] for t in (nhl or {}).get("teams", []) for gg in t["games"] if len(gg) > 8}
+        if s["gid"] not in finished:
+            return None
+        row = next((r for r in (sk["log"] if sk else []) if len(r) > 13 and r[13] == s["gid"]), None)
+        if not row:
+            return "void"
+        return (row[3] if s["stat"] == "goal" else row[4]) > 0
+    return None
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    t0 = time.time()
+    try:
+        elig = eligible_events()
+    except Exception as e:  # noqa: BLE001
+        print(f"collection lookup failed: {e}", file=sys.stderr)
+        elig = set()
+    legs = legs_now(now, elig)
+    cards = build(legs, "safe", 10) + build(legs, "safe", 5) + build(legs, "value", 10)
+    store = load(STORE) or {}
+    for c in cards:
+        key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
+        if key not in store:
+            store[key] = dict(c, at=now.isoformat(timespec="minutes"), status="open", won=None)
+    nba_cache = load(HERE / "cache" / "nba_games.json") or {}
+    cs2_cache = load(HERE / "cache" / "cs2_matches.json") or {}
+    nhl = load(SITE / "data" / "nhl.json")
+    for key, c in store.items():
+        if c["status"] != "open":
+            continue
+        res = [settle_leg(l, nba_cache, cs2_cache, nhl) for l in c["legs"]]
+        if any(r is False for r in res):
+            c.update(status="settled", won=False)
+        elif all(r is True or r == "void" for r in res):
+            c.update(status="settled", won=any(r is True for r in res))
+        elif c["first"] < (now - timedelta(days=3)).isoformat()[:16]:
+            c["status"] = "void"
+    STORE.write_text(json.dumps(store, separators=(",", ":")))
+
+    def agg(rows):
+        s = [r for r in rows if r["status"] == "settled"]
+        w = [r for r in s if r["won"]]
+        return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
+                    pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))
+    rows = list(store.values())
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe10", "safe5", "value10")}
+    track["all"] = agg(rows)
+    recent = sorted(rows, key=lambda r: r["at"], reverse=True)[:40]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, legsAvailable=len(legs),
+                                   eligibleEvents=len(elig), track=track,
+                                   recent=[{k: r[k] for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent]),
+                              separators=(",", ":")))
+    print(f"OK {OUT} legs={len(legs)} cards={len(cards)} eligible events={len(elig)} track={track['all']} in {time.time() - t0:.0f}s", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

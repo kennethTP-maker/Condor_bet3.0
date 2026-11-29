@@ -156,6 +156,7 @@ async function boot() {
     <span><a class="nhl-link" href="ebasketball/">eBasketball Radar ↗</a></span>
     <span><a class="nhl-link" href="cs2/">CS2 Radar ↗</a></span>
     <span><a class="nhl-link" href="nba/">NBA Radar ↗</a></span>
+    <span><a class="nhl-link" href="parlays/">Parlay Radar ↗</a></span>
     <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", toggleTheme);
   window.addEventListener("hashchange", route);
