@@ -172,11 +172,23 @@ function priceCents(f) {
 // "high" / "medium" / "low" from the Radar model: our probability for the side bought minus the entry price.
 // Only for eSoccer and eBasketball match markets; otherwise no confidence is added.
 var RADAR = { KXESOCCERGAME: "https://kennethtp-maker.github.io/Condor_bet3.0/esoccer/data/esoccer.json",
-              KXEBASKETBALLGAME: "https://kennethtp-maker.github.io/Condor_bet3.0/ebasketball/data/ebasketball.json" };
+              KXEBASKETBALLGAME: "https://kennethtp-maker.github.io/Condor_bet3.0/ebasketball/data/ebasketball.json",
+              KXCS2GAME: "https://kennethtp-maker.github.io/Condor_bet3.0/cs2/data/cs2.json" };
+var NBA_DATA = "https://kennethtp-maker.github.io/Condor_bet3.0/nba/data/nba.json";
+var NBA_SERIES = ["KXNBAPTS", "KXNBAREB", "KXNBAAST", "KXNBA3PT", "KXNBAPRA"];
+function confFromEdge(p, priceC) { var edge = p - priceC / 100; return edge >= 0.06 ? "high" : edge >= 0.02 ? "medium" : "low"; }
 async function confidence(ticker, side, priceC, d) {
   try {
     var series = String(ticker).split("-")[0];
-    if (!RADAR[series] || priceC == null) return null;
+    if (priceC == null) return null;
+    if (NBA_SERIES.indexOf(series) >= 0) {   // NBA props: our probability for this exact market
+      var nr = await fetch(NBA_DATA, { cf: { cacheTtl: 120 } });
+      if (!nr.ok) return null;
+      var nm = ((await nr.json()).markets || []).find(function (x) { return x.t === ticker; });
+      if (!nm) return null;
+      return confFromEdge(side === "no" ? 1 - nm.p : nm.p, priceC);
+    }
+    if (!RADAR[series]) return null;
     var r = await fetch(RADAR[series], { cf: { cacheTtl: 120 } });
     if (!r.ok) return null;
     var data = await r.json();

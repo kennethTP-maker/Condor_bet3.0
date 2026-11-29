@@ -230,3 +230,64 @@ def nhl(out, hh, now):
         settle(store, key, {"goal": row[3] > 0, "point": row[5] > 0, "assist": row[4] > 0}[pk["market"]])
     save("nhl", store)
     return summary(store)
+
+
+# ------------------------------------------------------------------ NBA player props (own Analyst)
+def nba_props(markets, upcoming, finals, now):
+    """1-2 picks per team per game among player props with a net edge of 3+ pts after the fee.
+    Settled from the ESPN box score: stat >= line wins; a player who did not play is void."""
+    store = load("nba")
+    starts = {g["id"]: g["start"] for g in upcoming}
+    names = {g["id"]: f'{g["away"]} @ {g["home"]}' for g in upcoming}
+    now_iso = now.isoformat()[:16]
+    best = {}
+    # players whose props Kalshi prices far below us almost across the board: probably news (injury, role)
+    per = {}
+    for m in markets:
+        if m.get("ask") and 0 < m["ask"] < 1:
+            per.setdefault(m["pid"], []).append(net_edge(m["p"], m["ask"]))
+    news = {pid for pid, es in per.items() if len(es) >= 3 and sorted(es)[len(es) // 2] > 0.10}
+    for m in markets:
+        if m["pid"] in news:
+            continue
+        st = starts.get(m["gid"])
+        if not st or st[:16] <= now_iso or not m.get("ask") or not 0 < m["ask"] < 1:
+            continue
+        e = net_edge(m["p"], m["ask"])
+        # 3+ pts after the fee; an edge over 15 pts usually means news the model cannot see (injury, minutes)
+        if e < MIN_NET or e > 0.15 or m.get("gp", 0) < 8 or m.get("missed", 0) > 0:
+            continue
+        score = e * 100 + m["p"] * 8
+        k = (m["gid"], m["team"])
+        best.setdefault(k, []).append((score, e, m))
+    for (gid, team), cands in best.items():
+        cands.sort(key=lambda c: -c[0])
+        chosen, used = [], set()
+        for score, e, m in cands:
+            if m["pid"] in used:
+                continue
+            chosen.append((e, m))
+            used.add(m["pid"])
+            if len(chosen) == 2:
+                break
+        for e, m in chosen:
+            add(store, m["t"], at=now.isoformat(timespec="minutes"), start=starts[gid], game=names.get(gid, gid), gid=gid, pid=m["pid"],
+                label=f'{m["name"]} {m["line"]}+ {m["s"]}', market=m["s"], line=m["line"], p=round(m["p"], 4),
+                ask=m["ask"], edge=round(e, 4), team=team)
+    col = {"pts": 5, "reb": 6, "ast": 7, "tpm": 8}
+    for key, pk in store.items():
+        if pk["status"] != "open":
+            continue
+        g = finals.get(pk["gid"])
+        if not g:
+            if pk["start"] < (now - timedelta(days=3)).isoformat()[:16]:
+                pk["status"] = "void"
+            continue
+        row = next((r for r in g["players"] if r[0] == pk["pid"]), None)
+        if not row:
+            settle(store, key, None)
+            continue
+        v = row[5] + row[6] + row[7] if pk["market"] == "pra" else row[col[pk["market"]]]
+        settle(store, key, v >= pk["line"])
+    save("nba", store)
+    return summary(store)

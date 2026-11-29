@@ -110,7 +110,7 @@ async function boot() {
   $("#meta").innerHTML = `<span><span class="live-dot" aria-hidden="true"></span>Stats updated <b id="gen-at">${gen.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
     <span>Last result <b>${D.lastMatch ? dtShort(D.lastMatch) : "–"}</b></span>
     <span><a class="nhl-link" href="../">NHL Radar ↗</a></span>
-    ${[["esoccer", "eSoccer Radar"], ["ebasketball", "eBasketball Radar"], ["cs2", "CS2 Radar"]].filter(([k]) => k !== SP.key).map(([k, l]) => `<span><a class="nhl-link" href="../${k}/">${l} ↗</a></span>`).join("")}
+    ${[["esoccer", "eSoccer Radar"], ["ebasketball", "eBasketball Radar"], ["cs2", "CS2 Radar"], ["nba", "NBA Radar"]].filter(([k]) => k !== SP.key).map(([k, l]) => `<span><a class="nhl-link" href="../${k}/">${l} ↗</a></span>`).join("")}
     <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
   window.addEventListener("hashchange", route);

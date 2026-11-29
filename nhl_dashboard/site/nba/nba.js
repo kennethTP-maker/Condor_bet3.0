@@ -1,0 +1,215 @@
+/* NBA Radar: player props (points, rebounds, assists, threes, PRA) vs Kalshi. Own Analyst. */
+"use strict";
+const DATA_URL = "data/nba.json";
+const PROXY = "https://radar-live.kenneth-tp.workers.dev";
+const SITE_URL = "https://kennethtp-maker.github.io/Condor_bet3.0/";
+const VIEWS = ["analyst", "games", "players", "method"];
+const STAT = { pts: "points", reb: "rebounds", ast: "assists", tpm: "threes", pra: "pts+reb+ast" };
+const STAT_SHORT = { pts: "PTS", reb: "REB", ast: "AST", tpm: "3PM", pra: "PRA" };
+const SERIES = { KXNBAPTS: "pts", KXNBAREB: "reb", KXNBAAST: "ast", KXNBA3PT: "tpm", KXNBAPRA: "pra" };
+const MIN_NET = 0.03, MAX_NET = 0.15;
+const TAB_INTRO = {
+  analyst: "The NBA Analyst picks 1–2 player props per team where our probability beats the Kalshi price by 3+ points after the fee.",
+  games: "Every game today and next: the props with the most value, our % vs Kalshi, and how often each player hit that line.",
+  players: "Every player this season: averages, minutes and his last 10 games.",
+  method: "Where the data comes from, how the probabilities are built and how accurate they have been.",
+};
+
+let D = null, PL = {}, MK = new Map();
+const st = { stat: "all", q: "", game: null };
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const cents = (x) => (x == null ? "–" : Math.round(x * 100) + "¢");
+const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
+const net = (m) => (m.ask && m.ask > 0 && m.ask < 1 ? m.p - m.ask - kfee(m.ask) : null);
+const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+const started = (g) => g && Date.now() >= new Date(g.start).getTime();
+const rating = (e) => (e >= 0.06 ? ["Strong", "rt-strong"] : e >= 0.035 ? ["Good", "rt-good"] : ["Moderate", "rt-mod"]);
+const frac = ([h, n]) => (n ? `<b>${h}/${n}</b> <span class="dim">(${Math.round((100 * h) / n)}%)</span>` : "–");
+const gameOf = (id) => D.games.find((g) => g.id === id);
+
+/* ---------------- analyst: same rules as picks.nba_props */
+/* when the market prices nearly every prop of a player far below us, it knows something (injury, role): skip him */
+let NEWS = new Set();
+function computeNews() {
+  const by = new Map();
+  D.markets.forEach((m) => { const e = net(m); if (e != null) { const a = by.get(m.pid) || []; a.push(e); by.set(m.pid, a); } });
+  NEWS = new Set([...by].filter(([, a]) => a.length >= 3 && a.sort((x, y) => x - y)[Math.floor(a.length / 2)] > 0.1).map(([pid]) => pid));
+}
+function eligible(m) {
+  const g = gameOf(m.gid), e = net(m);
+  return g && !started(g) && e != null && e >= MIN_NET && e <= MAX_NET && (m.gp || 0) >= 8 && !(m.missed > 0) && !NEWS.has(m.pid);
+}
+function teamPicks(gid, team) {
+  const c = D.markets.filter((m) => m.gid === gid && m.team === team && eligible(m))
+    .map((m) => ({ m, e: net(m), score: net(m) * 100 + m.p * 8 })).sort((a, b) => b.score - a.score);
+  const out = [], used = new Set();
+  for (const x of c) { if (used.has(x.m.pid)) continue; out.push(x); used.add(x.m.pid); if (out.length === 2) break; }
+  return out;
+}
+function reasons(m) {
+  const p = PL[m.pid] || {};
+  const r = [`<b>Value:</b> our ${pct(m.p)} vs ${cents(m.ask)} on Kalshi (${net(m) >= 0 ? "+" : ""}${Math.round(net(m) * 100)} pts after the ${cents(kfee(m.ask))} fee).`];
+  if (p.avg) r.push(`Season ${STAT_SHORT[m.s]} ${p.avg[m.s]} per game · expected tonight ${m.mu}.`);
+  if (p.l10 && p.l10[m.s]) r.push(`Last 10: ${p.l10[m.s].join(", ")}.`);
+  if (p.mpg) r.push(`${p.mpg} minutes per game · ${p.gp} games.`);
+  return r;
+}
+function recBox(m) {
+  return `<div class="pick-rec"><div class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em">${m.line}+ ${STAT[m.s]} in</div>
+    <div class="pick-rec-row"><span><span class="dim">Season</span> ${frac(m.season)}</span><span><span class="dim">Last 10</span> ${frac(m.l10)}</span>${m.vs && m.vs[1] ? `<span><span class="dim">vs ${esc(m.opp)}</span> ${frac(m.vs)}</span>` : ""}</div></div>`;
+}
+function pickCard(x) {
+  const m = x.m, [rl, rc] = rating(x.e), g = gameOf(m.gid);
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${esc(m.name)}&nbsp; <a style="font-size:13px;font-weight:600" href="${esc(m.url)}" target="_blank" rel="noopener">Kalshi</a></div>
+      <div class="dim" style="font-size:12px">${esc(m.team)} ${g && g.home === m.team ? "vs" : "@"} ${esc(m.opp)} · ${g ? tShort(g.start) : ""}</div></div><span class="rt ${rc}">${rl}</span></div>
+    <div class="pickc-m"><span class="mk mk-point">${m.line}+ ${STAT[m.s]}</span><span class="pickc-p num">${pct(m.p)}</span><span class="dim num" style="font-size:12px">Kalshi ${cents(m.ask)}</span></div>
+    ${recBox(m)}<ul class="why">${reasons(m).map((t) => `<li>${t}</li>`).join("")}</ul></article>`;
+}
+function trackPanel() {
+  const T = D.picks; if (!T) return "";
+  const a = T.all, money = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2)), cls = (x) => (x == null ? "" : x >= 0 ? "pos" : "neg");
+  const row = (name, r) => `<tr style="cursor:default"><td class="l">${name}</td><td>${r.picks}</td><td>${r.settled}</td><td><b>${pct(r.hit)}</b></td><td>${pct(r.avgProb)}</td><td class="${cls(r.settled ? r.pnl : null)}"><b>${money(r.settled ? r.pnl : null)}</b></td><td class="${cls(r.roi)}">${r.roi == null ? "–" : (r.roi >= 0 ? "+" : "") + Math.round(r.roi * 100) + "%"}</td></tr>`;
+  const stt = (r) => (r.status === "open" ? `<span class="dim">pending</span>` : r.status === "void" ? `<span class="dim">void (did not play)</span>` : r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`);
+  return `<section class="panel"><div class="panel-h"><h2>NBA Analyst track record</h2><span class="sub">Every pick saved before tip-off with its price${T.since ? " · since " + new Date(T.since).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""} · $1 per pick after Kalshi fees</span></div>
+  <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:560px"><thead><tr><th class="l"></th><th>Picks</th><th>Settled</th><th>Hit</th><th>Expected</th><th>Profit</th><th>Return</th></tr></thead><tbody>
+    ${["Strong", "Good", "Moderate"].map((k) => row(`<span class="rt ${rating(k === "Strong" ? 0.07 : k === "Good" ? 0.04 : 0.03)[1]}">${k}</span>`, T.byRating[k])).join("")}
+    ${Object.entries(T.byMarket || {}).map(([k, r]) => row(STAT[k] || k, r)).join("")}${row("<b>All</b>", a)}</tbody></table></div>
+    ${T.recent.length ? `<details><summary style="cursor:pointer;font-weight:600">Latest picks (${T.recent.length})</summary><div class="tbl-wrap" style="margin-top:8px"><table class="tbl" style="min-width:620px"><thead><tr><th class="l">Game</th><th class="l">Pick</th><th>Ours</th><th>Price</th><th class="l">Result</th><th>Profit</th></tr></thead><tbody>
+      ${T.recent.map((r) => `<tr style="cursor:default"><td class="l">${esc(r.game)} · ${new Date(r.start).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td><td class="l">${esc(r.label)}</td><td>${pct(r.p)}</td><td>${cents(r.ask)}</td><td class="l">${stt(r)}</td><td class="${cls(r.pnl)}">${r.pnl == null ? "–" : money(r.pnl)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
+  </div></section>`;
+}
+function viewAnalyst(app) {
+  const games = D.games.filter((g) => !started(g));
+  const all = [];
+  const blocks = games.map((g) => {
+    const a = teamPicks(g.id, g.away), h = teamPicks(g.id, g.home);
+    all.push(...a, ...h);
+    if (!a.length && !h.length) return "";
+    return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${tShort(g.start)}</span></div>
+      <div class="panel-b"><div class="ana-top">${[...a, ...h].map(pickCard).join("")}</div></div></section>`;
+  }).join("");
+  const top = all.sort((x, y) => y.score - x.score).slice(0, 5);
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-h"><h2>Top 5 of the day</h2><span class="sub">${games.length} games still to start · net edge 3–15 pts, 8+ games played, no recent absences</span></div>
+      <div class="panel-b"><div class="ana-top">${top.map(pickCard).join("") || `<div class="empty">No props with enough value right now. Kalshi opens player props on game day.</div>`}</div></div></section>
+    ${blocks}${trackPanel()}</div>`;
+}
+
+/* ---------------- games */
+function viewGames(app) {
+  const stats = ["all", "pts", "reb", "ast", "tpm", "pra"];
+  const games = D.games;
+  const card = (g) => {
+    const ms = D.markets.filter((m) => m.gid === g.id && (st.stat === "all" || m.s === st.stat));
+    const rows = ms.map((m) => ({ m, e: started(g) ? null : net(m) })).sort((a, b) => (b.e ?? -9) - (a.e ?? -9) || b.m.p - a.m.p).slice(0, 12);
+    return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${started(g) ? '<span class="kal-live">● in progress</span>' : tShort(g.start)} · ${ms.length} props</span></div>
+      <div class="panel-b">${started(g) ? `<div class="dim" style="font-size:12px;margin-bottom:6px">In progress: Kalshi prices are live in-game, so no edge is shown.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th>${started(g) ? "" : "<th>Edge</th>"}<th>L10</th></tr></thead><tbody>
+        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b>${esc(m.name)}</b>${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
+          ${started(g) ? "" : `<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td></tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">No Kalshi props for this game yet.</div>`}</div></section>`;
+  };
+  app.innerHTML = `<div class="view"><div class="seg" id="stat-seg" style="flex-wrap:wrap">${stats.map((s) => `<button type="button" data-v="${s}" aria-pressed="${st.stat === s}">${s === "all" ? "All props" : STAT_SHORT[s]}</button>`).join("")}</div>
+    ${games.map(card).join("") || `<section class="panel"><div class="empty">No games scheduled in the next days.</div></section>`}</div>`;
+  $("#stat-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.stat = b.dataset.v; route(); } });
+}
+
+/* ---------------- players */
+function viewPlayers(app) {
+  const q = st.q.toLowerCase();
+  const rows = D.players.filter((p) => p.gp >= 3 && (!q || p.name.toLowerCase().includes(q) || p.team.toLowerCase() === q)).slice(0, 250);
+  app.innerHTML = `<div class="view"><div class="filters"><label class="fld">Search<input type="search" id="q" value="${esc(st.q)}" placeholder="Name or team (e.g. LAL)…"></label></div>
+    <section class="panel"><div class="panel-h"><h2>Players</h2><span class="sub">${rows.length} shown · season averages</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:640px">
+    <thead><tr><th class="l">Player</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>PRA</th><th class="l">Last 10 PTS</th></tr></thead><tbody>
+    ${rows.map((p) => `<tr style="cursor:default"><td class="l"><b>${esc(p.name)}</b> <span class="dim">${esc(p.team)} ${esc(p.pos)}</span></td><td>${p.gp}</td><td>${p.mpg}</td><td><b>${p.avg.pts}</b></td><td>${p.avg.reb}</td><td>${p.avg.ast}</td><td>${p.avg.tpm}</td><td>${p.avg.pra}</td><td class="l dim">${p.l10.pts.join(" ")}</td></tr>`).join("")}
+    </tbody></table></div></div></section></div>`;
+  const qi = $("#q");
+  qi.addEventListener("input", () => { st.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { route(); const n = $("#q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); });
+}
+
+/* ---------------- method */
+function viewMethod(app) {
+  const M = D.model;
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Data and model</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
+    <p><b>Box scores:</b> ESPN's public NBA API, every game of the ${esc(D.season)} season (${M.gamesCounted} games so far).</p>
+    <p><b>Expected value:</b> for each player and stat, 50% season average, 30% last 10, 20% last 5 (shrunk to the league average when he has few games), times his recent minutes trend and the opponent's defence against that stat.</p>
+    <p><b>Probability of N+:</b> a negative binomial count around that expected value, with a calibration step fitted on a leak-free backtest (each game predicted only from earlier games).</p>
+    <p><b>Kalshi:</b> open markets of player points, rebounds, assists, threes and PRA, matched to players by name and team. Prices update live while the page is open.</p>
+    <p><b>Analyst:</b> 1–2 props per team with a net edge of 3–15 points after Kalshi's fee. It skips players with fewer than 8 games, players who missed their team's last games, and players whose props Kalshi prices far below us almost across the board (⚠︎): that usually means news the model cannot see (injury, minutes limit, new role). An edge shown with "?" is too big to trust.</p></div></section>
+    <section class="panel"><div class="panel-h"><h2>Calibration</h2><span class="sub">When the model said X%, how often the player reached the line (backtest)</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Stat</th><th>Model</th><th>Real</th><th>Cases</th></tr></thead><tbody>
+    ${Object.entries(M.params).map(([s, p]) => p.calib.map((c) => `<tr style="cursor:default"><td class="l">${STAT[s]}</td><td>${pct(c[3])}</td><td><b>${pct(c[4])}</b></td><td class="dim">${c[2].toLocaleString("en-US")}</td></tr>`).join("")).join("")}
+    </tbody></table></div></div></section>${trackPanel()}</div>`;
+}
+
+/* ---------------- live prices */
+const LIVE = { on: false, last: null, busy: false };
+async function liveTick(manual) {
+  if (LIVE.busy) return; LIVE.busy = true;
+  const btn = $("#refresh-btn"); if (manual && btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
+  let changed = 0;
+  try {
+    for (const s of Object.keys(SERIES)) {
+      let cur = "";
+      do {
+        const r = await fetch(`${PROXY}/kalshi/markets?series_ticker=${s}&status=open&limit=1000${cur ? "&cursor=" + cur : ""}`, { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const j = await r.json();
+        (j.markets || []).forEach((k) => { const m = MK.get(k.ticker); if (m) { const a = k.yes_ask_dollars != null ? +k.yes_ask_dollars : null; if (a !== m.ask) changed++; m.ask = a; m.bid = k.yes_bid_dollars != null ? +k.yes_bid_dollars : null; } });
+        cur = j.cursor || "";
+      } while (cur);
+    }
+    LIVE.on = true; LIVE.last = Date.now();
+    computeNews();
+    if (manual) toast(`✓ Updated · ${changed} prices changed`);
+    if ($("#app") && !document.activeElement?.matches?.("input")) route();
+  } catch (e) { if (manual) toast(`Could not reach live prices (${esc(e.message || e)}). Try again in a moment.`); }
+  finally { LIVE.busy = false; paintLive(); if (btn) { btn.disabled = false; btn.textContent = "Refresh"; } }
+}
+function paintLive() { const el = $("#live-st"); if (!el) return; const s = LIVE.last ? Math.round((Date.now() - LIVE.last) / 1000) : null; el.innerHTML = `<span class="kal-live">●</span> Live prices · ${s == null ? "–" : s < 60 ? s + " s ago" : Math.round(s / 60) + " min ago"}`; }
+function toast(msg) { let t = $("#toast"); if (!t) { document.body.insertAdjacentHTML("beforeend", '<div id="toast" class="toast" role="status" aria-live="polite"></div>'); t = $("#toast"); } t.innerHTML = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 5000); }
+const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
+async function checkCodeVersion() {
+  if (!CODE_V) return;
+  try { const html = await (await fetch(location.pathname + "?cv=" + Date.now(), { cache: "no-store" })).text(); const v = (html.match(/nba\.js\?v=([A-Za-z0-9]+)/) || [])[1]; if (v && v !== CODE_V) location.reload(); } catch (e) { /* offline */ }
+}
+async function reloadBase() {
+  try { const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return; const nd = await r.json(); if (nd.generatedAt !== D.generatedAt) { setData(nd); route(); } } catch (e) { /* keep */ }
+}
+
+/* ---------------- boot */
+function setData(d) {
+  D = d; PL = {}; MK = new Map();
+  D.players.forEach((p) => (PL[p.id] = p));
+  D.markets.forEach((m) => MK.set(m.t, m));
+  computeNews();
+  const g = $("#gen-at"); if (g) g.textContent = new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+}
+function route() {
+  let v = (location.hash || "#analyst").slice(1); if (!VIEWS.includes(v)) v = "analyst";
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  const app = $("#app");
+  ({ analyst: viewAnalyst, games: viewGames, players: viewPlayers, method: viewMethod })[v](app);
+  const view = app.querySelector(".view"); if (view && TAB_INTRO[v]) view.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${TAB_INTRO[v]}</p>`);
+}
+async function boot() {
+  try { const r = await fetch(DATA_URL, { cache: "no-cache" }); if (!r.ok) throw 0; setData(await r.json()); }
+  catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the NBA data.</div></div>`; return; }
+  $("#meta").innerHTML = `<span id="live-st">connecting…</span><button class="theme-btn" id="refresh-btn" type="button">Refresh</button>
+    <span><span class="live-dot" aria-hidden="true"></span>Stats updated <b id="gen-at">${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
+    <span><a class="nhl-link" href="../">NHL Radar ↗</a></span><span><a class="nhl-link" href="../esoccer/">eSoccer Radar ↗</a></span><span><a class="nhl-link" href="../ebasketball/">eBasketball Radar ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 Radar ↗</a></span>
+    <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
+  $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
+  $("#refresh-btn").addEventListener("click", () => { checkCodeVersion(); reloadBase(); liveTick(true); });
+  window.addEventListener("hashchange", route);
+  route();
+  liveTick(false); checkCodeVersion();
+  setInterval(() => { if (!document.hidden) liveTick(false); }, 30000);
+  setInterval(() => { if (!document.hidden) reloadBase(); }, 10 * 60000);
+  setInterval(paintLive, 1000);
+  const resume = () => { if (!document.hidden) { checkCodeVersion(); if (Date.now() - (LIVE.last || 0) > 10000) { reloadBase(); liveTick(false); } } };
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("pageshow", (e) => { if (e.persisted) resume(); });
+}
+try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+boot();
