@@ -253,9 +253,11 @@ export async function checkBets(env) {
   st.seen = seen.slice(-300);
 
   // resend the open bets once when the KV key "bets-resend" is set (e.g. after fixing a bad message)
-  if (await env.STATUS.get("bets-resend")) {
+  var only = await env.STATUS.get("bets-resend");   // "1" = all open bets, or one market ticker
+  if (only) {
     await env.STATUS.delete("bets-resend");
     for (var tk in st.pending) {
+      if (only !== "1" && only !== tk) continue;
       var pp = st.pending[tk];
       var pc = pp.price ? parseFloat(pp.price) : null;
       var cf = await confidence(tk, pp.side, pc, { side: (pp.line || "").split(" — ").slice(-1)[0].replace(/ @ .*$/, "") });
