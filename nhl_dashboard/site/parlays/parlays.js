@@ -1,0 +1,92 @@
+/* Parlay Radar: Kalshi combos built by the Analyst from legs that have been winning. */
+"use strict";
+const DATA_URL = "data/parlays.json";
+const VIEWS = ["cards", "record", "method"];
+const KIND = {
+  safe10: { name: "🎯 Safe parlay · 10x", hint: "NBA favourites our model confirms" },
+  safe5: { name: "🎯 Safe parlay · 5x", hint: "NBA favourites our model confirms" },
+  value10: { name: "💎 Value parlay · 10x", hint: "Legs where we beat Kalshi's price (NBA, CS2, NHL)" },
+};
+const SIM = {
+  safe10: "Backtest: won ~19% of the time, about +93% return, but only 29 legs of history (very uncertain).",
+  safe5: "Backtest: won ~32% of the time, about +58% return (same small sample).",
+  value10: "Backtest: won ~13% of the time, about +26% return (257 legs, the most solid estimate).",
+};
+let D = null;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const cents = (x) => (x == null ? "–" : Math.round(x * 100) + "¢");
+const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+const SPORT = { NBA: "🏀", NHL: "🏒", CS2: "🔫" };
+
+function card(c) {
+  const k = c.kind + c.target;
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${KIND[k].name}</div>
+      <div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
+    <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
+    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>Ours</th><th>Kalshi</th></tr></thead><tbody>
+      ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="dim" style="font-size:12px">To place it: open Kalshi → Combos, and add these ${c.legs.length} legs (each link opens its market). ${SIM[k]}</div>
+  </article>`;
+}
+function viewCards(app) {
+  const by = { safe10: [], safe5: [], value10: [] };
+  D.cards.forEach((c) => by[c.kind + c.target].push(c));
+  app.innerHTML = `<div class="view">
+    ${Object.entries(by).map(([k, cs]) => `<section class="panel"><div class="panel-h"><h2>${KIND[k].name}</h2><span class="sub">${KIND[k].hint}</span></div>
+      <div class="panel-b"><div class="ana-top">${cs.map(card).join("") || `<div class="empty">Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min).</div>`}</div></div></section>`).join("")}
+    <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p></div>`;
+}
+function viewRecord(app) {
+  const T = D.track, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
+  const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td>${r.settled}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">Every card saved when it first appears · $1 per card at the shown price (fees not included)</span></div>
+    <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Settled</th><th>Won</th><th>Profit</th></tr></thead><tbody>
+      ${row("safe10", KIND.safe10.name)}${row("safe5", KIND.safe5.name)}${row("value10", KIND.value10.name)}${row("all", "<b>All</b>")}</tbody></table></div>
+    ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
+      ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${r.mult}x</td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    </div></section></div>`;
+}
+function viewMethod(app) {
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How the Analyst builds parlays</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
+    <p><b>Only markets Kalshi lets you combine</b> (its sports combos): NBA player props, CS2 match winners and NHL goals/assists where Kalshi offers them. eSoccer and eBasketball cannot be combined on Kalshi, so they are not used.</p>
+    <p><b>Only leg types that have been winning</b> in a backtest against real pre-game Kalshi prices:</p>
+    <p>🎯 <b>Safe:</b> NBA player props priced 60–92¢ where our model gives at least the price (players with 8+ games, no recent absences, no "news" signal; starters first). Those legs won 82.8% when the price said 76.8%. Pure favourites without the model's confirmation lost money (−14% as 10x parlays).</p>
+    <p>💎 <b>Value:</b> legs where we beat the price by 3+ points after the fee, following each Analyst's rules (NBA points/PRA at 35–65¢, CS2 winners at 35–65¢ with 5+ edge, NHL goals/assists). Those legs won 52.5% when the price said 48.9%.</p>
+    <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches 10x (or 5x). Up to 3 cards per type, without reusing legs.</p>
+    <p><b>Be realistic:</b> even the best 10x wins roughly 1 time in 5 to 8. The edge only shows up over many cards, so stake small and keep it steady. The record tab tracks every card.</p>
+    <p>${Object.values(SIM).map(esc).join("<br>")}</p></div></section></div>`;
+}
+function route() {
+  let v = (location.hash || "#cards").slice(1); if (!VIEWS.includes(v)) v = "cards";
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  ({ cards: viewCards, record: viewRecord, method: viewMethod })[v]($("#app"));
+}
+const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
+async function checkCodeVersion() {
+  if (!CODE_V) return;
+  try { const html = await (await fetch(location.pathname + "?cv=" + Date.now(), { cache: "no-store" })).text(); const v = (html.match(/parlays\.js\?v=([A-Za-z0-9]+)/) || [])[1]; if (v && v !== CODE_V) location.reload(); } catch (e) { /* offline */ }
+}
+async function load() {
+  const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  D = await r.json();
+  const g = $("#gen-at"); if (g) g.textContent = new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+}
+async function boot() {
+  try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the parlays.</div></div>`; return; }
+  $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button>
+    <span><span class="live-dot" aria-hidden="true"></span>Updated <b id="gen-at">${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
+    <span><a class="nhl-link" href="../">NHL Radar ↗</a></span><span><a class="nhl-link" href="../nba/">NBA Radar ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 Radar ↗</a></span>
+    <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
+  $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
+  $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); route(); } catch (e) { /* keep */ } });
+  window.addEventListener("hashchange", route);
+  route(); checkCodeVersion();
+  setInterval(async () => { if (!document.hidden) { try { await load(); route(); } catch (e) { /* keep */ } } }, 5 * 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkCodeVersion(); load().then(route).catch(() => {}); } });
+}
+try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+boot();
