@@ -12,7 +12,7 @@ const SIM = {
   safe5: "Backtest: won ~32% of the time, about +58% return (same small sample).",
   value10: "Backtest: won ~13% of the time, about +26% return (257 legs, the most solid estimate).",
 };
-let D = null;
+let D = null, BT = null;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
@@ -47,7 +47,18 @@ function viewRecord(app) {
       ${row("safe10", KIND.safe10.name)}${row("safe5", KIND.safe5.name)}${row("value10", KIND.value10.name)}${row("all", "<b>All</b>")}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${r.mult}x</td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    </div></section></div>`;
+    </div></section>${btPanel()}</div>`;
+}
+function btPanel() {
+  if (!BT) return "";
+  const S = BT.summary, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
+  const row = (k, name) => { const r = S[k]; return r ? `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${money(r.pnl)}</td></tr>` : ""; };
+  return `<section class="panel"><div class="panel-h"><h2>Past days: what the Analyst would have built</h2><span class="sub">${BT.range[0]} → ${BT.range[1]} · same rules, prices before each game · $1 per card</span></div>
+    <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
+      ${row("safe10", KIND.safe10.name)}${row("safe5", KIND.safe5.name)}${row("value10", KIND.value10.name)}${row("all", "<b>All</b>")}</tbody></table></div>
+    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Day · card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
+      ${BT.cards.map((c) => `<tr style="cursor:default"><td class="l"><b>${esc(c.day)} · ${KIND[c.type].name}</b><br><span class="dim">${c.legs.map(([s, lab, q, w]) => (w ? "✓ " : "✗ ") + esc(lab) + " @" + q + "¢").join(" · ")}</span></td><td>${c.mult}x</td><td class="l">${c.won ? '<span class="pos"><b>✓ won</b></span>' : `<span class="neg"><b>✗ ${esc(c.hit)}</b></span>`}</td></tr>`).join("")}</tbody></table></div>
+    <p class="dim" style="font-size:12px">NBA has only 3 past days with saved prices (Nov 25, 27, 28); CS2 covers two weeks; NHL uses the Analyst's real picks since Nov 27. A small sample: a few wins move the total a lot.</p></div></section>`;
 }
 function viewMethod(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How the Analyst builds parlays</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
@@ -73,6 +84,7 @@ async function load() {
   const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   D = await r.json();
+  if (!BT) { try { const b = await fetch("data/backtest.json", { cache: "no-store" }); if (b.ok) BT = await b.json(); } catch (e) { /* optional */ } }
   const g = $("#gen-at"); if (g) g.textContent = new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }
 async function boot() {
