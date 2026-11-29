@@ -104,7 +104,7 @@ def esports(sport, upcoming, done, now):
         if min(m.get("na", 99), m.get("nb", 99)) < 6:
             continue  # too few results for one side (CS2 teams): the rating is not reliable yet
         opts = [("A", m["a"] + " wins", m["ma"], m["pa"]["ask"]), ("B", m["b"] + " wins", m["mb"], m["pb"]["ask"])]
-        if m.get("pt") and m["pt"].get("ask") is not None and m["md"]:
+        if m.get("pt") and m["pt"].get("ask") is not None and m["md"] and sport != "esoccer":  # eSoccer draws went 0-11
             opts.append(("T", "Draw", m["md"], m["pt"]["ask"]))
         opts = [(k, lbl, p, a, net_edge(p, a)) for k, lbl, p, a in opts if a and 0 < a < 1]
         min_net = 0.05 if sport == "cs2" else MIN_NET   # thinner model for CS2 teams: ask for a bigger edge
@@ -198,6 +198,8 @@ def nhl(out, hh, now):
                 form = {"hot": 3, "up": 1.5, "flat": 0, "down": -2, "cold": -4}.get(s["form"], 0)
                 best = None
                 for mid, (key, kk, floor, base, label) in MARKETS.items():
+                    if mid == "point":
+                        continue  # live record: points lost money (model too optimistic); goals and assists won
                     p = m[key]
                     if p < floor:
                         continue
@@ -262,6 +264,8 @@ def nba_props(markets, upcoming, finals, now):
             continue
         if not 0.35 <= m["ask"] <= 0.65:
             continue  # backtest vs real prices (Nov 25-28): props under 35c lost, 35-65c won
+        if m["s"] not in ("pts", "pra"):
+            continue  # same backtest: points and PRA won, rebounds / assists / threes lost
         score = e * 100 + m["p"] * 8
         k = (m["gid"], m["team"])
         best.setdefault(k, []).append((score, e, m))
@@ -295,4 +299,31 @@ def nba_props(markets, upcoming, finals, now):
         v = row[5] + row[6] + row[7] if pk["market"] == "pra" else row[col[pk["market"]]]
         settle(store, key, v >= pk["line"])
     save("nba", store)
+    return summary(store)
+
+
+# ------------------------------------------------------------------ CS2 map markets (own, experimental Analyst)
+def cs2_maps(props, upcoming, now, results):
+    """Map markets are thin: only real two-sided books (spread <= 6c), price 35-65c, net edge 5+."""
+    store = load("cs2maps")
+    starts = {m["id"]: m["start"] for m in upcoming}
+    names = {m["id"]: f'{m["a"]} vs {m["b"]}' for m in upcoming}
+    now_iso = now.isoformat()[:16]
+    for x in props:
+        st = starts.get(x["id"])
+        if not st or st <= now_iso or not x.get("ask") or x.get("bid") is None:
+            continue
+        if x["ask"] - x["bid"] > 0.06 or not 0.35 <= x["ask"] <= 0.65:
+            continue
+        e = net_edge(x["p"], x["ask"])
+        if e < 0.05:
+            continue
+        add(store, x["t"], at=now.isoformat(timespec="minutes"), start=st, game=names.get(x["id"], x["id"]),
+            label=x["label"], market=x["kind"], p=round(x["p"], 4), ask=x["ask"], edge=round(e, 4))
+    for key, pk in store.items():
+        if pk["status"] == "open" and key in results:
+            settle(store, key, results[key] == "yes")
+        elif pk["status"] == "open" and pk["start"] < (now - timedelta(days=3)).isoformat()[:16]:
+            pk["status"] = "void"
+    save("cs2maps", store)
     return summary(store)

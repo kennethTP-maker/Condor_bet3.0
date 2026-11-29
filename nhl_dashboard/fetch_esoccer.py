@@ -175,6 +175,83 @@ def parse_events(rows):
     return out
 
 
+# ------------------------------------------------------------------ CS2 map markets (experimental)
+MAP_SERIES = ("KXCS2TOTALMAPS", "KXCS2SPREAD", "KXCS2MAP")
+
+
+def single_map(p):
+    """Bo3 series win probability p -> single-map win probability m (p = m^2 (3 - 2m))."""
+    lo, hi = 0.0, 1.0
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if mid * mid * (3 - 2 * mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def _series_markets(series, status, min_close_ts=None):
+    rows, cur = [], None
+    while True:
+        q = {"series_ticker": series, "status": status, "limit": "1000"}
+        if min_close_ts:
+            q["min_close_ts"] = str(min_close_ts)
+        if cur:
+            q["cursor"] = cur
+        try:
+            d = get_json(f"{API}/markets?" + urllib.parse.urlencode(q))
+        except Exception:  # noqa: BLE001
+            break
+        rows += d.get("markets", [])
+        cur = d.get("cursor")
+        time.sleep(0.5)
+        if not cur or not d.get("markets"):
+            break
+    return rows
+
+
+def cs2_map_props(up):
+    """Open 'over 2.5 maps', '2-0' and 'map winner' markets with our probability from the series model."""
+    by_suf = {m["id"].split("-", 1)[1]: m for m in up}
+    out = []
+    for series in MAP_SERIES:
+        slug = {"KXCS2TOTALMAPS": "cs2-total-maps", "KXCS2SPREAD": "cs2-spread", "KXCS2MAP": "counter-strike-2-map-winner"}[series]
+        for mk in _series_markets(series, "open"):
+            parts = mk["ticker"].split("-")
+            m = by_suf.get(parts[1])
+            if not m:
+                continue
+            m1 = single_map(m["ma"])
+            title = mk.get("title") or ""
+            if series == "KXCS2TOTALMAPS":
+                kind, label, p = "over", "Over 2.5 maps (goes to map 3)", 2 * m1 * (1 - m1)
+            elif series == "KXCS2SPREAD":
+                team = title.replace(" wins by over 1.5 maps", "")
+                if team not in (m["a"], m["b"]):
+                    continue
+                kind, label, p = "2-0", f"{team} wins 2-0", m1 * m1 if team == m["a"] else (1 - m1) ** 2
+            else:
+                team, _, num = title.partition(" wins map ")
+                if team not in (m["a"], m["b"]):
+                    continue
+                kind, label, p = "map", f"{team} wins map {num}", m1 if team == m["a"] else 1 - m1
+            out.append(dict(t=mk["ticker"], id=m["id"], kind=kind, label=label, p=round(p, 4),
+                            ask=money(mk.get("yes_ask_dollars")), bid=money(mk.get("yes_bid_dollars")),
+                            url=f"https://kalshi.com/markets/{series.lower()}/{slug}/{mk['event_ticker'].lower()}"))
+    return out
+
+
+def cs2_map_results(now):
+    since = int((now - timedelta(days=4)).timestamp())
+    res = {}
+    for series in MAP_SERIES:
+        for mk in _series_markets(series, "settled", since):
+            if mk.get("result") in ("yes", "no"):
+                res[mk["ticker"]] = mk["result"]
+    return res
+
+
 # ------------------------------------------------------------------ model
 def expected(ra, rb):
     return 1.0 / (1.0 + 10 ** ((rb - ra) / 400.0))
@@ -732,9 +809,14 @@ def main():
     import picks
     track = picks.esports(args.sport, up, done, now)
     print(f"picks: {track['all']}", file=sys.stderr)
+    map_props, map_track = ([], None)
+    if SPORT.get("teams"):
+        map_props = cs2_map_props(up)
+        map_track = picks.cs2_maps(map_props, up, now, cs2_map_results(now))
+        print(f"map props: {len(map_props)} · map picks: {map_track['all']}", file=sys.stderr)
 
     out = dict(
-        picks=track,
+        picks=track, mapProps=map_props, mapPicks=map_track,
         generatedAt=now.isoformat(timespec="seconds"), source=f"Kalshi {SERIES} (settled by Drafted.gg)",
         sport=dict(key=args.sport, name=SPORT["name"], series=SERIES, kslug=SPORT["kslug"], draws=SPORT["draws"],
                    unit=SPORT["unit"], drafted=SPORT["drafted"], lines=LINES,

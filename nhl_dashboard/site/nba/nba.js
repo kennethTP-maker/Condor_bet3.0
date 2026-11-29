@@ -40,7 +40,7 @@ function computeNews() {
 function eligible(m) {
   const g = gameOf(m.gid), e = net(m);
   return g && !started(g) && e != null && e >= MIN_NET && e <= MAX_NET && (m.gp || 0) >= 8 && !(m.missed > 0) && !NEWS.has(m.pid)
-    && m.ask >= 0.35 && m.ask <= 0.65;   // backtest vs real prices: cheap props (<35c) lost money, 35-65c won
+    && m.ask >= 0.35 && m.ask <= 0.65 && (m.s === "pts" || m.s === "pra");   // backtest vs real prices: cheap props and reb/ast/3PM lost money
 }
 function teamPicks(gid, team) {
   const c = D.markets.filter((m) => m.gid === gid && m.team === team && eligible(m))
@@ -93,7 +93,7 @@ function viewAnalyst(app) {
   }).join("");
   const top = all.sort((x, y) => y.score - x.score).slice(0, 5);
   app.innerHTML = `<div class="view">
-    <section class="panel"><div class="panel-h"><h2>Top 5 of the day</h2><span class="sub">${games.length} games still to start · net edge 3–15 pts, price 35–65¢, 8+ games played, no recent absences</span></div>
+    <section class="panel"><div class="panel-h"><h2>Top 5 of the day</h2><span class="sub">${games.length} games still to start · points and PRA only · net edge 3–15 pts · price 35–65¢ · 8+ games · no recent absences</span></div>
       <div class="panel-b"><div class="ana-top">${top.map(pickCard).join("") || `<div class="empty">No props with enough value right now. Kalshi opens player props on game day.</div>`}</div></div></section>
     ${blocks}${trackPanel()}</div>`;
 }
@@ -111,7 +111,12 @@ function viewGames(app) {
           ${started(g) ? "" : `<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="empty">No Kalshi props for this game yet.</div>`}</div></section>`;
   };
-  app.innerHTML = `<div class="view"><div class="seg" id="stat-seg" style="flex-wrap:wrap">${stats.map((s) => `<button type="button" data-v="${s}" aria-pressed="${st.stat === s}">${s === "all" ? "All props" : STAT_SHORT[s]}</button>`).join("")}</div>
+  const DR = D.model.dataRecord;
+  const drPanel = DR ? `<section class="panel"><div class="panel-h"><h2>Data pick record</h2><span class="sub">Last ${DR.days} days, no prices: for each player (20+ min) the line the model gave about 70–80%, replayed with only earlier games</span></div>
+    <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Stat</th><th>Picks</th><th>Model said</th><th>Hit</th></tr></thead><tbody>
+    ${Object.entries(DR.byStat).map(([k, v]) => `<tr style="cursor:default"><td class="l">${STAT[k]}</td><td>${v[0]}</td><td>${pct(v[2])}</td><td><b>${pct(v[1])}</b></td></tr>`).join("")}
+    </tbody></table></div></div></section>` : "";
+  app.innerHTML = `<div class="view"><div class="seg" id="stat-seg" style="flex-wrap:wrap">${stats.map((s) => `<button type="button" data-v="${s}" aria-pressed="${st.stat === s}">${s === "all" ? "All props" : STAT_SHORT[s]}</button>`).join("")}</div>${drPanel}
     ${games.map(card).join("") || `<section class="panel"><div class="empty">No games scheduled in the next days.</div></section>`}</div>`;
   $("#stat-seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.stat = b.dataset.v; route(); } });
 }
@@ -137,7 +142,7 @@ function viewMethod(app) {
     <p><b>Expected value:</b> for each player and stat, 50% season average, 30% last 10, 20% last 5 (shrunk to the league average when he has few games), times his recent minutes trend and the opponent's defence against that stat.</p>
     <p><b>Probability of N+:</b> a negative binomial count around that expected value, with a calibration step fitted on a leak-free backtest (each game predicted only from earlier games).</p>
     <p><b>Kalshi:</b> open markets of player points, rebounds, assists, threes and PRA, matched to players by name and team. Prices update live while the page is open.</p>
-    <p><b>Analyst:</b> 1–2 props per team with a net edge of 3–15 points after Kalshi's fee and a Kalshi price between 35¢ and 65¢ (in a backtest against real pre-game prices, cheaper props lost money even when the model liked them). It skips players with fewer than 8 games, players who missed their team's last games, and players whose props Kalshi prices far below us almost across the board (⚠︎): that usually means news the model cannot see (injury, minutes limit, new role). An edge shown with "?" is too big to trust.</p></div></section>
+    <p><b>Analyst:</b> 1–2 props per team with a net edge of 3–15 points after Kalshi's fee and a Kalshi price between 35¢ and 65¢, on points and PRA only (in a backtest against real pre-game prices, cheaper props and rebounds, assists and threes lost money even when the model liked them). It skips players with fewer than 8 games, players who missed their team's last games, and players whose props Kalshi prices far below us almost across the board (⚠︎): that usually means news the model cannot see (injury, minutes limit, new role). An edge shown with "?" is too big to trust.</p></div></section>
     <section class="panel"><div class="panel-h"><h2>Calibration</h2><span class="sub">When the model said X%, how often the player reached the line (backtest)</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Stat</th><th>Model</th><th>Real</th><th>Cases</th></tr></thead><tbody>
     ${Object.entries(M.params).map(([s, p]) => p.calib.map((c) => `<tr style="cursor:default"><td class="l">${STAT[s]}</td><td>${pct(c[3])}</td><td><b>${pct(c[4])}</b></td><td class="dim">${c[2].toLocaleString("en-US")}</td></tr>`).join("")).join("")}
     </tbody></table></div></div></section>${trackPanel()}</div>`;

@@ -142,7 +142,7 @@ function analyze(m) {
   ].map(([k, label, p, ask]) => ({ k, label, p, ask, edge: ask != null && ask > 0 && ask < 1 ? p - ask - kfee(ask) : null }));
   const fire = fireSignals(m).length ? (m.ma >= m.mb ? "A" : "B") : null;
   // net edge after Kalshi's fee; draws need a bigger edge; a 🔥 side goes first
-  const ok = opts.filter((o) => o.edge != null && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && (SP.teams ? Math.min(m.na ?? 99, m.nb ?? 99) >= 6 : true)
+  const ok = opts.filter((o) => o.edge != null && !(o.k === "T" && SP.key === "esoccer") && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && (SP.teams ? Math.min(m.na ?? 99, m.nb ?? 99) >= 6 : true)
     && (!SP.band || (o.ask >= SP.band[0] && o.ask <= SP.band[1])));   // CS2: only 35-65c (underdogs lost money in the backtest)
   const best = ok.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
@@ -225,7 +225,7 @@ function viewAnalyst(app) {
   const withVal = analyzed.filter((x) => x.a.best).sort((x, y) => y.a.best.fire - x.a.best.fire || y.a.best.edge - x.a.best.edge);
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
-      <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; draws need 6+; a 🔥 side goes first). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
+      <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; ${SP.key === "esoccer" ? "winners only — draws went 0 for 11" : "draws need 6+"}; a 🔥 side goes first). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
       ${tourSeg("tour-seg")}
       <div class="legend"><span class="rt rt-strong">Strong</span> +6 pts or more <span class="rt rt-good">Good</span> +3.5 to +6 <span class="rt rt-mod">Moderate</span> +3 to +3.5 · edges are <b>after Kalshi's fee</b></div>
     </div></section>
@@ -234,6 +234,7 @@ function viewAnalyst(app) {
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
       <div class="panel-b"><div class="ana-top">${analyzed.filter((x) => !withVal.includes(x)).map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     ${trackPanel()}
+    ${mapsAnalystPanel()}
   </div>`;
   bindTour("tour-seg");
 }
@@ -623,6 +624,25 @@ function startLive() {
 }
 
 /* ---------------- Analyst track record (built by picks.py) ---------------- */
+/* CS2 map markets (experimental, own Analyst): over 2.5 maps, 2-0, map winner */
+function mapPickOk(x) {
+  const m = D.upcoming.find((u) => u.id === x.id);
+  if (!m || started(m) || x.ask == null || x.bid == null || x.ask - x.bid > 0.06 || x.ask < 0.35 || x.ask > 0.65) return false;
+  return x.p - x.ask - kfee(x.ask) >= 0.05;
+}
+function mapsTable(rows, withGame) {
+  return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Market</th><th>Ours</th><th>Kalshi</th><th>Edge</th></tr></thead><tbody>
+    ${rows.map((x) => { const e = x.ask != null ? x.p - x.ask - kfee(x.ask) : null; const m = withGame ? D.upcoming.find((u) => u.id === x.id) : null;
+      return `<tr style="cursor:default"><td class="l"><b>${esc(x.label)}</b>${m ? `<br><span class="dim">${esc(m.a)} vs ${esc(m.b)} · ${tShort(m.start)}</span>` : ""}</td><td><b>${pct(x.p)}</b></td><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${cents(x.ask)}</a>${x.bid != null && x.ask != null && x.ask - x.bid > 0.06 ? '<br><span class="dim" style="font-size:11px">thin</span>' : ""}</td><td class="${e == null ? "dim" : e >= 0.05 ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}</td></tr>`; }).join("")}</tbody></table></div>`;
+}
+function mapsAnalystPanel() {
+  if (!SP.teams || !D.mapProps) return "";
+  const picks = D.mapProps.filter(mapPickOk).sort((a, b) => (b.p - b.ask) - (a.p - a.ask)).slice(0, 12);
+  const T = D.mapPicks && D.mapPicks.all;
+  return `<section class="panel"><div class="panel-h"><h2>Map markets · experimental Analyst</h2><span class="sub">Over 2.5 maps, 2-0 and map winners from our series model · only real books (spread ≤ 6¢), price 35–65¢, net edge 5+ · its own record</span></div>
+    <div class="panel-b" style="display:grid;gap:10px">${picks.length ? mapsTable(picks, true) : `<div class="empty">No map market with enough value and a real book right now.</div>`}
+    ${T ? `<div class="dim" style="font-size:12.5px">Record: ${T.picks} picks · ${T.settled} settled · hit ${pct(T.hit)} · ${T.settled ? (T.pnl >= 0 ? "+" : "−") + "$" + Math.abs(T.pnl).toFixed(2) : "–"} ($1 per pick). These markets are thin, so treat them as a test.</div>` : ""}</div></section>`;
+}
 function trackPanel() {
   const T = D.picks;
   if (!T) return "";
@@ -929,7 +949,8 @@ function openMatch(id) {
       ${meet.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l">When</th><th class="l">${esc(m.a)} played</th><th class="l">Score</th><th class="l">Result for ${esc(m.a)}</th></tr></thead><tbody>
         ${meet.map((r) => `<tr style="cursor:default"><td class="l">${dtShort(r[0])}</td><td class="l">${esc(r[2])}</td><td class="l">${r[5] ? `${r[5][0]}–${r[5][1]}` : "–"}</td><td class="l">${resStrip(r[3])} ${r[3]}</td></tr>`).join("")}</tbody></table></div>` : `<div class="dim">No recent meetings stored.</div>`}
     </div></section>
-    <section class="panel"><div class="panel-h"><h3>Model vs Kalshi</h3></div><div class="panel-b">${matchCard(m)}</div></section>`;
+    <section class="panel"><div class="panel-h"><h3>Model vs Kalshi</h3></div><div class="panel-b">${matchCard(m)}</div></section>
+    ${SP.teams && D.mapProps && D.mapProps.some((x) => x.id === m.id) ? `<section class="panel"><div class="panel-h"><h3>Map markets</h3><span class="sub">From our series model · experimental</span></div><div class="panel-b">${mapsTable(D.mapProps.filter((x) => x.id === m.id), false)}</div></section>` : ""}`;
   $("#modal").hidden = false; document.body.style.overflow = "hidden"; sh.scrollTop = 0;
   $(".close", sh).addEventListener("click", closeModal);
   sh.querySelectorAll("[data-pl]").forEach((el) => el.addEventListener("click", (e) => { if (!e.target.closest("a")) openPlayer(el.dataset.pl); }));

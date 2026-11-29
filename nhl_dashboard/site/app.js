@@ -1179,6 +1179,7 @@ function analyzePlayer(s, g, opp) {
   const formBonus = { hot: 3, up: 1.5, flat: 0, down: -2, cold: -4 }[s.form] || 0;
   let best = null;
   for (const [id, mk] of Object.entries(MARKETS)) {
+    if (id === "point") continue;   // live record: points lost money; goals and assists won
     const p = m[mk.key];
     if (p == null || p < mk.floor) continue;
     const km = sameGame ? kMarket(s.id, mk.k, 1) : null;
@@ -1278,7 +1279,7 @@ function viewAnalyst(app) {
   const top = all.slice().sort((x, y) => y.score - x.score).slice(0, 5);
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
-      <div style="font-size:13px;color:var(--fg-2)">The analyst reviews every player on each team and picks <b>1 or 2 candidates</b> with their best market (goal, point or assist). It uses our calibrated probability against the probable goalie, form, history against that goalie, ice time and, when available, the Kalshi price: with a price it only recommends when our probability beats the market by 2+ points. Players who missed their team's last game are excluded.</div>
+      <div style="font-size:13px;color:var(--fg-2)">The analyst reviews every player on each team and picks <b>1 or 2 candidates</b> with their best market (goal or assist — points are paused: they lost money in the live record). It uses our calibrated probability against the probable goalie, form, history against that goalie, ice time and, when available, the Kalshi price: with a price it only recommends when our probability beats the market by 3+ points after Kalshi's fee. Players who missed their team's last game are excluded.</div>
       <div class="seg" id="ana-date">${dates.map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === ana.date}">${dShort(d)}</button>`).join("")}</div>
       <div class="legend"><span class="rt rt-strong">Strong</span> +6 pts or more over Kalshi <span class="rt rt-good">Good</span> +3.5 to +6 <span class="rt rt-mod">Moderate</span> +3 to +3.5 · edges are <b>after Kalshi's fee</b> · without a Kalshi price, "Good" at most, based on probability and form</div>
     </div></section>
