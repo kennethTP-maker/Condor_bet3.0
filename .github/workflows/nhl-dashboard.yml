@@ -43,6 +43,9 @@ jobs:
       - name: Datos de Counter-Strike 2 (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py --sport cs2 --days 150
 
+      - name: Datos de la NBA (ESPN + Kalshi player props)
+        run: python nhl_dashboard/fetch_nba.py
+
       - name: Guardar datos en el repositorio
         run: |
           git config user.name "nhl-radar-bot"
@@ -65,8 +68,8 @@ jobs:
         run: |
           V=${GITHUB_SHA::8}
           cd nhl_dashboard/site
-          sed -i -E "s#(href=\"(\.\./)?styles\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html
-          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html
+          sed -i -E "s#(href=\"(\.\./)?styles\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer|nba)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html
+          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html
 
       - uses: actions/configure-pages@v5
 
