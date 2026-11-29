@@ -655,6 +655,28 @@ def main():
                        ma=round(pa, 4), md=round(pd, 4), mb=round(pb, 4), h2h=rec, xg=xg,
                        ea=round(R[m["a"]], 1), eb=round(R[m["b"]], 1), fire=fire))
 
+    # ---- pre-match price log: the last Kalshi quote seen before kick-off, with our model at that moment
+    # (lets us measure later whether mixing the model with the market price helps)
+    plog_path = CACHE.with_name(CACHE.name.replace("_matches", "_prices"))
+    try:
+        plog = json.loads(plog_path.read_text()) if plog_path.exists() else {}
+    except Exception:
+        plog = {}
+    now_iso = now.isoformat()[:16]
+    for m in up:
+        if m["start"] <= now_iso:
+            continue
+        plog[m["id"]] = dict(t=now_iso, start=m["start"], a=m["a"], b=m["b"],
+                             pa=m["pa"], pb=m["pb"], pt=m["pt"], ma=m["ma"], md=m["md"], mb=m["mb"])
+    res_by = {m["id"]: m["res"] for m in done}
+    for k, v in plog.items():
+        if k in res_by:
+            v["res"] = res_by[k]
+    cut = (now - timedelta(days=30)).isoformat()[:16]
+    plog = {k: v for k, v in plog.items() if v["start"] >= cut}
+    plog_path.write_text(json.dumps(plog, separators=(",", ":")))
+    print(f"price log: {len(plog)} matches ({sum(1 for v in plog.values() if v.get('res'))} settled)", file=sys.stderr)
+
     recent = [dict(**{k: m[k] for k in ("id", "tour", "start", "a", "b", "ta", "tb", "res")}, score=m.get("score"), h1=m.get("h1")) for m in done[-300:]]
     # ---- matches that started in the last 35 min and are already settled:
     # pre-match probabilities (ratings without those results) so the page can
