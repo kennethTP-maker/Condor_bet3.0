@@ -289,6 +289,37 @@ def fit(logs, opp_allowed, starts):
     return params, lg, lg_team
 
 
+def data_record(logs, opp_allowed, starts, params, lg, lg_team, days=7):
+    """No-price data picks: per player (20+ min/game, 8+ prior games) and stat, the line the model gives
+    about 70-80% before the game; how often it hit over the last `days` days."""
+    last = max((r[0] for rows in logs.values() for r in rows), default=None)
+    if not last:
+        return None
+    cut = (date.fromisoformat(last) - timedelta(days=days - 1)).isoformat()
+    out = {}
+    for s in STATS:
+        n = hit = 0
+        psum = 0.0
+        for pid, rows in logs.items():
+            for i, g in enumerate(rows):
+                if g[0] < cut or i < 8 or mean(r[5] for r in rows[:i]) < 20:
+                    continue
+                of = opp_factor(opp_allowed, g[3], s, starts.get(g[1], g[0]), lg_team[s])
+                mu = expect(rows[:i], s, lg[s], of) * params[s]["c"]
+                best = None
+                for k in range(1, int(mu * 2) + 3):
+                    p = platt(nb_tail(mu, params[s]["r"], k), params[s]["a"], params[s]["b"])
+                    if 0.70 <= p < 0.80:
+                        best = (k, p)
+                if best:
+                    n += 1
+                    psum += best[1]
+                    hit += statv(g, s) >= best[0]
+        if n:
+            out[s] = [n, round(hit / n, 4), round(psum / n, 4)]
+    return dict(days=days, byStat=out)
+
+
 # ------------------------------------------------------------------ Kalshi
 def kalshi_open():
     rows = []
@@ -434,7 +465,8 @@ def main():
         games=sorted(upcoming, key=lambda g: g["start"]),
         players=sorted(players, key=lambda p: -p["avg"]["pts"]),
         markets=markets, picks=track,
-        model=dict(params=params, league=lg, labels=LABEL, gamesCounted=len(finals)),
+        model=dict(params=params, league=lg, labels=LABEL, gamesCounted=len(finals),
+                   dataRecord=data_record(logs, opp_allowed, starts, params, lg, lg_team)),
     )
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     log(f"OK {OUT} ({OUT.stat().st_size / 1e6:.2f} MB) players={len(players)} games={len(upcoming)} markets={len(markets)} in {time.time() - t0:.0f}s")
