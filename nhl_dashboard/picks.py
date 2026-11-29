@@ -109,6 +109,9 @@ def esports(sport, upcoming, done, now):
         opts = [(k, lbl, p, a, net_edge(p, a)) for k, lbl, p, a in opts if a and 0 < a < 1]
         min_net = 0.05 if sport == "cs2" else MIN_NET   # thinner model for CS2 teams: ask for a bigger edge
         opts = [o for o in opts if o[4] >= (MIN_NET_DRAW if o[0] == "T" else min_net)]
+        if sport == "cs2":
+            # backtest vs real pre-match prices (Nov 2026): underdogs under 35c lost money, 35-65c won in both halves
+            opts = [o for o in opts if 0.35 <= o[3] <= 0.65]
         if not opts:
             continue
         fire = set(m.get("fire") or [])

@@ -37,7 +37,7 @@ SPORTS = {
                         drafted=["valhalla-league"], lines=None, out="ebasketball"),
     # Counter-Strike 2: team vs team, best-of series; markets are "<Team> wins", no scores source
     "cs2": dict(name="CS2 Radar", series="KXCS2GAME", kslug="counter-strike-2-game", draws=False, unit="map",
-                drafted=[], lines=None, out="cs2", teams=True, min_net=0.05),
+                drafted=[], lines=None, out="cs2", teams=True, min_net=0.05, band=[0.35, 0.65]),
 }
 SPORT = SPORTS["esoccer"]
 SERIES = SPORT["series"]
@@ -738,7 +738,7 @@ def main():
         generatedAt=now.isoformat(timespec="seconds"), source=f"Kalshi {SERIES} (settled by Drafted.gg)",
         sport=dict(key=args.sport, name=SPORT["name"], series=SERIES, kslug=SPORT["kslug"], draws=SPORT["draws"],
                    unit=SPORT["unit"], drafted=SPORT["drafted"], lines=LINES,
-                   teams=bool(SPORT.get("teams")), minNet=SPORT.get("min_net")),
+                   teams=bool(SPORT.get("teams")), minNet=SPORT.get("min_net"), band=SPORT.get("band")),
         days=args.days, matches=len(done), firstMatch=done[0]["start"] if done else None, lastMatch=done[-1]["start"] if done else None,
         model=dict(**params, calibration=calib),
         tournaments=[dict(name=k, matches=v["matches"], drawRate=round(v["draws"] / max(1, v["matches"]), 3), players=len(v["players"])) for k, v in sorted(tours.items())],
