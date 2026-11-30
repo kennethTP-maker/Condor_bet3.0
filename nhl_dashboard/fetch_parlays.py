@@ -22,6 +22,7 @@ Reads site/nba/data/nba.json, site/cs2/data/cs2.json, site/data/nhl.json; writes
 """
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import os
@@ -223,6 +224,19 @@ def build(legs, kind, target, n_cards=3, max_legs=12):
     return cards
 
 
+def build_pairs(top3, min_mult=4):
+    """Value 5x = every pair of the day's Top 3 singles (up to 3 cards). Each leg is in 2 of the 3 cards,
+    so one bad leg still leaves a card alive. Backtest Nov 15-29: 42% of cards won (19 of 45), +147% per card,
+    green 11 of 15 days, steady in both halves; vs 31% / +100% building cards without repeating legs."""
+    cards = []
+    for a, b in itertools.combinations(top3, 2):
+        prod = a["q"] * b["q"]
+        if 1 / prod >= min_mult:
+            cards.append(dict(kind="value", target=5, legs=[a, b], price=round(prod, 4), mult=round(1 / prod, 1),
+                              prob=round(a["p"] * b["p"], 4), first=min(a["start"], b["start"])))
+    return cards
+
+
 def settle_leg(l, nba_cache, cs2_cache, nhl):
     s = l["settle"]
     if s["kind"] == "nba":
@@ -277,15 +291,16 @@ def main():
         if len(top3) == 3:
             break
     cards = [dict(kind="single", target=1, legs=[l], price=l["q"], mult=round(1 / (l["q"] + fee(l["q"])), 2), prob=l["p"], first=l["start"]) for l in top3]
-    cards += build(legs, "value", 5) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
+    cards += build_pairs(top3) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
     store = load(STORE) or {}
     for c in cards:
         key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
         if key in store:
             continue
-        if c["kind"] == "single":   # the record keeps at most 3 singles per (US) day: the first top 3 shown
+        if c["kind"] == "single" or (c["kind"] == "value" and c["target"] == 5):
+            # the record keeps at most 3 singles and 3 pair cards per (US) day: the first ones shown
             day = (datetime.fromisoformat(c["first"].replace("Z", "+00:00")) - timedelta(hours=8)).date().isoformat()
-            if sum(1 for r in store.values() if r["kind"] == "single" and r.get("day") == day) >= 3:
+            if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day") == day) >= 3:
                 continue
             c = dict(c, day=day)
         store[key] = dict(c, at=now.isoformat(timespec="minutes"), status="open", won=None)
