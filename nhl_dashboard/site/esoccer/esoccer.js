@@ -192,7 +192,10 @@ function matchCard(m, withReasons = true) {
     ${SP.key === "esoccer" ? alertLine(m, best ? best.k : (m.ma >= m.mb ? "A" : "B")) : ""}
   </article>`;
 }
-const upcomingOpen = () => D.upcoming.filter((m) => !started(m) && mInTour(m));
+// a market Kalshi left "open" but with nobody quoting it (every Yes ask at 97c+ or every bid at 0-1c) is dead:
+// usually a match that was cancelled or not played, where Kalshi shows "Outcome TBD" and you can't bet
+const deadBook = (m) => { const sides = [m.pa, m.pb].filter(Boolean); return !sides.length || sides.every((x) => x.ask == null || x.ask >= 0.97) || sides.every((x) => (x.bid || 0) <= 0.01); };
+const upcomingOpen = () => D.upcoming.filter((m) => !started(m) && mInTour(m) && !deadBook(m));
 
 /* ---------------- views */
 function viewSummary(app) {
@@ -267,7 +270,7 @@ function dataRecordPanel() {
     </tbody></table></div>${SP.draws ? `<div class="dim" style="font-size:12px;margin-top:6px">A draw counts as a miss for a winner pick.</div>` : ""}</div></section>`;
 }
 function viewMatches(app) {
-  const ups = D.upcoming.filter(mInTour);
+  const ups = D.upcoming.filter((m) => mInTour(m) && !(minsTo(m.start) > 0 && deadBook(m)));
   const rec = D.recent.filter(mInTour).slice(-80).reverse();
   const resTxt = (m) => (m.res === "A" ? `<b>${esc(m.a)}</b> won` : m.res === "B" ? `<b>${esc(m.b)}</b> won` : "Draw");
   const all = pvList().slice(0, 40).map((x) => ({ ...x, tag: pvTags(x) }));
@@ -955,7 +958,8 @@ function pvFreeze() {
 }
 function pvList() {
   pvFreeze();
-  return [...PVS.values()].filter((x) => minsTo(x.m.start) > -PV_KEEP && mInTour(x.m)).sort((x, y) => x.m.start.localeCompare(y.m.start));
+  // not-started matches with a dead book (cancelled / not tradable on Kalshi) are hidden
+  return [...PVS.values()].filter((x) => minsTo(x.m.start) > -PV_KEEP && mInTour(x.m) && !(minsTo(x.m.start) > 0 && deadBook(x.m))).sort((x, y) => x.m.start.localeCompare(y.m.start));
 }
 function pvStatus(m, dp) {
   const mins = minsTo(m.start);
