@@ -233,6 +233,7 @@ function viewAnalyst(app) {
       <div class="panel-b"><div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
       <div class="panel-b"><div class="ana-top">${analyzed.filter((x) => !withVal.includes(x)).map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
+    ${dogPanel()}
     ${trackPanel()}
     ${mapsAnalystPanel()}
   </div>`;
@@ -642,6 +643,41 @@ function mapsAnalystPanel() {
   return `<section class="panel"><div class="panel-h"><h2>Map markets · experimental Analyst</h2><span class="sub">Over 2.5 maps, 2-0 and map winners from our series model · only real books (spread ≤ 6¢), price 35–65¢, net edge 5+ · its own record</span></div>
     <div class="panel-b" style="display:grid;gap:10px">${picks.length ? mapsTable(picks, true) : `<div class="empty">No map market with enough value and a real book right now.</div>`}
     ${T ? `<div class="dim" style="font-size:12.5px">Record: ${T.picks} picks · ${T.settled} settled · hit ${pct(T.hit)} · ${T.settled ? (T.pnl >= 0 ? "+" : "−") + "$" + Math.abs(T.pnl).toFixed(2) : "–"} ($1 per pick). These markets are thin, so treat them as a test.</div>` : ""}</div></section>`;
+}
+/* ---------------- Underdog Analyst (CS2 real, eBasketball paper test) */
+function dogRule(m) {
+  if (!["cs2", "ebasketball"].includes(SP.key) || Math.min(m.na ?? 0, m.nb ?? 0) < 6) return null;
+  const qa = m.pa && m.pa.ask, qb = m.pb && m.pb.ask;
+  if (!qa || !qb || qa === qb) return null;
+  const k = qa < qb ? "A" : "B", q = k === "A" ? qa : qb, p = k === "A" ? m.ma : m.mb;
+  if (q < 0.35 || q >= 0.5) return null;
+  const e = p - q - kfee(q), h = m.h2h || [0, 0, 0], dw = k === "A" ? h[0] : h[2], dl = k === "A" ? h[2] : h[0];
+  let why = null;
+  if (SP.key === "cs2") { if (e >= 0.05) why = `our model ${pct(p)} vs ${cents(q)} (+${Math.round(e * 100)} after fee)`; }
+  else if (p >= 0.5) why = `our model makes them the favourite (${pct(p)})`;
+  else if (dw + dl >= 3 && dw > dl && e >= 0.03) why = `they lead the head-to-head ${dw}-${dl} (+${Math.round(e * 100)} edge)`;
+  return why ? { k, team: k === "A" ? m.a : m.b, opp: k === "A" ? m.b : m.a, p, q, e, why } : null;
+}
+function dogPanel() {
+  if (!["cs2", "ebasketball"].includes(SP.key)) return "";
+  const paper = SP.key === "ebasketball", T = D.dogs;
+  const list = upcomingOpen().map((m) => ({ m, d: dogRule(m) })).filter((x) => x.d);
+  const money = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2));
+  const st = (r) => (r.status === "open" ? `<span class="dim">pending</span>` : r.status === "void" ? `<span class="dim">void</span>` : r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`);
+  const a = T && T.all;
+  const pays = (q) => "$" + (1 / (q + kfee(q))).toFixed(2);
+  return `<section class="panel"><div class="panel-h"><h2>🐶 Underdog Analyst${paper ? " · test" : ""}</h2><span class="sub">${paper ? "Paper test only, do not bet yet: few past cases, tracked live first" : "Underdogs at 35–50¢ that our model rates 5+ pts above the price"}</span></div>
+  <div class="panel-b" style="display:grid;gap:12px">
+    <div class="dim" style="font-size:12.5px">${paper
+      ? "Rule: underdog at 35–50¢ that our model makes the favourite, or that leads the head-to-head (3+ meetings) with a 3+ pt edge. Past 2 weeks: won 60–67% at ~48¢ (+20–35%), but only 24–47 cases."
+      : "Past month: won 52% when Kalshi said 41% (+20% per dollar, 146 bets, positive in both halves). Cheaper underdogs (under 35¢) did not work. These picks often also appear among the value picks above."}</div>
+    ${list.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Underdog</th><th>Ours</th><th>Kalshi</th><th>$1 pays</th></tr></thead><tbody>
+      ${list.map(({ m, d }) => `<tr style="cursor:default"><td class="l">🐶 <b>${esc(d.team)}</b> <span class="dim">vs ${esc(d.opp)}</span><br><span class="dim">${new Date(m.start).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })} · ${esc(d.why)}</span></td><td><b>${pct(d.p)}</b></td><td><a href="${esc(kUrl(m.id))}" target="_blank" rel="noopener">${cents(d.q)}</a></td><td>${pays(d.q)}</td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="empty">No underdog that fits the rule among the upcoming matches.</div>`}
+    ${a ? `<div style="font-size:13px"><b>Record${paper ? " (paper)" : ""}:</b> ${a.picks} picks · ${a.settled} settled · hit ${a.hit == null ? "–" : Math.round(a.hit * 100) + "%"} · <span class="${a.settled ? (a.pnl >= 0 ? "pos" : "neg") : ""}"><b>${a.settled ? money(a.pnl) : "–"}</b></span> at $1 per pick after fees</div>
+    ${T.recent.length ? `<details><summary style="cursor:pointer;font-weight:600">Latest underdog picks (${T.recent.length})</summary><div class="tbl-wrap" style="margin-top:8px"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Price</th><th class="l">Result</th></tr></thead><tbody>
+      ${T.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${esc(r.label)}</b><br><span class="dim">${esc(r.game || "")} · ${new Date(r.start).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></td><td>${Math.round(r.ask * 100)}¢</td><td class="l">${st(r)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}` : ""}
+  </div></section>`;
 }
 function trackPanel() {
   const T = D.picks;
