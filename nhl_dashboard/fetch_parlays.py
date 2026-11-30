@@ -11,7 +11,12 @@ Leg types (see the backtests in the chat history / Methodology):
          NBA points/PRA 35-65c (NBA Analyst rule), CS2 winners 35-65c with edge 5+ (CS2 Analyst rule),
          NHL goals / assists (NHL Analyst markets). Backtest NBA+CS2: won 52.5% vs price 48.9%.
 
-Cards: "Safe 10x", "Safe 5x" and "Value 10x" (up to 3 of each, legs not reused inside a type).
+         NHL legs are NOT used: as parlays they lost (0 of 7 cards) and dragged the value cards down.
+  test   paper-only patterns found in ~6,300 settled Kalshi markets (no model, price only), tracked
+         before they are trusted: tennis underdog 35-50c (+9%), UFC favourite 50-65c (+17%),
+         soccer team to win 50-65c (+5%). Not for betting until the live record confirms them.
+
+Cards: "Value 5x", "Value 10x", "Safe 5x" and "Test 5x" (up to 3 of each, legs not reused inside a type).
 Every card is stored the first time it appears and settled when all legs are known.
 Reads site/nba/data/nba.json, site/cs2/data/cs2.json, site/data/nhl.json; writes site/parlays/data/parlays.json.
 """
@@ -112,8 +117,8 @@ def legs_now(now, elig):
                                     start=m["start"], label=f"{team} wins", p=round(p, 4), q=q, edge=round(e, 4), player=team,
                                     url=f'https://kalshi.com/markets/kxcs2game/counter-strike-2-game/{m["id"].lower()}',
                                     settle=dict(kind="cs2", id=m["id"], side=side)))
-    # ---- NHL goals / assists (NHL Analyst markets)
-    if nhl:
+    # ---- NHL goals / assists: not used in parlays (lost as parlays in the backtest)
+    if False and nhl:
         sched = {g["id"]: g for g in nhl["schedule"]}
         sk = {str(s["id"]): s for s in nhl["skaters"]}
         for pid, kp in (nhl.get("kalshi") or {}).get("players", {}).items():
@@ -138,9 +143,66 @@ def legs_now(now, elig):
     return out
 
 
+SOCCER = ["KXEPLGAME", "KXLALIGAGAME", "KXSERIEAGAME", "KXBUNDESLIGAGAME", "KXLIGUE1GAME", "KXMLSGAME", "KXBRASILEIROGAME", "KXLIGAMXGAME", "KXUCLGAME"]
+TENNIS = ["KXATPCHALLENGERMATCH", "KXATPMATCH", "KXWTAMATCH", "KXITFMATCH", "KXWTACHALLENGERMATCH", "KXITFWMATCH"]
+UFC = ["KXUFCFIGHT"]
+
+
+def game_name(m, ev):
+    import re
+    g = re.search(r"\bthe (.+? vs\.? .+?)(?: professional| match| game| fight| in the|,| scheduled)", m.get("rules_primary") or "")
+    return g.group(1) if g else ev.split("-", 1)[-1]
+
+
+def test_legs(now, elig):
+    """Paper-only pattern legs (no model): price bands that beat Kalshi in both halves of the study."""
+    out, soon = [], (now + timedelta(minutes=30)).isoformat()[:16]
+    for series in SOCCER + TENNIS + UFC:
+        try:
+            ms, cur = [], None
+            for _ in range(5):
+                q = {"series_ticker": series, "status": "open", "limit": 200}
+                if cur:
+                    q["cursor"] = cur
+                d = get_json(f"{KALSHI}/markets?{urllib.parse.urlencode(q)}")
+                ms += d.get("markets", [])
+                cur = d.get("cursor")
+                if not cur:
+                    break
+        except Exception:  # noqa: BLE001
+            continue
+        by_ev = {}
+        for m in ms:
+            if m["event_ticker"] in elig:
+                by_ev.setdefault(m["event_ticker"], []).append(m)
+        for ev, mk in by_ev.items():
+            start = (mk[0].get("occurrence_datetime") or mk[0].get("expected_expiration_time") or "")[:16]
+            if not start or start <= soon:
+                continue
+            for m in mk:
+                try:
+                    a = float(m.get("yes_ask_dollars") or 0)
+                except ValueError:
+                    continue
+                title = m.get("title") or m.get("yes_sub_title") or m["ticker"]
+                others = [float(x.get("yes_ask_dollars") or 0) for x in mk if x is not m]
+                if series in TENNIS:
+                    ok, up, sp = 0.35 <= a <= 0.50 and others and max(others) > a, 0.05, "🎾"
+                elif series in UFC:
+                    ok, up, sp = 0.50 <= a <= 0.65, 0.10, "🥊"
+                else:
+                    ok, up, sp = 0.50 <= a <= 0.65 and "tie" not in title.lower(), 0.05, "⚽"
+                if not ok:
+                    continue
+                out.append(dict(sport=sp, kind="test", t=m["ticker"], ev=ev, game=game_name(m, ev), gid=ev,
+                                start=start + ("Z" if len(start) == 16 else ""), label=title, p=round(a + up, 4), q=a, edge=up, player=ev,
+                                url=f"https://kalshi.com/markets/{series.lower()}", settle=dict(kind="kalshi", t=m["ticker"])))
+    return out
+
+
 def build(legs, kind, target, n_cards=3, max_legs=12):
     pool = [l for l in legs if l["kind"] == kind]
-    pool.sort(key=lambda l: (not l.get("starter"), -l["p"], -l["edge"]) if kind == "safe" else (-l["edge"], -l["p"]))
+    pool.sort(key=lambda l: (not l.get("starter"), -l["p"], -l["edge"]) if kind == "safe" else (l["start"], l["q"]) if kind == "test" else (-l["edge"], -l["p"]))
     used, cards = set(), []
     for _ in range(n_cards):
         card, prod, players, per_game = [], 1.0, set(), {}
@@ -184,6 +246,12 @@ def settle_leg(l, nba_cache, cs2_cache, nhl):
         if not row:
             return "void"
         return (row[3] if s["stat"] == "goal" else row[4]) > 0
+    if s["kind"] == "kalshi":
+        try:
+            m = get_json(f"{KALSHI}/markets/{s['t']}").get("market", {})
+        except Exception:  # noqa: BLE001
+            return None
+        return {"yes": True, "no": False}.get(m.get("result")) if m.get("status") in ("settled", "finalized") else None
     return None
 
 
@@ -196,7 +264,11 @@ def main():
         print(f"collection lookup failed: {e}", file=sys.stderr)
         elig = set()
     legs = legs_now(now, elig)
-    cards = build(legs, "safe", 10) + build(legs, "safe", 5) + build(legs, "value", 10)
+    try:
+        legs += test_legs(now, elig)
+    except Exception as e:  # noqa: BLE001
+        print(f"test legs failed: {e}", file=sys.stderr)
+    cards = build(legs, "value", 5) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
     store = load(STORE) or {}
     for c in cards:
         key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
@@ -223,11 +295,11 @@ def main():
         return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
                     pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))
     rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe10", "safe5", "value10")}
-    track["all"] = agg(rows)
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("value5", "value10", "safe5", "safe10", "test5")}
+    track["all"] = agg([r for r in rows if r["kind"] != "test"])
     recent = sorted(rows, key=lambda r: r["at"], reverse=True)[:40]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, legsAvailable=len(legs),
+    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
                                    eligibleEvents=len(elig), track=track,
                                    recent=[{k: r[k] for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent]),
                               separators=(",", ":")))

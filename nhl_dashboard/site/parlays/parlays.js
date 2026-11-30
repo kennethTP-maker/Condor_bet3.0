@@ -3,14 +3,19 @@
 const DATA_URL = "data/parlays.json";
 const VIEWS = ["cards", "record", "method"];
 const KIND = {
-  safe10: { name: "🎯 Safe parlay · 10x", hint: "NBA favourites our model confirms" },
-  safe5: { name: "🎯 Safe parlay · 5x", hint: "NBA favourites our model confirms" },
-  value10: { name: "💎 Value parlay · 10x", hint: "Legs where we beat Kalshi's price (NBA, CS2, NHL)" },
+  value5: { name: "💎 Value parlay · 5x", hint: "Main card · NBA + CS2 legs where we beat Kalshi's price" },
+  value10: { name: "💎 Value parlay · 10x", hint: "Second card · same legs, more of them" },
+  safe5: { name: "🎯 Safe parlay · 5x", hint: "Optional · NBA favourites our model confirms" },
+  test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
+  safe10: { name: "🎯 Safe parlay · 10x (retired)", hint: "" },
 };
+const SHOW = ["value5", "value10", "safe5", "test5"];
 const SIM = {
-  safe10: "Backtest: won ~19% of the time, about +93% return, but only 29 legs of history (very uncertain).",
-  safe5: "Backtest: won ~32% of the time, about +58% return (same small sample).",
-  value10: "Backtest: won ~13% of the time, about +26% return (257 legs, the most solid estimate).",
+  value5: "Past days (Nov 15–29): won about 1 in 3.",
+  value10: "Past days (Nov 15–29): won about 1 in 5.",
+  safe5: "Past days: only 2 cards (1 won), too few to judge.",
+  test5: "Not proven yet: tracked here before it is ever used for real.",
+  safe10: "",
 };
 let D = null, BT = null;
 const $ = (s, el = document) => el.querySelector(s);
@@ -25,18 +30,19 @@ function card(c) {
   return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${KIND[k].name}</div>
       <div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
-    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>Ours</th><th>Kalshi</th></tr></thead><tbody>
+    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>${c.kind === "test" ? "Pattern" : "Ours"}</th><th>Kalshi</th></tr></thead><tbody>
       ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
     </tbody></table></div>
+    ${c.kind === "test" ? `<div class="neg" style="font-size:12px"><b>Test card: do not bet.</b> These legs come from price patterns, not from our models, and are being checked live first.</div>` : ""}
     <div class="dim" style="font-size:12px">To place it: open Kalshi → Combos, and add these ${c.legs.length} legs (each link opens its market). ${SIM[k]}</div>
   </article>`;
 }
 function viewCards(app) {
-  const by = { safe10: [], safe5: [], value10: [] };
-  D.cards.forEach((c) => by[c.kind + c.target].push(c));
+  const by = {}; SHOW.forEach((k) => (by[k] = []));
+  D.cards.forEach((c) => { const k = c.kind + c.target; if (by[k]) by[k].push(c); });
   app.innerHTML = `<div class="view">
     ${Object.entries(by).map(([k, cs]) => `<section class="panel"><div class="panel-h"><h2>${KIND[k].name}</h2><span class="sub">${KIND[k].hint}</span></div>
-      <div class="panel-b"><div class="ana-top">${cs.map(card).join("") || `<div class="empty">Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min).</div>`}</div></div></section>`).join("")}
+      <div class="panel-b"><div class="ana-top">${cs.map(card).join("") || `<div class="empty">${k === "test5" ? "No pattern legs right now." : "Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min)."}</div>`}</div></div></section>`).join("")}
     <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p></div>`;
 }
 function viewRecord(app) {
@@ -44,7 +50,7 @@ function viewRecord(app) {
   const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td>${r.settled}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">Every card saved when it first appears · $1 per card at the shown price (fees not included)</span></div>
     <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Settled</th><th>Won</th><th>Profit</th></tr></thead><tbody>
-      ${row("safe10", KIND.safe10.name)}${row("safe5", KIND.safe5.name)}${row("value10", KIND.value10.name)}${row("all", "<b>All</b>")}</tbody></table></div>
+      ${["value5", "value10", "safe5", "safe10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${r.mult}x</td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${btPanel()}</div>`;
@@ -55,20 +61,21 @@ function btPanel() {
   const row = (k, name) => { const r = S[k]; return r ? `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${money(r.pnl)}</td></tr>` : ""; };
   return `<section class="panel"><div class="panel-h"><h2>Past days: what the Analyst would have built</h2><span class="sub">${BT.range[0]} → ${BT.range[1]} · same rules, prices before each game · $1 per card</span></div>
     <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
-      ${row("safe10", KIND.safe10.name)}${row("safe5", KIND.safe5.name)}${row("value10", KIND.value10.name)}${row("all", "<b>All</b>")}</tbody></table></div>
+      ${["value5", "value10", "safe5"].map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All</b>")}</tbody></table></div>
     <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Day · card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
       ${BT.cards.map((c) => `<tr style="cursor:default"><td class="l"><b>${esc(c.day)} · ${KIND[c.type].name}</b><br><span class="dim">${c.legs.map(([s, lab, q, w]) => (w ? "✓ " : "✗ ") + esc(lab) + " @" + q + "¢").join(" · ")}</span></td><td>${c.mult}x</td><td class="l">${c.won ? '<span class="pos"><b>✓ won</b></span>' : `<span class="neg"><b>✗ ${esc(c.hit)}</b></span>`}</td></tr>`).join("")}</tbody></table></div>
-    <p class="dim" style="font-size:12px">NBA has only 3 past days with saved prices (Nov 25, 27, 28); CS2 covers two weeks; NHL uses the Analyst's real picks since Nov 27. A small sample: a few wins move the total a lot.</p></div></section>`;
+    <p class="dim" style="font-size:12px">NBA has only 3–4 past days with saved prices; CS2 covers two weeks. NHL legs are no longer used: as parlays they lost every time. A small sample: a few wins move the total a lot.</p></div></section>`;
 }
 function viewMethod(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How the Analyst builds parlays</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
-    <p><b>Only markets Kalshi lets you combine</b> (its sports combos): NBA player props, CS2 match winners and NHL goals/assists where Kalshi offers them. eSoccer and eBasketball cannot be combined on Kalshi, so they are not used.</p>
-    <p><b>Only leg types that have been winning</b> in a backtest against real pre-game Kalshi prices:</p>
-    <p>🎯 <b>Safe:</b> NBA player props priced 60–92¢ where our model gives at least the price (players with 8+ games, no recent absences, no "news" signal; starters first). Those legs won 82.8% when the price said 76.8%. Pure favourites without the model's confirmation lost money (−14% as 10x parlays).</p>
-    <p>💎 <b>Value:</b> legs where we beat the price by 3+ points after the fee, following each Analyst's rules (NBA points/PRA at 35–65¢, CS2 winners at 35–65¢ with 5+ edge, NHL goals/assists). Those legs won 52.5% when the price said 48.9%.</p>
-    <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches 10x (or 5x). Up to 3 cards per type, without reusing legs.</p>
-    <p><b>Be realistic:</b> even the best 10x wins roughly 1 time in 5 to 8. The edge only shows up over many cards, so stake small and keep it steady. The record tab tracks every card.</p>
-    <p>${Object.values(SIM).map(esc).join("<br>")}</p></div></section></div>`;
+    <p><b>Only markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined on Kalshi, so they are not used.</p>
+    <p>💎 <b>Value (main):</b> legs where our model beats Kalshi's price by 3+ points after the fee: NBA points/PRA at 35–65¢ and CS2 winners at 35–65¢ with 5+ edge. Built as 5x (2–3 legs, won about 1 in 3 on past days) and 10x (3–4 legs, about 1 in 5).</p>
+    <p>🎯 <b>Safe 5x (optional):</b> NBA player props priced 60–92¢ where our model gives at least the price (8+ games, no recent absences, starters first). Few past cards, so treat it as secondary. Safe 10x was retired: favourites never reach 10x.</p>
+    <p><b>Not used:</b> NHL legs (as parlays they lost every past card) and legs under 35¢ (across ~6,300 settled Kalshi markets they lose 12–17%).</p>
+    <p>🧪 <b>Test (paper only):</b> we checked ~6,300 settled Kalshi markets in 21 sports and leagues. Kalshi prices are accurate almost everywhere; only three price patterns beat it in both halves of the period: tennis underdogs at 35–50¢ (+9%), UFC favourites at 50–65¢ (+17%) and soccer teams to win at 50–65¢ (+5%). They are tracked here first; they only become real cards if the live record confirms them.</p>
+    <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
+    <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
+    <p>${SHOW.map((k) => esc(KIND[k].name + ": " + SIM[k])).join("<br>")}</p></div></section></div>`;
 }
 function route() {
   let v = (location.hash || "#cards").slice(1); if (!VIEWS.includes(v)) v = "cards";
