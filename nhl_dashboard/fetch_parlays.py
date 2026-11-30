@@ -268,12 +268,27 @@ def main():
         legs += test_legs(now, elig)
     except Exception as e:  # noqa: BLE001
         print(f"test legs failed: {e}", file=sys.stderr)
-    cards = build(legs, "value", 5) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
+    # top 3 single legs of the day (bet alone): value legs, the 8-12 pt edge band first (best in the backtest)
+    singles = sorted([l for l in legs if l["kind"] == "value"], key=lambda l: (not 0.08 <= l["edge"] <= 0.12, -l["edge"]))
+    seen_p, top3 = set(), []
+    for l in singles:
+        if l["player"] not in seen_p:
+            top3.append(l); seen_p.add(l["player"])
+        if len(top3) == 3:
+            break
+    cards = [dict(kind="single", target=1, legs=[l], price=l["q"], mult=round(1 / (l["q"] + fee(l["q"])), 2), prob=l["p"], first=l["start"]) for l in top3]
+    cards += build(legs, "value", 5) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
     store = load(STORE) or {}
     for c in cards:
         key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
-        if key not in store:
-            store[key] = dict(c, at=now.isoformat(timespec="minutes"), status="open", won=None)
+        if key in store:
+            continue
+        if c["kind"] == "single":   # the record keeps at most 3 singles per (US) day: the first top 3 shown
+            day = (datetime.fromisoformat(c["first"].replace("Z", "+00:00")) - timedelta(hours=8)).date().isoformat()
+            if sum(1 for r in store.values() if r["kind"] == "single" and r.get("day") == day) >= 3:
+                continue
+            c = dict(c, day=day)
+        store[key] = dict(c, at=now.isoformat(timespec="minutes"), status="open", won=None)
     nba_cache = load(HERE / "cache" / "nba_games.json") or {}
     cs2_cache = load(HERE / "cache" / "cs2_matches.json") or {}
     nhl = load(SITE / "data" / "nhl.json")
@@ -283,6 +298,8 @@ def main():
         res = [settle_leg(l, nba_cache, cs2_cache, nhl) for l in c["legs"]]
         if any(r is False for r in res):
             c.update(status="settled", won=False)
+        elif all(r == "void" for r in res):
+            c["status"] = "void"
         elif all(r is True or r == "void" for r in res):
             c.update(status="settled", won=any(r is True for r in res))
         elif c["first"] < (now - timedelta(days=3)).isoformat()[:16]:
@@ -293,9 +310,9 @@ def main():
         s = [r for r in rows if r["status"] == "settled"]
         w = [r for r in s if r["won"]]
         return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
-                    pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))
+                    pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))   # singles: mult already includes the fee
     rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("value5", "value10", "safe5", "safe10", "test5")}
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("single1", "value5", "value10", "safe5", "safe10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
     recent = sorted(rows, key=lambda r: r["at"], reverse=True)[:40]
     OUT.parent.mkdir(parents=True, exist_ok=True)
