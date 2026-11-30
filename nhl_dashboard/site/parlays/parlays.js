@@ -7,17 +7,19 @@ const KIND = {
   single1: { name: "⭐ Top 3 singles", hint: "Bet each one alone · the safest way: won about 6 in 10 on past days" },
   value5: { name: "💎 Value parlay · 5x", hint: "Optional · cheaper legs with an edge: pays more, wins less often" },
   value10: { name: "💎 Value parlay · 10x", hint: "Optional big payout · wins rarely (about 1 in 7)" },
+  safe2: { name: "🎯 Safe parlay · 2x", hint: "Wins most often · 2–4 very likely NBA legs (9+/10 lately, model ≥ price) · won about 60%" },
   safe5: { name: "🎯 Safe parlay · 5x", hint: "Main · many very likely NBA legs (9+/10 lately, model ≥ price) · won about 1 in 2" },
   test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["safe5", "safe10", "single1", "solo1", "value5", "value10", "test5"];
+const SHOW = ["safe2", "safe5", "safe10", "single1", "solo1", "value5", "value10", "test5"];
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
   value5: "Past days (Nov 15–29): won 42% of the cards (19 of 45), about +147% per card, in the green 11 of 15 days.",
   value10: "Past days (Nov 15–29): won about 1 in 5.",
-  safe5: "Past days (Nov 20–29): won about 50%, paying ~5.8x (6–9 legs).",
+  safe2: "Past days (Nov 20–29): won about 60%, paying ~2–2.4x (2–4 legs).",
+  safe5: "Past days (Nov 20–29): won about 30–50%, paying ~5.8x (6–9 legs).",
   test5: "Not proven yet: tracked here before it is ever used for real.",
   safe10: "Past days (Nov 20–29): won about 33%, paying ~11.7x (7–9 legs).",
 };
@@ -73,7 +75,7 @@ function viewRecord(app) {
   const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b>/${r.settled}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
     <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
-      ${["single1", "solo1", "value5", "value10", "safe5", "safe10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
+      ${["safe2", "safe5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${btPanel()}</div>`;
@@ -99,6 +101,7 @@ function viewMethod(app) {
     <p>💎 <b>10x:</b> 3–4 value legs without repeats, about 1 in 5 won on past days.</p>
     <p><b>Edge 8–15 pts only</b> (value legs, singles and parlays): in the backtest, legs with an 8–12 pt edge won 54% at 43¢ (+22%) while +3 to +8 lost a little and over +15 too (often news the model can't see). The cards that won all had every leg at +8 or more. On Nov 20–29 this kept the profit with fewer bets (+75% per bet vs +60%).</p>
     <p><b>NBA value legs</b> (points / PRA): starters (28+ min), priced 25–45¢, edge +5 to +12. We tried 95 NBA rules, picking on the first half of Nov 20–29 and checking on the second: this was the only one that held in both (+20% / +10%). In the 10x card NBA "star lines" (30+ points or 40+ PRA) are left out: they were the legs that sank most losing 10x cards.</p>
+    <p>🎯 <b>Safe 2x:</b> the same very likely legs, only until the card pays 2x (2–4 legs). The card that wins most often: about 60% on Nov 20–29. A 5x or 10x card can't win 70–80% of the time: a 10x price means Kalshi expects it to hit about 1 in 10, and the best edge we find is a few points per leg.</p>
     <p>🎯 <b>Safe 5x and 10x (main cards):</b> instead of a few cheap legs, many very likely ones: NBA props at 60–92¢ where our model gives at least the price and the player cleared that line in 9+ of his last 10 games, best edge first, at most 2 legs per game (the 10x needs the model 2+ pts above the price). Nov 20–29: the 5x won about half the time (~5.8x) and the 10x about a third (~11.7x), in both halves of the period; value 5x/10x cards won 11–32% and 11–14%.</p>
     <p>🎯 <b>Safe 5x (optional):</b> NBA player props priced 60–92¢ where our model gives at least the price (8+ games, no recent absences, starters first). Few past cards, so treat it as secondary. Safe 10x was retired: favourites never reach 10x.</p>
     <p><b>Not used:</b> NHL legs (as parlays they lost every past card) and legs under 35¢ (across ~6,300 settled Kalshi markets they lose 12–17%).</p>
