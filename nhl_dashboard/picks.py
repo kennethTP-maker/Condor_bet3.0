@@ -96,6 +96,31 @@ def summary(store, recent=60):
 
 
 # ------------------------------------------------------------------ eSports
+def us_day(iso):
+    return (datetime.fromisoformat(iso.replace("Z", "+00:00")) - timedelta(hours=8)).date()
+
+
+def esoccer_alerts(m, k, day_rec):
+    """Red flags for picking side k (A/B). Live record Nov 27-30: picks with 0 flags won 68% (+22%),
+    1 flag 44%, 2+ flags 32%. day_rec(name, start) -> (wins, draws, losses) earlier the same US day."""
+    me, op = (m["a"], m["b"]) if k == "A" else (m["b"], m["a"])
+    out = []
+    ea, eb = m.get("ea"), m.get("eb")
+    if ea is not None and eb is not None and ((ea - eb) if k == "A" else (eb - ea)) < 75:
+        out.append("small Elo lead")
+    h = m.get("h2h") or [0, 0, 0]
+    w, l = (h[0], h[2]) if k == "A" else (h[2], h[0])
+    if w + l + h[1] >= 3 and w < l:
+        out.append("loses the head-to-head")
+    mw, md, ml = day_rec(me, m["start"])
+    if mw + md + ml >= 3 and ml > mw:
+        out.append("bad day")
+    ow, od, ol = day_rec(op, m["start"])
+    if ow + od + ol >= 3 and ow > ol:
+        out.append("rival on a good day")
+    return out
+
+
 def esports(sport, upcoming, done, now, rel=None):
     """rel: the data-pick reliability flags. Players / pairs flagged unreliable (the data pick on them hit far
     below usual in both halves of the history) are skipped: in the live record those picks lost (Lexi, July...)."""
@@ -103,9 +128,22 @@ def esports(sport, upcoming, done, now, rel=None):
     rel = rel or {}
     bad_pick = {k for k, v in (rel.get("pick") or {}).items() if v[0] < 0}
     bad_pair = {k for k, v in (rel.get("pair") or {}).items() if v[0] < 0}
+    day_cache = {}
+    if sport == "esoccer":
+        for d in done:
+            dd = us_day(d["start"])
+            for pl, res in ((d["a"], {"A": "W", "T": "D", "B": "L"}[d["res"]]), (d["b"], {"A": "L", "T": "D", "B": "W"}[d["res"]])):
+                day_cache.setdefault((pl, dd), []).append((d["start"], res))
+
+    def day_rec(name, start):
+        rs = [r for t, r in day_cache.get((name, us_day(start)), []) if t < start]
+        return rs.count("W"), rs.count("D"), rs.count("L")
+    soon = (now + timedelta(minutes=30)).isoformat()[:16]
     for m in upcoming:
         if m["start"] <= now.isoformat()[:16]:
             continue  # already started: in-game price
+        if sport == "esoccer" and m["start"] < soon:
+            continue  # under 30 min to kick-off: the price has caught up (live record: 38% won vs 63% earlier)
         if min(m.get("na", 99), m.get("nb", 99)) < 6:
             continue  # too few results for one side (CS2 teams): the rating is not reliable yet
         opts = [("A", m["a"] + " wins", m["ma"], m["pa"]["ask"]), ("B", m["b"] + " wins", m["mb"], m["pb"]["ask"])]
@@ -120,6 +158,7 @@ def esports(sport, upcoming, done, now, rel=None):
             if " vs ".join(sorted((m["a"], m["b"]))) in bad_pair:
                 continue
             opts = [o for o in opts if (m["a"] if o[0] == "A" else m["b"]) not in bad_pick]
+            opts = [o for o in opts if o[0] != "T" and not esoccer_alerts(m, o[0], day_rec)]
         if sport == "cs2":
             # backtest vs real pre-match prices (Nov 2026): underdogs under 35c lost money, 35-65c won in both halves
             opts = [o for o in opts if 0.35 <= o[3] <= 0.65]
