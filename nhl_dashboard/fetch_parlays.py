@@ -112,7 +112,7 @@ def legs_now(now, elig):
             # value (points / PRA): starters (28+ min), 25-45c, edge 5-12. Train/test search over 95 rules (Nov 20-29):
             # the only NBA rule that held in both halves (+20% / +10%); the old 35-65c / 8-15 / 5+/10 rule went +19% / -11%
             star = (m["s"] == "pts" and m["line"] >= 30) or (m["s"] == "pra" and m["line"] >= 40)
-            if (pl.get("mpg") or 0) >= 28 and 0.25 <= q < 0.45 and m["s"] in ("pts", "pra") and 0.05 <= e < 0.12:
+            if (pl.get("mpg") or 0) >= 28 and 0.25 <= q <= 0.45 and m["s"] in ("pts", "pra") and 0.05 <= e < 0.12:
                 out.append(dict(base, kind="value", star=star))
     # ---- CS2 winners (CS2 Analyst rule)
     if cs2:
@@ -124,7 +124,7 @@ def legs_now(now, elig):
                 if not q or not 0.35 <= q <= 0.65:
                     continue
                 e = p - q - fee(q)
-                if 0.08 <= e <= 0.15:   # edge 8-15: below 8 lost a little, over 15 too (often news)
+                if 0.08 <= e <= 0.25:   # CS2: +8..+15 won +34%, +15..+25 still +16% (both halves); over +25 lost
                     out.append(dict(sport="CS2", kind="value", t=f'{m["id"]}-{side}', ev=m["id"], game=f'{m["a"]} vs {m["b"]}', gid=m["id"],
                                     start=m["start"], label=f"{team} wins", p=round(p, 4), q=q, edge=round(e, 4), player=team, combo=m["id"] in elig,
                                     url=f'https://kalshi.com/markets/kxcs2game/counter-strike-2-game/{m["id"].lower()}',
@@ -334,7 +334,7 @@ def main():
     # strong legs Kalshi won't let you combine: their own section, bet alone (8+ pt edge, best band first)
     solo_pool, seen_s = [], set()
     for l in singles:
-        if l.get("combo") or not 0.08 <= l["edge"] <= 0.15 or l["player"] in seen_s:
+        if l.get("combo") or not 0.08 <= l["edge"] <= (0.25 if l["sport"] == "CS2" else 0.15) or l["player"] in seen_s:
             continue
         solo_pool.append(l)
         seen_s.add(l["player"])
