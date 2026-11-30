@@ -152,6 +152,7 @@ function betCard(d, price, conf) {
   };
 }
 async function discord(env, content, embeds) {
+  if (env.STATUS && (await env.STATUS.get("bets-paused"))) return;   // paused: send nothing
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -234,6 +235,8 @@ function cap(c) { return c ? c.charAt(0).toUpperCase() + c.slice(1) : "N/A"; }
 export async function checkBets(env) {
   if (!env.KALSHI_KEY_ID || !env.KALSHI_PRIVATE_KEY || !env.STATUS) return "not configured";
   if (!env.DISCORD_WEBHOOK) return connectionCheck(env);
+  // pause switch: KV key "bets-paused" = "1" stops every Discord message (delete the key to resume)
+  if (await env.STATUS.get("bets-paused")) return "paused";
   var raw = await env.STATUS.get("bets-state");
   var st = raw ? JSON.parse(raw) : null;
   var nowS = Math.floor(Date.now() / 1000);
