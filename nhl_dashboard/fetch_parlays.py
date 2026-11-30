@@ -105,7 +105,9 @@ def legs_now(now, elig):
             base["l10"] = [h10, n10]
             hit10 = h10 / n10 if n10 else 0
             base["l10ok5"], base["l10ok8"] = hit10 >= 0.5, hit10 >= 0.8
-            if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.8:   # safe: model confirms the price AND 8+/10 lately
+            # safe: favourite the model confirms (p >= price) that cleared the line in 9+ of his last 10 games.
+            # Backtest Nov 20-29: 5x cards of these legs won ~50% (both halves), 10x cards ~33%, vs 11-32% / 11-14% for value cards
+            if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.9:
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
             # value (points / PRA): starters (28+ min), 25-45c, edge 5-12. Train/test search over 95 rules (Nov 20-29):
             # the only NBA rule that held in both halves (+20% / +10%); the old 35-65c / 8-15 / 5+/10 rule went +19% / -11%
@@ -233,6 +235,29 @@ def build(legs, kind, target, n_cards=3, max_legs=12):
     return cards
 
 
+def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15):
+    """Many very likely legs up to the target: the best edge first, one leg per player, at most 2 per game."""
+    pool = sorted([l for l in legs if l["kind"] == "safe" and l["edge"] >= min_edge], key=lambda l: (-l["edge"], -l["p"]))
+    used, cards = set(), []
+    for _ in range(n_cards):
+        card, prod, players, per_game = [], 1.0, set(), {}
+        for l in pool:
+            if l["t"] in used or l["player"] in players or per_game.get(l["gid"], 0) >= 2:
+                continue
+            card.append(l)
+            prod *= l["q"]
+            players.add(l["player"])
+            per_game[l["gid"]] = per_game.get(l["gid"], 0) + 1
+            if prod <= 1 / target or len(card) >= max_legs:
+                break
+        if not card or prod > 1 / target:
+            break
+        used.update(l["t"] for l in card)
+        cards.append(dict(kind="safe", target=target, legs=card, price=round(prod, 4), mult=round(1 / prod, 1),
+                          prob=round(math.prod(l["p"] for l in card), 4), first=min(l["start"] for l in card)))
+    return cards
+
+
 def build_pairs(top3, min_mult=4):
     """Value 5x = every pair of the day's Top 3 singles (up to 3 cards). Each leg is in 2 of the 3 cards,
     so one bad leg still leaves a card alive. Backtest Nov 15-29: 42% of cards won (19 of 45), +147% per card,
@@ -325,7 +350,7 @@ def main():
             if l["player"] not in seen_p:
                 pair_src.append(l)
                 seen_p.add(l["player"])
-    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build(combo_legs, "safe", 5) + build(combo_legs, "test", 5)
+    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build_safe(combo_legs, 5) + build_safe(combo_legs, 10, min_edge=0.02) + build(combo_legs, "test", 5)
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}
@@ -372,7 +397,7 @@ def main():
         return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
                     pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))   # singles: mult already includes the fee
     rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("single1", "solo1", "value5", "value10", "safe5", "safe10", "test5")}
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe5", "safe10", "single1", "solo1", "value5", "value10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
     recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
     recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
