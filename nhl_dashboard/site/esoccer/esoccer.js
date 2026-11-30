@@ -253,11 +253,14 @@ function viewAnalyst(app) {
 }
 
 function dataRecordPanel() {
-  const dp = D.model && D.model.dataPicks;
-  if (!dp) return "";
+  const all = D.model && D.model.dataPicks;
+  if (!all) return "";
+  // follows the tournament filter: the same record for the chosen tournament only
+  const one = st.tour !== "all" && all.byTour && all.byTour[st.tour];
+  const dp = one ? { ...all, d1: one.d1, d7: one.d7 } : all;
   const c = (x) => (x && x[0] ? `<b>${pct(x[1])}</b> <span class="dim">(${Math.round(x[0] * x[1])}/${x[0]})</span>` : "–");
   const row = (lbl, a, b) => `<tr style="cursor:default"><td class="l">${lbl}</td><td>${c(a)}</td><td>${c(b)}</td></tr>`;
-  return `<section class="panel"><div class="panel-h"><h2>Data pick record</h2><span class="sub">How the "Data pick" on each card did (no prices, no Analyst) · replayed with only pre-match information</span></div>
+  return `<section class="panel"><div class="panel-h"><h2>Data pick record${one ? ` · ${esc(st.tour)}` : st.tour !== "all" ? ` · all tournaments (no data for ${esc(st.tour)} yet)` : " · all tournaments"}</h2><span class="sub">How the "Data pick" on each card did (no prices, no Analyst) · replayed with only pre-match information</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l"></th><th>Last 24 h</th><th>Last ${dp.days} days</th></tr></thead><tbody>
     ${row("Winner pick", dp.d1.win, dp.d7.win)}${dp.d7.total && dp.d7.total[0] ? row(`${U().Many} pick (over/under ${dp.line})`, dp.d1.total, dp.d7.total) : ""}${row("🔥 winner picks", dp.d1.fire, dp.d7.fire)}
     ${["Strong", "Lean", "Toss-up"].map((k) => row(`Winner · ${k}`, null, dp.d7.byConf[k])).join("")}
