@@ -150,7 +150,7 @@ function analyze(m) {
   // eSoccer: no edges over 15 pts, and skip players / pairs the data pick is unreliable on (same rule as the stored Analyst)
   const REL = (D.model && D.model.reliability) || {}, badPick = (nm) => REL.pick && REL.pick[nm] && REL.pick[nm][0] < 0;
   const badPair = REL.pair && REL.pair[[m.a, m.b].sort().join(" vs ")] && REL.pair[[m.a, m.b].sort().join(" vs ")][0] < 0;
-  const ok2 = SP.key !== "esoccer" ? ok : badPair ? [] : ok.filter((o) => o.edge <= 0.15 && !badPick(o.k === "A" ? m.a : m.b));
+  const ok2 = SP.key !== "esoccer" ? ok : badPair ? [] : ok.filter((o) => o.edge <= 0.15 && !badPick(o.k === "A" ? m.a : m.b) && !alertsFor(m, o.k).length);
   const best = ok2.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
   return { opts, best };
@@ -184,7 +184,12 @@ function matchCard(m, withReasons = true) {
       <div class="dim" style="font-size:12px">${esc(m.tour)} · ${esc(m.ta)} vs ${esc(m.tb)} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</div></div>${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>
     <div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l">Outcome</th><th>Ours</th><th>Kalshi</th><th>Edge</th></tr></thead><tbody>
       ${opts.map((o) => `<tr style="cursor:default${show && o.k === best.k ? ";font-weight:700" : ""}"><td class="l">${esc(o.label)}</td><td class="pct">${pct(o.p)}</td><td>${cents(o.ask)}</td><td>${edgeCell(o.p, o.ask)}</td></tr>`).join("")}</tbody></table></div>
-    ${show && withReasons ? `<div class="pickc-m"><span class="mk mk-point">Pick: ${esc(best.label)}</span></div><ul class="why">${reasons(m, best).map((t) => `<li>${t}</li>`).join("")}</ul>` : show ? "" : `<div class="dim" style="font-size:12px">No value: Kalshi prices are at or above our probabilities.</div>`}
+    ${show && withReasons ? `<div class="pickc-m"><span class="mk mk-point">Pick: ${esc(best.label)}</span></div><ul class="why">${reasons(m, best).map((t) => `<li>${t}</li>`).join("")}</ul>` : show ? "" : (() => {
+      // eSoccer: a side can have value on price but carry red flags; say so instead of "no value"
+      const flagged = SP.key === "esoccer" ? analyze(m).opts.find((o) => o.k !== "T" && o.edge != null && o.edge >= MIN_NET && o.edge <= 0.15 && alertsFor(m, o.k).length) : null;
+      return flagged ? `<div class="dim" style="font-size:12px">${esc(flagged.label)} has value on price (+${Math.round(flagged.edge * 100)} pts), but the Analyst skips it because of the alerts below.</div>` : `<div class="dim" style="font-size:12px">No value: Kalshi prices are at or above our probabilities.</div>`;
+    })()}
+    ${SP.key === "esoccer" ? alertLine(m, best ? best.k : (m.ma >= m.mb ? "A" : "B")) : ""}
   </article>`;
 }
 const upcomingOpen = () => D.upcoming.filter((m) => !started(m) && mInTour(m));
@@ -777,6 +782,29 @@ function overRate(g, i) { if (!g) return null; const v = g.ov ? g.ov[i] : g[["o4
 // eSoccer: the player's record earlier the same (US) day, before this match. Backtest (9,431 matches, Nov 2026):
 // a "Strong" favourite with 3+ games today and more losses than wins won 50% when the model said 60%
 // (both halves); every other Strong pick won 62% vs 63%. Using the day's form for every pick made things worse.
+// eSoccer red flags for picking side k. Live record Nov 27-30: 0 flags won 68% (+22%), 1 flag 44%, 2+ flags 32%;
+// and picks made under 30 min before kick-off won 38% vs 63% earlier (the price has already caught up)
+function alertsFor(m, k) {
+  if (SP.key !== "esoccer" || (k !== "A" && k !== "B")) return [];
+  const me = k === "A" ? m.a : m.b, op = k === "A" ? m.b : m.a, out = [];
+  const ea = m.ea ?? (P[m.a] ? P[m.a].elo : null), eb = m.eb ?? (P[m.b] ? P[m.b].elo : null);
+  if (ea != null && eb != null && (k === "A" ? ea - eb : eb - ea) < 75) out.push("small Elo lead");
+  const h = m.h2h || [0, 0, 0], w = k === "A" ? h[0] : h[2], l = k === "A" ? h[2] : h[0];
+  if (w + l + h[1] >= 3 && w < l) out.push("loses the head-to-head");
+  const md = dayRecord(me, m.start), od = dayRecord(op, m.start);
+  if (md && md.n >= 3 && md.l > md.w) out.push("bad day");
+  if (od && od.n >= 3 && od.w > od.l) out.push("rival on a good day");
+  return out;
+}
+const LATE_MIN = 30;
+function alertLine(m, k) {
+  if (SP.key !== "esoccer" || (k !== "A" && k !== "B")) return "";
+  const a = alertsFor(m, k), mins = minsTo(m.start);
+  const late = mins > 0 && mins < LATE_MIN ? ` <span class="pv-tag ko" title="Under 30 min to kick-off: picks this late won 38% vs 63% earlier, the price has already adjusted">⏰ Late: price already adjusted</span>` : "";
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px">${a.length
+    ? `<span class="pv-tag ko" title="Picks with alerts lost most of the time in the live record (1 alert won 44%, 2+ won 32%)">⚠ ${a.length} alert${a.length > 1 ? "s" : ""}: ${a.map(esc).join(" · ")}</span>`
+    : `<span class="pv-tag ok" title="No red flag: in the live record these won 68%">✅ 0 alerts</span>`}${late}</div>`;
+}
 function dayRecord(name, startIso) {
   const pl = P[name];
   if (!pl || !pl.log) return null;
@@ -1003,8 +1031,8 @@ function previewCard(m, frozen, pre) {
     ${priceTable(m, pre)}
     <div>${h2hBar(m)}</div>
     <div style="font-size:12.5px">${verdict(m, rows)}</div>
-    ${(() => { const b = mins > 0 ? analyze(m).best : null; return b && sweet(b.edge) ? `<div><span class="rt rt-strong" title="Net edge 8–15 pts after the fee: the best band in the Analyst's real record (63% won, +26%)">🎯 8+ value: ${esc(b.label)} · our ${pct(b.p)} vs ${cents(b.ask)} (+${Math.round(b.edge * 100)} pts)</span></div>` : ""; })()}
-    ${dataPickLine(dp)}${relBadges(m, dp)}${pickRecordES(m, dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
+    ${(() => { const b = mins > 0 ? analyze(m).best : null; return b && sweet(b.edge) && !alertsFor(m, b.k).length ? `<div><span class="rt rt-strong" title="Net edge 8–15 pts after the fee: the best band in the Analyst's real record (63% won, +26%)">🎯 8+ value: ${esc(b.label)} · our ${pct(b.p)} vs ${cents(b.ask)} (+${Math.round(b.edge * 100)} pts)</span></div>` : ""; })()}
+    ${dataPickLine(dp)}${mins > 0 ? alertLine(m, dp.k) : ""}${relBadges(m, dp)}${pickRecordES(m, dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
     <button class="theme-btn" type="button" data-open-match="${esc(m.id)}">Full comparison →</button>
   </article>`;
 }
