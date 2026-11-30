@@ -3,6 +3,7 @@
 const DATA_URL = "data/parlays.json";
 const VIEWS = ["cards", "record", "method"];
 const KIND = {
+  solo1: { name: "🔓 Bet alone · strong picks", hint: "8+ pt edge, but Kalshi won't let you put them in a combo (mostly smaller CS2 matches)" },
   single1: { name: "⭐ Top 3 singles", hint: "Bet each one alone · the safest way: won about 6 in 10 on past days" },
   value5: { name: "💎 Value parlay · 5x", hint: "Main card · every pair of the Top 3 singles · NBA + CS2" },
   value10: { name: "💎 Value parlay · 10x", hint: "Second card · same legs, more of them" },
@@ -10,8 +11,9 @@ const KIND = {
   test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
   safe10: { name: "🎯 Safe parlay · 10x (retired)", hint: "" },
 };
-const SHOW = ["single1", "value5", "value10", "safe5", "test5"];
+const SHOW = ["single1", "solo1", "value5", "value10", "safe5", "test5"];
 const SIM = {
+  solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
   value5: "Past days (Nov 15–29): won 42% of the cards (19 of 45), about +147% per card, in the green 11 of 15 days.",
   value10: "Past days (Nov 15–29): won about 1 in 5.",
@@ -39,8 +41,8 @@ function card(c) {
     <div class="dim" style="font-size:12px">To place it: open Kalshi → Combos, and add these ${c.legs.length} legs (each link opens its market). ${SIM[k]}</div>
   </article>`;
 }
-function singlesBlock(cs) {
-  if (!cs.length) return `<div class="empty">No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min).</div>`;
+function singlesBlock(cs, k) {
+  if (!cs.length) return `<div class="empty">${k === "solo1" ? "No strong picks outside Kalshi's combos right now." : "No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min)."}</div>`;
   return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>Pays</th></tr></thead><tbody>
     ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td>${c.mult}x</td></tr>`; }).join("")}
   </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Same stake on each. Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
@@ -60,7 +62,7 @@ function viewCards(app) {
   D.cards.forEach((c) => { const k = c.kind + c.target; if (by[k]) by[k].push(c); });
   app.innerHTML = `<div class="view">${startedPanel()}
     ${Object.entries(by).map(([k, cs]) => `<section class="panel"><div class="panel-h"><h2>${KIND[k].name}</h2><span class="sub">${KIND[k].hint}</span></div>
-      <div class="panel-b">${k === "single1" ? singlesBlock(cs) : `<div class="ana-top">${cs.map(card).join("") || `<div class="empty">${k === "test5" ? "No pattern legs right now." : "Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min)."}</div>`}</div>`}</div></section>`).join("")}
+      <div class="panel-b">${k === "single1" || k === "solo1" ? singlesBlock(cs, k) : `<div class="ana-top">${cs.map(card).join("") || `<div class="empty">${k === "test5" ? "No pattern legs right now." : "Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min)."}</div>`}</div>`}</div></section>`).join("")}
     <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p></div>`;
 }
 function viewRecord(app) {
@@ -68,7 +70,7 @@ function viewRecord(app) {
   const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td>${r.settled}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · $1 per card at the shown price (fees not included)</span></div>
     <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Settled</th><th>Won</th><th>Profit</th></tr></thead><tbody>
-      ${["single1", "value5", "value10", "safe5", "safe10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
+      ${["single1", "solo1", "value5", "value10", "safe5", "safe10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${r.mult}x</td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${btPanel()}</div>`;
@@ -88,6 +90,7 @@ function viewMethod(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How the Analyst builds parlays</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
     <p><b>Parlays only use markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined, and in CS2 Kalshi only allows the big matches (often just a few a day), so most parlays end up being NBA. The Top 3 singles are bet alone, so they can use any CS2 match.</p>
     <p>⭐ <b>Top 3 singles:</b> the day's 3 best value legs to bet one by one (8–12 point edge first: in the backtest that band won 64%). Past days: won 63%, about +42% per dollar. The steadiest option; the record keeps the first top 3 of each day.</p>
+    <p>🔓 <b>Bet alone · strong picks:</b> legs with an 8+ point edge that Kalshi won't let you combine (in CS2 it only allows the big matches). Up to 5, each bet on its own; tracked separately.</p>
     <p>💎 <b>Value (main):</b> legs where our model beats Kalshi's price by 3+ points after the fee: NBA points/PRA at 35–65¢ and CS2 winners at 35–65¢ with 5+ edge.</p>
     <p>💎 <b>5x = pairs of the Top 3 singles:</b> the three best legs of the day combined two by two (up to 3 cards). Each leg is in 2 of the 3 cards, so one bad leg still leaves a card alive. On past days: 42% of cards won (+147% per card), in the green 11 of 15 days, vs 31% (+100%) building cards without repeating legs. We also tried keeping one fixed "anchor" leg in every card: similar profit but all cards fall together when the anchor loses; and a "safe" NBA favourite as anchor lost money (it pays too little, so more legs are needed).</p>
     <p>💎 <b>10x:</b> 3–4 value legs without repeats, about 1 in 5 won on past days.</p>

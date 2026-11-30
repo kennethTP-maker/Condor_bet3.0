@@ -297,6 +297,16 @@ def main():
         if len(top3) == 3:
             break
     cards = [dict(kind="single", target=1, legs=[l], price=l["q"], mult=round(1 / (l["q"] + fee(l["q"])), 2), prob=l["p"], first=l["start"]) for l in top3]
+    # strong legs Kalshi won't let you combine: their own section, bet alone (8+ pt edge, best band first)
+    solo_pool, seen_s = [], set()
+    for l in singles:
+        if l.get("combo") or l["edge"] < 0.08 or l["player"] in seen_s:
+            continue
+        solo_pool.append(l)
+        seen_s.add(l["player"])
+        if len(solo_pool) == 5:
+            break
+    cards += [dict(kind="solo", target=1, legs=[l], price=l["q"], mult=round(1 / (l["q"] + fee(l["q"])), 2), prob=l["p"], first=l["start"]) for l in solo_pool]
     pair_src = [l for l in top3 if l.get("combo")]
     if len(pair_src) < 3:   # fill the pairs with the best combinable value legs
         seen_p = {l["player"] for l in pair_src}
@@ -312,7 +322,7 @@ def main():
     seen_n, pruned = {}, {}
     for key, r in sorted(store.items(), key=lambda kv: kv[1]["at"]):
         g = (r["kind"], r["target"], r.get("day") or us_day(r["first"]))
-        if seen_n.get(g, 0) < 3:
+        if seen_n.get(g, 0) < (5 if g[0] == "solo" else 3):
             seen_n[g] = seen_n.get(g, 0) + 1
             pruned[key] = dict(r, day=g[2])
     store = pruned
@@ -322,7 +332,7 @@ def main():
             continue
         # cards are rebuilt every 20 min as prices move: the record keeps only the first 3 of each type per (US) day
         day = us_day(c["first"])
-        if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day", us_day(r["first"])) == day) >= 3:
+        if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day", us_day(r["first"])) == day) >= (5 if c["kind"] == "solo" else 3):
             continue
         store[key] = dict(c, day=day, at=now.isoformat(timespec="minutes"), status="open", won=None)
     nba_cache = load(HERE / "cache" / "nba_games.json") or {}
@@ -353,7 +363,7 @@ def main():
         return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
                     pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))   # singles: mult already includes the fee
     rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("single1", "value5", "value10", "safe5", "safe10", "test5")}
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("single1", "solo1", "value5", "value10", "safe5", "safe10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
     recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
     recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
