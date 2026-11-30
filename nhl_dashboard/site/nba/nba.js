@@ -28,6 +28,15 @@ const started = (g) => g && Date.now() >= new Date(g.start).getTime();
 const rating = (e) => (e >= 0.06 ? ["Strong", "rt-strong"] : e >= 0.035 ? ["Good", "rt-good"] : ["Moderate", "rt-mod"]);
 const frac = ([h, n]) => (n ? `<b>${h}/${n}</b> <span class="dim">(${Math.round((100 * h) / n)}%)</span>` : "–");
 const gameOf = (id) => D.games.find((g) => g.id === id);
+const isFinal = (g) => g && g.status === "STATUS_FINAL";
+const scoreLine = (g) => (g.hs != null && g.as_ != null && started(g) ? `${esc(g.away)} ${g.as_} – ${g.hs} ${esc(g.home)}` : "");
+const gameState = (g) => (isFinal(g) ? `<b>Final</b> · ${scoreLine(g)}` : started(g) ? `<span class="kal-live">● live</span>${scoreLine(g) ? " · " + scoreLine(g) : ""}` : tShort(g.start));
+// a prop of a started game: the player's stat so far (or final) against the line
+function resultCell(m, g) {
+  if (m.v == null) return `<span class="dim">${isFinal(g) ? "did not play" : "–"}</span>`;
+  if (m.v >= m.line) return `<span class="pos"><b>✓ ${m.v}</b></span>`;
+  return isFinal(g) ? `<span class="neg"><b>✗ ${m.v}</b></span>` : `<span class="dim">${m.v} so far</span>`;
+}
 
 /* ---------------- analyst: same rules as picks.nba_props */
 /* when the market prices nearly every prop of a player far below us, it knows something (injury, role): skip him */
@@ -93,30 +102,38 @@ function viewAnalyst(app) {
       <div class="panel-b"><div class="ana-top">${[...a, ...h].map(pickCard).join("")}</div></div></section>`;
   }).join("");
   const top = all.sort((x, y) => y.score - x.score).slice(0, 5);
+  const onIds = new Set(D.games.filter(started).map((g) => g.id));
+  const todays = ((D.picks || {}).recent || []).filter((r) => onIds.has(r.gid));
+  const mOf = (r) => D.markets.find((m) => m.gid === r.gid && m.pid === r.pid && m.s === r.market && m.line === r.line);
+  const todayPanel = todays.length ? `<section class="panel"><div class="panel-h"><h2>Today's picks: how they're going</h2><span class="sub">The Analyst's picks for games that already started · stays until 3 hours after the day's last game</span></div>
+    <div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Ours</th><th>Price</th><th>Now</th></tr></thead><tbody>
+      ${todays.map((r) => { const g = gameOf(r.gid), m = mOf(r); return `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(r.pid)}">${esc(r.label)}</b><br><span class="dim">${g ? gameState(g) : esc(r.game)}</span></td><td>${pct(r.p)}</td><td>${cents(r.ask)}</td><td>${r.status === "settled" ? (r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`) : m ? resultCell(m, g) : '<span class="dim">–</span>'}</td></tr>`; }).join("")}
+    </tbody></table></div></div></section>` : "";
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>Top 5 of the day</h2><span class="sub">${games.length} games still to start · points and PRA only · net edge 3–15 pts · price 35–65¢ · 8+ games · no recent absences</span></div>
       <div class="panel-b"><div class="ana-top">${top.map(pickCard).join("") || `<div class="empty">No props with enough value right now. Kalshi opens player props on game day.</div>`}</div></div></section>
-    ${blocks}${trackPanel()}</div>`;
+    ${todayPanel}${blocks}${trackPanel()}</div>`;
 }
 
 /* ---------------- games */
 function viewGames(app) {
   const stats = ["all", "pts", "reb", "ast", "tpm", "pra"];
-  const games = D.games.slice().sort((a, b) => started(a) - started(b) || a.start.localeCompare(b.start));
+  const rank = (g) => (isFinal(g) ? 2 : started(g) ? 0 : 1);   // live first, then upcoming, then finished
+  const games = D.games.slice().sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start));
   const card = (g) => {
     const ms = D.markets.filter((m) => m.gid === g.id && (st.stat === "all" || m.s === st.stat));
     // "useful" lines: priced 35-65c (the range the Analyst plays) or lines the model gives 60-85%;
     // long shots (high lines at a few cents) go last: they lost money in the backtest
     const useful = (m) => (m.ask != null && m.ask >= 0.35 && m.ask <= 0.65) || (m.p >= 0.6 && m.p <= 0.85);
     const pool = st.lines === "all" ? ms : ms.filter(useful);
-    const rows = pool.map((m) => ({ m, e: started(g) ? null : net(m) }))
-      .sort((a, b) => started(g) ? Math.abs(a.m.p - 0.6) - Math.abs(b.m.p - 0.6)
-        : ((b.e != null && b.e <= MAX_NET ? b.e : -9) - (a.e != null && a.e <= MAX_NET ? a.e : -9)) || b.m.p - a.m.p).slice(0, 12);
-    return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${started(g) ? '<span class="kal-live">● in progress</span>' : tShort(g.start)} · ${ms.length} props</span></div>
-      <div class="panel-b">${started(g) ? `<div class="dim" style="font-size:12px;margin-bottom:6px">In progress: Kalshi prices are live in-game, so no edge is shown.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th>${started(g) ? "" : "<th>Edge</th>"}<th>L10</th></tr></thead><tbody>
+    const rows = pool.map((m) => ({ m, e: net(m) }))
+      .sort((a, b) => ((b.e != null && b.e <= MAX_NET ? b.e : -9) - (a.e != null && a.e <= MAX_NET ? a.e : -9)) || b.m.p - a.m.p).slice(0, 12);
+    const on = started(g);
+    return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${gameState(g)} · ${ms.length} props</span></div>
+      <div class="panel-b">${on ? `<div class="dim" style="font-size:12px;margin-bottom:6px">${isFinal(g) ? "Finished" : "In progress"}: prices and edges are from before tip-off. Result = the player's stat ${isFinal(g) ? "in the game" : "so far"}.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th><th>Edge</th>${on ? "<th>Result</th>" : "<th>L10</th>"}</tr></thead><tbody>
         ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
-          ${started(g) ? "" : `<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td></tr>`).join("")}</tbody></table></div>`
-        : `<div class="empty">No Kalshi props for this game yet.</div>`}</div></section>`;
+          ${`<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}${on ? `<td>${resultCell(m, g)}</td>` : `<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td>`}</tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">${on ? "No props were saved before tip-off for this game." : "No Kalshi props for this game yet."}</div>`}</div></section>`;
   };
   const DR = D.model.dataRecord;
   const drPanel = DR ? `<section class="panel"><div class="panel-h"><h2>Data pick record</h2><span class="sub">Last ${DR.days} days, no prices: for each player (20+ min) the line the model gave about 70–80%, replayed with only earlier games</span></div>
@@ -170,7 +187,7 @@ async function liveTick(manual) {
         const r = await fetch(`${PROXY}/kalshi/markets?series_ticker=${s}&status=open&limit=1000${cur ? "&cursor=" + cur : ""}`, { cache: "no-store" });
         if (!r.ok) throw new Error("HTTP " + r.status);
         const j = await r.json();
-        (j.markets || []).forEach((k) => { const m = MK.get(k.ticker); if (m) { const a = k.yes_ask_dollars != null ? +k.yes_ask_dollars : null; if (a !== m.ask) changed++; m.ask = a; m.bid = k.yes_bid_dollars != null ? +k.yes_bid_dollars : null; } });
+        (j.markets || []).forEach((k) => { const m = MK.get(k.ticker); if (m && !started(gameOf(m.gid))) { const a = k.yes_ask_dollars != null ? +k.yes_ask_dollars : null; if (a !== m.ask) changed++; m.ask = a; m.bid = k.yes_bid_dollars != null ? +k.yes_bid_dollars : null; } });
         cur = j.cursor || "";
       } while (cur);
     }
