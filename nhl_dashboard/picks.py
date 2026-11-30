@@ -96,8 +96,13 @@ def summary(store, recent=60):
 
 
 # ------------------------------------------------------------------ eSports
-def esports(sport, upcoming, done, now):
+def esports(sport, upcoming, done, now, rel=None):
+    """rel: the data-pick reliability flags. Players / pairs flagged unreliable (the data pick on them hit far
+    below usual in both halves of the history) are skipped: in the live record those picks lost (Lexi, July...)."""
     store = load(sport)
+    rel = rel or {}
+    bad_pick = {k for k, v in (rel.get("pick") or {}).items() if v[0] < 0}
+    bad_pair = {k for k, v in (rel.get("pair") or {}).items() if v[0] < 0}
     for m in upcoming:
         if m["start"] <= now.isoformat()[:16]:
             continue  # already started: in-game price
@@ -109,6 +114,12 @@ def esports(sport, upcoming, done, now):
         opts = [(k, lbl, p, a, net_edge(p, a)) for k, lbl, p, a in opts if a and 0 < a < 1]
         min_net = 0.05 if sport == "cs2" else MIN_NET   # thinner model for CS2 teams: ask for a bigger edge
         opts = [o for o in opts if o[4] >= (MIN_NET_DRAW if o[0] == "T" else min_net)]
+        if sport == "esoccer":
+            # live record (Nov 27-30): net edges over 15 pts won 1 of 5 (news the model can't see), as in NBA
+            opts = [o for o in opts if o[4] <= 0.15]
+            if " vs ".join(sorted((m["a"], m["b"]))) in bad_pair:
+                continue
+            opts = [o for o in opts if (m["a"] if o[0] == "A" else m["b"]) not in bad_pick]
         if sport == "cs2":
             # backtest vs real pre-match prices (Nov 2026): underdogs under 35c lost money, 35-65c won in both halves
             opts = [o for o in opts if 0.35 <= o[3] <= 0.65]
