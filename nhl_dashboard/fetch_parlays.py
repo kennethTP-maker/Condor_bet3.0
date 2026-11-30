@@ -107,8 +107,11 @@ def legs_now(now, elig):
             base["l10ok5"], base["l10ok8"] = hit10 >= 0.5, hit10 >= 0.8
             if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.8:   # safe: model confirms the price AND 8+/10 lately
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
-            if 0.35 <= q <= 0.65 and m["s"] in ("pts", "pra") and 0.08 <= e <= 0.15 and hit10 >= 0.5:   # value: 5+/10, edge 8-15 (the band that won)
-                out.append(dict(base, kind="value"))
+            # value (points / PRA): starters (28+ min), 25-45c, edge 5-12. Train/test search over 95 rules (Nov 20-29):
+            # the only NBA rule that held in both halves (+20% / +10%); the old 35-65c / 8-15 / 5+/10 rule went +19% / -11%
+            star = (m["s"] == "pts" and m["line"] >= 30) or (m["s"] == "pra" and m["line"] >= 40)
+            if (pl.get("mpg") or 0) >= 28 and 0.25 <= q < 0.45 and m["s"] in ("pts", "pra") and 0.05 <= e < 0.12:
+                out.append(dict(base, kind="value", star=star))
     # ---- CS2 winners (CS2 Analyst rule)
     if cs2:
         for m in cs2["upcoming"]:
@@ -322,7 +325,7 @@ def main():
             if l["player"] not in seen_p:
                 pair_src.append(l)
                 seen_p.add(l["player"])
-    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or l.get("l10ok8")], "value", 10) + build(combo_legs, "safe", 5) + build(combo_legs, "test", 5)
+    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build(combo_legs, "safe", 5) + build(combo_legs, "test", 5)
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}
