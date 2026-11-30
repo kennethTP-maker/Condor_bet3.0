@@ -88,7 +88,7 @@ def legs_now(now, elig):
         news = {pid for pid, es in per.items() if len(es) >= 3 and sorted(es)[len(es) // 2] > 0.10}
         for m in nba["markets"]:
             g = games.get(m["gid"])
-            if not g or g["start"][:16] <= now_iso or m["ev"] not in elig or not m.get("ask"):
+            if not g or g["start"][:16] <= now_iso or not m.get("ask"):
                 continue
             if m.get("missed", 0) > 0 or m.get("gp", 0) < 8 or m["pid"] in news:
                 continue
@@ -97,7 +97,7 @@ def legs_now(now, elig):
             pl = players.get(m["pid"], {})
             label = f'{m["name"]} {m["line"]}+ {nba["model"]["labels"].get(m["s"], m["s"])}'
             base = dict(sport="NBA", t=m["t"], ev=m["ev"], game=f'{g["away"]} @ {g["home"]}', gid=m["gid"], start=g["start"],
-                        label=label, p=round(p, 4), q=q, edge=round(e, 4), url=m["url"], player=m["pid"],
+                        label=label, p=round(p, 4), q=q, edge=round(e, 4), url=m["url"], player=m["pid"], combo=m["ev"] in elig,
                         settle=dict(kind="nba", gid=m["gid"], pid=m["pid"], stat=m["s"], line=m["line"]))
             if 0.60 <= q <= 0.92 and p >= q:   # the backtested "safe" rule (starters are sorted first)
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
@@ -110,12 +110,12 @@ def legs_now(now, elig):
                 continue
             for side, team, p, pr in (("A", m["a"], m["ma"], m["pa"]), ("B", m["b"], m["mb"], m["pb"])):
                 q = pr.get("ask")
-                if not q or not 0.35 <= q <= 0.65 or m["id"] not in elig:
+                if not q or not 0.35 <= q <= 0.65:
                     continue
                 e = p - q - fee(q)
                 if e >= 0.05:
                     out.append(dict(sport="CS2", kind="value", t=f'{m["id"]}-{side}', ev=m["id"], game=f'{m["a"]} vs {m["b"]}', gid=m["id"],
-                                    start=m["start"], label=f"{team} wins", p=round(p, 4), q=q, edge=round(e, 4), player=team,
+                                    start=m["start"], label=f"{team} wins", p=round(p, 4), q=q, edge=round(e, 4), player=team, combo=m["id"] in elig,
                                     url=f'https://kalshi.com/markets/kxcs2game/counter-strike-2-game/{m["id"].lower()}',
                                     settle=dict(kind="cs2", id=m["id"], side=side)))
     # ---- NHL goals / assists: not used in parlays (lost as parlays in the backtest)
@@ -196,7 +196,7 @@ def test_legs(now, elig):
                 if not ok:
                     continue
                 out.append(dict(sport=sp, kind="test", t=m["ticker"], ev=ev, game=game_name(m, ev), gid=ev,
-                                start=start + ("Z" if len(start) == 16 else ""), label=title, p=round(a + up, 4), q=a, edge=up, player=ev,
+                                start=start + ("Z" if len(start) == 16 else ""), label=title, p=round(a + up, 4), q=a, edge=up, player=ev, combo=True,
                                 url=f"https://kalshi.com/markets/{series.lower()}", settle=dict(kind="kalshi", t=m["ticker"])))
     return out
 
@@ -287,7 +287,9 @@ def main():
     except Exception as e:  # noqa: BLE001
         print(f"test legs failed: {e}", file=sys.stderr)
     # top 3 single legs of the day (bet alone): value legs, the 8-12 pt edge band first (best in the backtest)
+    # singles are bet alone, so any value leg counts; parlays only use legs Kalshi lets you combine
     singles = sorted([l for l in legs if l["kind"] == "value"], key=lambda l: (not 0.08 <= l["edge"] <= 0.12, -l["edge"]))
+    combo_legs = [l for l in legs if l.get("combo")]
     seen_p, top3 = set(), []
     for l in singles:
         if l["player"] not in seen_p:
@@ -295,7 +297,16 @@ def main():
         if len(top3) == 3:
             break
     cards = [dict(kind="single", target=1, legs=[l], price=l["q"], mult=round(1 / (l["q"] + fee(l["q"])), 2), prob=l["p"], first=l["start"]) for l in top3]
-    cards += build_pairs(top3) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
+    pair_src = [l for l in top3 if l.get("combo")]
+    if len(pair_src) < 3:   # fill the pairs with the best combinable value legs
+        seen_p = {l["player"] for l in pair_src}
+        for l in sorted([l for l in combo_legs if l["kind"] == "value"], key=lambda l: (not 0.08 <= l["edge"] <= 0.12, -l["edge"])):
+            if len(pair_src) == 3:
+                break
+            if l["player"] not in seen_p:
+                pair_src.append(l)
+                seen_p.add(l["player"])
+    cards += build_pairs(pair_src) + build(combo_legs, "value", 10) + build(combo_legs, "safe", 5) + build(combo_legs, "test", 5)
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}

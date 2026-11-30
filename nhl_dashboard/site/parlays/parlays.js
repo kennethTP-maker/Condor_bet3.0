@@ -42,7 +42,7 @@ function card(c) {
 function singlesBlock(cs) {
   if (!cs.length) return `<div class="empty">No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min).</div>`;
   return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>Pays</th></tr></thead><tbody>
-    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)} · edge +${Math.round(l.edge * 100)}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td>${c.mult}x</td></tr>`; }).join("")}
+    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td>${c.mult}x</td></tr>`; }).join("")}
   </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Same stake on each. Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
 }
 function startedPanel() {
@@ -86,7 +86,7 @@ function btPanel() {
 }
 function viewMethod(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How the Analyst builds parlays</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
-    <p><b>Only markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined on Kalshi, so they are not used.</p>
+    <p><b>Parlays only use markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined, and in CS2 Kalshi only allows the big matches (often just a few a day), so most parlays end up being NBA. The Top 3 singles are bet alone, so they can use any CS2 match.</p>
     <p>⭐ <b>Top 3 singles:</b> the day's 3 best value legs to bet one by one (8–12 point edge first: in the backtest that band won 64%). Past days: won 63%, about +42% per dollar. The steadiest option; the record keeps the first top 3 of each day.</p>
     <p>💎 <b>Value (main):</b> legs where our model beats Kalshi's price by 3+ points after the fee: NBA points/PRA at 35–65¢ and CS2 winners at 35–65¢ with 5+ edge.</p>
     <p>💎 <b>5x = pairs of the Top 3 singles:</b> the three best legs of the day combined two by two (up to 3 cards). Each leg is in 2 of the 3 cards, so one bad leg still leaves a card alive. On past days: 42% of cards won (+147% per card), in the green 11 of 15 days, vs 31% (+100%) building cards without repeating legs. We also tried keeping one fixed "anchor" leg in every card: similar profit but all cards fall together when the anchor loses; and a "safe" NBA favourite as anchor lost money (it pays too little, so more legs are needed).</p>
