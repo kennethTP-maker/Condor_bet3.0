@@ -99,9 +99,15 @@ def legs_now(now, elig):
             base = dict(sport="NBA", t=m["t"], ev=m["ev"], game=f'{g["away"]} @ {g["home"]}', gid=m["gid"], start=g["start"],
                         label=label, p=round(p, 4), q=q, edge=round(e, 4), url=m["url"], player=m["pid"], combo=m["ev"] in elig,
                         settle=dict(kind="nba", gid=m["gid"], pid=m["pid"], stat=m["s"], line=m["line"]))
-            if 0.60 <= q <= 0.92 and p >= q:   # the backtested "safe" rule (starters are sorted first)
+            # how often he cleared this line in his last 10 games (backtest Nov 20-29, 6,361 priced props:
+            # safe legs 8+/10 won 80% vs 74% for all; value 10x without the filter went 0 for 27)
+            h10, n10 = (m.get("l10") or [0, 0])[:2]
+            base["l10"] = [h10, n10]
+            hit10 = h10 / n10 if n10 else 0
+            base["l10ok5"], base["l10ok8"] = hit10 >= 0.5, hit10 >= 0.8
+            if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.8:   # safe: model confirms the price AND 8+/10 lately
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
-            if 0.35 <= q <= 0.65 and m["s"] in ("pts", "pra") and 0.03 <= e <= 0.15:
+            if 0.35 <= q <= 0.65 and m["s"] in ("pts", "pra") and 0.03 <= e <= 0.15 and hit10 >= 0.5:   # value: 5+/10
                 out.append(dict(base, kind="value"))
     # ---- CS2 winners (CS2 Analyst rule)
     if cs2:
@@ -316,7 +322,7 @@ def main():
             if l["player"] not in seen_p:
                 pair_src.append(l)
                 seen_p.add(l["player"])
-    cards += build_pairs(pair_src) + build(combo_legs, "value", 10) + build(combo_legs, "safe", 5) + build(combo_legs, "test", 5)
+    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or l.get("l10ok8")], "value", 10) + build(combo_legs, "safe", 5) + build(combo_legs, "test", 5)
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}
