@@ -142,7 +142,7 @@ function analyze(m) {
   ].map(([k, label, p, ask]) => ({ k, label, p, ask, edge: ask != null && ask > 0 && ask < 1 ? p - ask - kfee(ask) : null }));
   const fire = fireSignals(m).length ? (m.ma >= m.mb ? "A" : "B") : null;
   // net edge after Kalshi's fee; draws need a bigger edge; a 🔥 side goes first
-  const ok = opts.filter((o) => o.edge != null && !(o.k === "T" && SP.key === "esoccer") && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && (SP.teams ? Math.min(m.na ?? 99, m.nb ?? 99) >= 6 : true)
+  const ok = opts.filter((o) => o.edge != null && !(o.k === "T" && SP.key === "esoccer") && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && Math.min(m.na ?? 99, m.nb ?? 99) >= 6
     && (!SP.band || (o.ask >= SP.band[0] && o.ask <= SP.band[1])));   // CS2: only 35-65c (underdogs lost money in the backtest)
   const best = ok.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
@@ -818,8 +818,10 @@ function pickRecordES(m, dp) {
 const DOWN = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
 function relBadges(m, dp) {
   const R = D.model && D.model.reliability;
-  if (!R || !dp) return "";
-  const b = [], base = R.base;
+  const nw = [[m.a, m.na], [m.b, m.nb]].filter(([, n]) => n != null && n < 10);
+  const newTag = nw.map(([nm, n]) => `<span class="pv-tag ko" title="Only ${n} finished matches: the model still rates him as average and has no head-to-head, so its pick here means little. The Analyst skips players with fewer than 6 matches.">🆕 ${esc(nm)}: new (${n} ${n === 1 ? "match" : "matches"})</span>`).join("");
+  if (!R || !dp) return newTag ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${newTag}</div>` : "";
+  const b = newTag ? [newTag] : [], base = R.base;
   const add = (f, txt, why) => { if (!f) return; b.push(`<span class="pv-tag ${f[0] > 0 ? "ok" : "ko"}" title="${esc(why)}: data pick hit ${pct(f[2])} in ${f[1]} matches (usual ${pct(base)})">${f[0] > 0 ? "⭐" : "⚠"} ${esc(txt)}</span>`); };
   const t = R.tour && R.tour[m.tour]; add(t, t && t[0] > 0 ? "Reliable group" : "Unpredictable group", m.tour);
   if (dp.k !== "T") { const pk = dp.k === "A" ? m.a : m.b, f = R.pick && R.pick[pk]; add(f, f && f[0] > 0 ? `${pk} reliable` : `${pk} unreliable`, `When the data pick is ${pk}`); }
