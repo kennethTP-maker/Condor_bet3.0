@@ -107,7 +107,7 @@ def legs_now(now, elig):
             base["l10ok5"], base["l10ok8"] = hit10 >= 0.5, hit10 >= 0.8
             if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.8:   # safe: model confirms the price AND 8+/10 lately
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
-            if 0.35 <= q <= 0.65 and m["s"] in ("pts", "pra") and 0.03 <= e <= 0.15 and hit10 >= 0.5:   # value: 5+/10
+            if 0.35 <= q <= 0.65 and m["s"] in ("pts", "pra") and 0.08 <= e <= 0.15 and hit10 >= 0.5:   # value: 5+/10, edge 8-15 (the band that won)
                 out.append(dict(base, kind="value"))
     # ---- CS2 winners (CS2 Analyst rule)
     if cs2:
@@ -119,7 +119,7 @@ def legs_now(now, elig):
                 if not q or not 0.35 <= q <= 0.65:
                     continue
                 e = p - q - fee(q)
-                if e >= 0.05:
+                if 0.08 <= e <= 0.15:   # edge 8-15: below 8 lost a little, over 15 too (often news)
                     out.append(dict(sport="CS2", kind="value", t=f'{m["id"]}-{side}', ev=m["id"], game=f'{m["a"]} vs {m["b"]}', gid=m["id"],
                                     start=m["start"], label=f"{team} wins", p=round(p, 4), q=q, edge=round(e, 4), player=team, combo=m["id"] in elig,
                                     url=f'https://kalshi.com/markets/kxcs2game/counter-strike-2-game/{m["id"].lower()}',
@@ -306,7 +306,7 @@ def main():
     # strong legs Kalshi won't let you combine: their own section, bet alone (8+ pt edge, best band first)
     solo_pool, seen_s = [], set()
     for l in singles:
-        if l.get("combo") or l["edge"] < 0.08 or l["player"] in seen_s:
+        if l.get("combo") or not 0.08 <= l["edge"] <= 0.15 or l["player"] in seen_s:
             continue
         solo_pool.append(l)
         seen_s.add(l["player"])
