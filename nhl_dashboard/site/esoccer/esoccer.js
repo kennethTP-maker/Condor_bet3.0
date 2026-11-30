@@ -765,11 +765,22 @@ function h2hBar(m) {
 
 /* Analyst pick from data only (price ignored) */
 function overRate(g, i) { if (!g) return null; const v = g.ov ? g.ov[i] : g[["o45", "o55", "o65"][i]]; return v == null ? null : v; }
+// eSoccer: the player's record earlier the same (US) day, before this match. Backtest (9,431 matches, Nov 2026):
+// a "Strong" favourite with 3+ games today and more losses than wins won 50% when the model said 60%
+// (both halves); every other Strong pick won 62% vs 63%. Using the day's form for every pick made things worse.
+function dayRecord(name, startIso) {
+  const pl = P[name];
+  if (!pl || !pl.log) return null;
+  const usDay = (t) => new Date(new Date(t).getTime() - 8 * 3600e3).toISOString().slice(0, 10);
+  const d = usDay(startIso), t0 = new Date(startIso).getTime();
+  const rs = pl.log.filter((r) => usDay(r[0]) === d && new Date(r[0]).getTime() < t0).map((r) => r[3]);
+  return { n: rs.length, w: rs.filter((x) => x === "W").length, d: rs.filter((x) => x === "D").length, l: rs.filter((x) => x === "L").length };
+}
 function dataPick(m, A, B, rows) {
   const opts = [["A", `${m.a} wins`, m.ma], ...(SP.draws ? [["T", "Draw", m.md]] : []), ["B", `${m.b} wins`, m.mb]].sort((x, y) => y[2] - x[2]);
   const [k, label, p] = opts[0];
   const hi = SP.draws ? [0.55, 0.45] : [0.65, 0.56];
-  const conf = p >= hi[0] ? ["Strong", "rt-strong"] : p >= hi[1] ? ["Lean", "rt-good"] : ["Toss-up", "rt-mod"];
+  let conf = p >= hi[0] ? ["Strong", "rt-strong"] : p >= hi[1] ? ["Lean", "rt-good"] : ["Toss-up", "rt-mod"];
   const counted = rows.filter((r) => r.counts);
   const agree = k === "T" ? null : counted.filter((r) => (k === "A" ? r.aw : r.bw)).length;
   const why = [];
@@ -790,7 +801,16 @@ function dataPick(m, A, B, rows) {
   }
   const ai = agreeInfo(m);
   why.splice(1, 0, ai.text);
-  return { k, label, p, conf, total, why, agree: { tag: ai.tag, cls: ai.cls } };
+  let badDay = null;
+  if (SP.key === "esoccer" && k !== "T" && conf[0] === "Strong") {
+    const dr = dayRecord(k === "A" ? m.a : m.b, m.start);
+    if (dr && dr.n >= 3 && dr.l > dr.w) {
+      badDay = dr;
+      conf = ["Lean", "rt-good"];
+      why.push(`⚠ Bad day: ${esc(k === "A" ? m.a : m.b)} is ${dr.w}-${dr.d}-${dr.l} today. Strong favourites on a bad day won only 50% (model said 60%), so this pick is lowered to Lean.`);
+    }
+  }
+  return { k, label, p, conf, total, why, agree: { tag: ai.tag, cls: ai.cls }, badDay };
 }
 
 /* do Elo, head-to-head and form point the same way? (hit rates from the leak-free backtest) */
@@ -866,7 +886,7 @@ function relBadges(m, dp) {
   return b.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${b.join("")}</div>` : "";
 }
 function dataPickLine(dp) {
-  return `<div class="pv-pick"><span class="dim">Data pick</span> <b>${esc(dp.label)}</b> <span class="rt ${dp.conf[1]}">${dp.conf[0]}</span>${dp.agree ? ` <span class="pv-tag ${dp.agree.cls}">${esc(dp.agree.tag)}</span>` : ""}${dp.total ? ` <span class="dim">·</span> <b>${esc(dp.total.label)}</b> <span class="dim">${pct(dp.total.p)}</span>` : ""}</div>`;
+  return `<div class="pv-pick"><span class="dim">Data pick</span> <b>${esc(dp.label)}</b> <span class="rt ${dp.conf[1]}">${dp.conf[0]}</span>${dp.agree ? ` <span class="pv-tag ${dp.agree.cls}">${esc(dp.agree.tag)}</span>` : ""}${dp.badDay ? ` <span class="pv-tag ko" title="Strong favourites with more losses than wins earlier the same day won 50% (model said 60%)">⚠ Bad day ${dp.badDay.w}-${dp.badDay.d}-${dp.badDay.l}</span>` : ""}${dp.total ? ` <span class="dim">·</span> <b>${esc(dp.total.label)}</b> <span class="dim">${pct(dp.total.p)}</span>` : ""}</div>`;
 }
 /* keep each preview (and the pick as it stood before kick-off) until 30 min after the start */
 const PV_KEEP = 30;
