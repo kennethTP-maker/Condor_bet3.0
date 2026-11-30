@@ -21,6 +21,9 @@ const SIM = {
   test5: "Not proven yet: tracked here before it is ever used for real.",
   safe10: "",
 };
+const UNIT = 5;   // stake per bet / per card, in dollars
+const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
+const payout = (mult) => usd(UNIT * mult);
 let D = null, BT = null;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -33,7 +36,7 @@ function card(c) {
   const k = c.kind + c.target;
   return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${KIND[k].name}</div>
       <div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
-    <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
+    <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${payout(c.mult)}</b></span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
     <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>${c.kind === "test" ? "Pattern" : "Ours"}</th><th>Kalshi</th></tr></thead><tbody>
       ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
     </tbody></table></div>
@@ -43,9 +46,9 @@ function card(c) {
 }
 function singlesBlock(cs, k) {
   if (!cs.length) return `<div class="empty">${k === "solo1" ? "No strong picks outside Kalshi's combos right now." : "No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min)."}</div>`;
-  return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>Pays</th></tr></thead><tbody>
-    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td>${c.mult}x</td></tr>`; }).join("")}
-  </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Same stake on each. Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
+  return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>${usd(UNIT)} pays</th></tr></thead><tbody>
+    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
+  </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Bet ${usd(UNIT)} on each (fee included in the payout). Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
 }
 function startedPanel() {
   const S = (D.started || []).filter((c) => KIND[c.kind + c.target]);
@@ -53,8 +56,8 @@ function startedPanel() {
   const mark = (r) => (r === true ? '<span class="pos"><b>✓</b></span>' : r === false ? '<span class="neg"><b>✗</b></span>' : r === "void" ? '<span class="dim">void</span>' : '<span class="dim">⏳</span>');
   const state = (c) => (c.status === "settled" ? (c.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>') : c.status === "void" ? '<span class="dim">void</span>' : '<span class="kal-live">● playing</span>');
   return `<section class="panel"><div class="panel-h"><h2>Already started: how they're going</h2><span class="sub">The cards saved in the record (first 3 of each type per day) · they stay here until the night's games are over</span></div>
-    <div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>Pays</th><th class="l">Now</th></tr></thead><tbody>
-    ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td>${c.mult}x</td><td class="l">${state(c)}</td></tr>`).join("")}
+    <div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Now</th></tr></thead><tbody>
+    ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td><td class="l">${state(c)}</td></tr>`).join("")}
     </tbody></table></div></div></section>`;
 }
 function viewCards(app) {
@@ -66,24 +69,24 @@ function viewCards(app) {
     <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p></div>`;
 }
 function viewRecord(app) {
-  const T = D.track, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
-  const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td>${r.settled}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · $1 per card at the shown price (fees not included)</span></div>
-    <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Settled</th><th>Won</th><th>Profit</th></tr></thead><tbody>
+  const T = D.track, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
+  const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b>/${r.settled}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
+    <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
       ${["single1", "solo1", "value5", "value10", "safe5", "safe10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
-    ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
-      ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${r.mult}x</td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
+      ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${btPanel()}</div>`;
 }
 function btPanel() {
   if (!BT) return "";
-  const S = BT.summary, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
+  const S = BT.summary, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
   const row = (k, name) => { const r = S[k]; return r ? `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${money(r.pnl)}</td></tr>` : ""; };
-  return `<section class="panel"><div class="panel-h"><h2>Past days: what the Analyst would have built</h2><span class="sub">${BT.range[0]} → ${BT.range[1]} · same rules, prices before each game · $1 per card</span></div>
+  return `<section class="panel"><div class="panel-h"><h2>Past days: what the Analyst would have built</h2><span class="sub">${BT.range[0]} → ${BT.range[1]} · same rules, prices before each game · ${usd(UNIT)} per card</span></div>
     <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
       ${BT.singles ? `<tr style="cursor:default"><td class="l">${KIND.single1.name} <span class="dim">(Nov 1–29)</span></td><td>${BT.singles.cards}</td><td><b>${BT.singles.won}</b></td><td class="pos">${money(BT.singles.pnl)}</td></tr>` : ""}${["value5", "value10", "safe5"].map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All parlays</b>")}</tbody></table></div>
-    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Day · card</th><th>Pays</th><th class="l">Result</th></tr></thead><tbody>
-      ${BT.cards.map((c) => `<tr style="cursor:default"><td class="l"><b>${esc(c.day)} · ${KIND[c.type].name}</b><br><span class="dim">${c.legs.map(([s, lab, q, w]) => (w ? "✓ " : "✗ ") + esc(lab) + " @" + q + "¢").join(" · ")}</span></td><td>${c.mult}x</td><td class="l">${c.won ? '<span class="pos"><b>✓ won</b></span>' : `<span class="neg"><b>✗ ${esc(c.hit)}</b></span>`}</td></tr>`).join("")}</tbody></table></div>
+    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Day · card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
+      ${BT.cards.map((c) => `<tr style="cursor:default"><td class="l"><b>${esc(c.day)} · ${KIND[c.type].name}</b><br><span class="dim">${c.legs.map(([s, lab, q, w]) => (w ? "✓ " : "✗ ") + esc(lab) + " @" + q + "¢").join(" · ")}</span></td><td>${payout(c.mult)}<br><span class="dim">${c.mult}x</span></td><td class="l">${c.won ? '<span class="pos"><b>✓ won</b></span>' : `<span class="neg"><b>✗ ${esc(c.hit)}</b></span>`}</td></tr>`).join("")}</tbody></table></div>
     <p class="dim" style="font-size:12px">NBA has only 3–4 past days with saved prices; CS2 covers two weeks. NHL legs are no longer used: as parlays they lost every time. A small sample: a few wins move the total a lot.</p></div></section>`;
 }
 function viewMethod(app) {
