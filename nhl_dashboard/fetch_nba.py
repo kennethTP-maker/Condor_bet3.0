@@ -32,6 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 CACHE = HERE / "cache" / "nba_games.json"
+SNAP = HERE / "cache" / "nba_snap.json"   # props as they were before tip-off, for games in progress / just finished
 OUT = HERE / "site" / "nba" / "data" / "nba.json"
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
@@ -149,13 +150,26 @@ def _safe_box(gid, log):
         return None
 
 
-def upcoming_games(today: date, log):
+def upcoming_games(today: date, log, now=None):
+    """The slate: every game of a US date stays (finished ones too, with the score) until 3 hours after
+    the day's last game ends (last tip-off + ~2.5 h of play + 3 h); then the whole day goes."""
+    now = now or datetime.now(timezone.utc)
     out = []
-    for d in (today, today + timedelta(days=1), today + timedelta(days=2)):
+    for d in (today - timedelta(days=1), today, today + timedelta(days=1), today + timedelta(days=2)):
         try:
-            out += [g for g in scoreboard(d) if g["status"] != "STATUS_FINAL"]
+            gs = scoreboard(d)
         except Exception as e:  # noqa: BLE001
             log(f"scoreboard {d}: {e}")
+            continue
+        if not gs:
+            continue
+        done = all(g["status"] in ("STATUS_FINAL", "STATUS_POSTPONED", "STATUS_CANCELED") for g in gs)
+        last = max(datetime.fromisoformat(g["start"].replace("Z", "+00:00")) for g in gs)
+        if done and now > last + timedelta(hours=5, minutes=30):
+            continue
+        if d < today and not any(g["status"] == "STATUS_FINAL" or g["start"][:16] <= now.isoformat()[:16] for g in gs):
+            continue
+        out += gs
     return out
 
 
@@ -373,7 +387,7 @@ def main():
     now = datetime.now(timezone.utc)
     today = (now - timedelta(hours=8)).date()   # US date
     cache = update_cache(today, log)
-    upcoming = upcoming_games(today, log)
+    upcoming = upcoming_games(today, log, now)
     starts = {g["id"]: g["start"] for g in cache.values()}
     logs, info, opp_allowed = build_logs(cache)
     params, lg, lg_team = fit(logs, opp_allowed, starts)
@@ -452,6 +466,36 @@ def main():
                 vs=[sum(1 for v in vs if v >= line), len(vs)], gp=len(rws), missed=missed,
                 url=f"https://kalshi.com/markets/{series.lower()}/{sl.get(series, 'market')}/{ev.lower()}"))
         log(f"markets matched to players and games: {len(markets)}")
+
+    # started games: keep the props exactly as they were before tip-off (Kalshi's in-game prices are live,
+    # and finished games' markets close), plus each player's stat so far / final from ESPN's box score
+    snap = {}
+    try:
+        snap = json.loads(SNAP.read_text())
+    except Exception:  # noqa: BLE001
+        pass
+    now_iso = now.isoformat()[:16]
+    slate = {g["id"]: g for g in upcoming}
+    started_ids = {gid for gid, g in slate.items() if g["start"][:16] <= now_iso}
+    for gid in slate:
+        if gid not in started_ids:
+            rows_g = [m for m in markets if m["gid"] == gid]
+            if rows_g:
+                snap[gid] = rows_g
+    snap = {gid: v for gid, v in snap.items() if gid in slate}
+    SNAP.write_text(json.dumps(snap, separators=(",", ":")))
+    live = {}
+    for gid in started_ids:
+        g = slate[gid]
+        rows_b = (cache.get(gid) or {}).get("players") if g["status"] == "STATUS_FINAL" else None
+        if not rows_b and g["status"] not in ("STATUS_POSTPONED", "STATUS_CANCELED"):
+            rows_b = _safe_box(gid, log)
+        live[gid] = {r[0]: dict(pts=r[5], reb=r[6], ast=r[7], tpm=r[8], pra=r[5] + r[6] + r[7]) for r in (rows_b or [])}
+    markets = [m for m in markets if m["gid"] not in started_ids]
+    for gid in started_ids:
+        for m in snap.get(gid, []):
+            v = live.get(gid, {}).get(m["pid"])
+            markets.append(dict(m, v=v[m["s"]] if v else None, final=slate[gid]["status"] == "STATUS_FINAL"))
 
     sys.path.insert(0, str(HERE))
     import picks
