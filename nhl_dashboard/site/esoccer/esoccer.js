@@ -1003,6 +1003,7 @@ function previewCard(m, frozen, pre) {
     ${priceTable(m, pre)}
     <div>${h2hBar(m)}</div>
     <div style="font-size:12.5px">${verdict(m, rows)}</div>
+    ${(() => { const b = mins > 0 ? analyze(m).best : null; return b && sweet(b.edge) ? `<div><span class="rt rt-strong" title="Net edge 8–15 pts after the fee: the best band in the Analyst's real record (63% won, +26%)">🎯 8+ value: ${esc(b.label)} · our ${pct(b.p)} vs ${cents(b.ask)} (+${Math.round(b.edge * 100)} pts)</span></div>` : ""; })()}
     ${dataPickLine(dp)}${relBadges(m, dp)}${pickRecordES(m, dp)}${mins <= 0 ? `<div class="dim" style="font-size:11px">Pick and % frozen at kick-off.</div>` : ""}
     <button class="theme-btn" type="button" data-open-match="${esc(m.id)}">Full comparison →</button>
   </article>`;
