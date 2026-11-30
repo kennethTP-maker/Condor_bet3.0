@@ -129,6 +129,56 @@ def esports(sport, upcoming, done, now):
     return summary(store)
 
 
+# ------------------------------------------------------------------ underdogs
+def dog_rule(sport, m):
+    """The Underdog Analyst's pick for a match, or None. Backtest vs real pre-match Kalshi prices (Nov 2026):
+    CS2: underdog at 35-50c with a 5+ pt net edge -> won 52% at 41c, +20% (146 bets, both halves positive).
+    eBasketball: underdog at 35-50c that our model makes the favourite, or that leads the head-to-head (3+ meetings)
+    with a 3+ pt edge -> won 60-67% at ~48c, +20-35% (24-47 bets: small, so it runs as a paper test).
+    eSoccer, NBA props, NHL/NBA winners: underdogs lost money, so there is no Underdog Analyst there."""
+    if sport not in ("cs2", "ebasketball") or min(m.get("na", 0), m.get("nb", 0)) < 6:
+        return None
+    qa, qb = (m.get("pa") or {}).get("ask"), (m.get("pb") or {}).get("ask")
+    if not qa or not qb or qa == qb:
+        return None
+    k = "A" if qa < qb else "B"
+    q, p = (qa, m["ma"]) if k == "A" else (qb, m["mb"])
+    if not 0.35 <= q < 0.50:
+        return None
+    e = net_edge(p, q)
+    h = m.get("h2h") or [0, 0, 0]
+    dw, dl = (h[0], h[2]) if k == "A" else (h[2], h[0])
+    if sport == "cs2":
+        ok, why = e >= 0.05, "edge"
+    else:
+        ok = p >= 0.5 or (dw + dl >= 3 and dw > dl and e >= 0.03)
+        why = "model favourite" if p >= 0.5 else "leads head-to-head"
+    if not ok:
+        return None
+    return dict(side=k, label=(m["a"] if k == "A" else m["b"]) + " wins", p=round(p, 4), ask=q, edge=round(e, 4), why=why)
+
+
+def underdogs(sport, upcoming, done, now):
+    if sport not in ("cs2", "ebasketball"):
+        return None
+    store = load(sport + "_dog")
+    for m in upcoming:
+        if m["start"] <= now.isoformat()[:16]:
+            continue
+        d = dog_rule(sport, m)
+        if d:
+            add(store, m["id"], at=now.isoformat(timespec="minutes"), start=m["start"], game=f'{m["a"]} vs {m["b"]}',
+                market="Win", **d)
+    res = {m["id"]: m["res"] for m in done}
+    for key, pk in store.items():
+        if pk["status"] == "open" and key in res:
+            settle(store, key, res[key] == pk["side"])
+        elif pk["status"] == "open" and pk["start"] < (now - timedelta(days=2)).isoformat()[:16]:
+            pk["status"] = "void"
+    save(sport + "_dog", store)
+    return dict(summary(store), paper=sport == "ebasketball")
+
+
 # ------------------------------------------------------------------ NHL
 MARKETS = {"goal": ("pGoal", "goal", 0.18, 0.20, "1+ goal"), "point": ("pPoint", "pts", 0.40, 0.45, "1+ point"),
            "assist": ("pAssist", "ast", 0.28, 0.32, "1+ assist")}
