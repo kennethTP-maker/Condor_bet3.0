@@ -528,7 +528,7 @@ def data_pick_record(matches, params, now, days=7):
                 tot_pick = "O" if po >= 0.5 else "U"
                 if m.get("score"):
                     tot_hit = (sum(m["score"]) > line) == (tot_pick == "O")
-            rows.append(dict(start=m["start"], game=f"{a} vs {b}", pick=("Draw" if k == "T" else (a if k == "A" else b)),
+            rows.append(dict(start=m["start"], tour=m.get("tour"), game=f"{a} vs {b}", pick=("Draw" if k == "T" else (a if k == "A" else b)),
                              p=round(p, 3), conf=conf, fire=fire, won=res == k,
                              total=(f"{'Over' if tot_pick == 'O' else 'Under'} {line}" if tot_pick else None), totalHit=tot_hit,
                              score=m.get("score")))
@@ -549,7 +549,13 @@ def data_pick_record(matches, params, now, days=7):
         rs = [r for r in rs if r.get(k) is not None]
         return [len(rs), round(sum(1 for r in rs if r[k]) / len(rs), 4) if rs else None]
     last = [r for r in rows if r["start"] >= d1]
-    return dict(days=days, line=line,
+
+    def block(rs, ls):
+        return dict(d1=dict(win=agg(ls), total=agg(ls, "totalHit"), fire=agg([r for r in ls if r["fire"]])),
+                    d7=dict(win=agg(rs), total=agg(rs, "totalHit"), fire=agg([r for r in rs if r["fire"]]),
+                            byConf={c: agg([r for r in rs if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}))
+    by_tour = {t: block([r for r in rows if r["tour"] == t], [r for r in last if r["tour"] == t]) for t in {r["tour"] for r in rows} if t}
+    return dict(days=days, line=line, byTour=by_tour,
                 d1=dict(win=agg(last), total=agg(last, "totalHit"), fire=agg([r for r in last if r["fire"]])),
                 d7=dict(win=agg(rows), total=agg(rows, "totalHit"), fire=agg([r for r in rows if r["fire"]]),
                         byConf={c: agg([r for r in rows if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}),
