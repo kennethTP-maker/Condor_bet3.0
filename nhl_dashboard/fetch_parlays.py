@@ -237,6 +237,10 @@ def build_pairs(top3, min_mult=4):
     return cards
 
 
+def us_day(iso):
+    return (datetime.fromisoformat(iso.replace("Z", "+00:00")) - timedelta(hours=8)).date().isoformat()
+
+
 def settle_leg(l, nba_cache, cs2_cache, nhl):
     s = l["settle"]
     if s["kind"] == "nba":
@@ -293,24 +297,35 @@ def main():
     cards = [dict(kind="single", target=1, legs=[l], price=l["q"], mult=round(1 / (l["q"] + fee(l["q"])), 2), prob=l["p"], first=l["start"]) for l in top3]
     cards += build_pairs(top3) + build(legs, "value", 10) + build(legs, "safe", 5) + build(legs, "test", 5)
     store = load(STORE) or {}
+    # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
+    seen_n, pruned = {}, {}
+    for key, r in sorted(store.items(), key=lambda kv: kv[1]["at"]):
+        g = (r["kind"], r["target"], r.get("day") or us_day(r["first"]))
+        if seen_n.get(g, 0) < 3:
+            seen_n[g] = seen_n.get(g, 0) + 1
+            pruned[key] = dict(r, day=g[2])
+    store = pruned
     for c in cards:
         key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
         if key in store:
             continue
-        if c["kind"] == "single" or (c["kind"] == "value" and c["target"] == 5):
-            # the record keeps at most 3 singles and 3 pair cards per (US) day: the first ones shown
-            day = (datetime.fromisoformat(c["first"].replace("Z", "+00:00")) - timedelta(hours=8)).date().isoformat()
-            if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day") == day) >= 3:
-                continue
-            c = dict(c, day=day)
-        store[key] = dict(c, at=now.isoformat(timespec="minutes"), status="open", won=None)
+        # cards are rebuilt every 20 min as prices move: the record keeps only the first 3 of each type per (US) day
+        day = us_day(c["first"])
+        if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day", us_day(r["first"])) == day) >= 3:
+            continue
+        store[key] = dict(c, day=day, at=now.isoformat(timespec="minutes"), status="open", won=None)
     nba_cache = load(HERE / "cache" / "nba_games.json") or {}
     cs2_cache = load(HERE / "cache" / "cs2_matches.json") or {}
     nhl = load(SITE / "data" / "nhl.json")
+    recent_cut = (now - timedelta(hours=14)).isoformat()[:16]
     for key, c in store.items():
-        if c["status"] != "open":
+        live_window = c["first"][:16] <= now.isoformat()[:16] and max(l["start"] for l in c["legs"])[:16] >= recent_cut
+        if c["status"] != "open" and not live_window:
             continue
         res = [settle_leg(l, nba_cache, cs2_cache, nhl) for l in c["legs"]]
+        c["lr"] = [r if r in (True, False, "void") else None for r in res]   # per-leg result, shown while the card plays
+        if c["status"] != "open":
+            continue
         if any(r is False for r in res):
             c.update(status="settled", won=False)
         elif all(r == "void" for r in res):
@@ -329,11 +344,17 @@ def main():
     rows = list(store.values())
     track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("single1", "value5", "value10", "safe5", "safe10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
-    recent = sorted(rows, key=lambda r: r["at"], reverse=True)[:40]
+    recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
+    recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
+    # cards of the record whose games already started: they stay on the Parlays tab, with each leg's result,
+    # until ~14 h after their last leg's start (finished games of the night)
+    started = sorted([r for r in rows if r["first"][:16] <= now.isoformat()[:16] and max(l["start"] for l in r["legs"])[:16] >= recent_cut],
+                     key=lambda r: (r["kind"] == "test", r["first"]))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
                                    eligibleEvents=len(elig), track=track,
-                                   recent=[{k: r[k] for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent]),
+                                   recent=[{k: r.get(k) for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first", "day")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent],
+                                   started=[{k: r.get(k) for k in ("kind", "target", "mult", "price", "prob", "status", "won", "first", "lr")} | {"legs": r["legs"]} for r in started]),
                               separators=(",", ":")))
     print(f"OK {OUT} legs={len(legs)} cards={len(cards)} eligible events={len(elig)} track={track['all']} in {time.time() - t0:.0f}s", file=sys.stderr)
 
