@@ -50,8 +50,11 @@ function edgeCell(ours, ask) {
   if (ours == null || ask == null || ask <= 0) return `<span class="dim">–</span>`;
   const d = Math.round((ours - ask) * 100);
   const cls = d >= 4 ? "edge-pos" : d <= -4 ? "edge-neg" : "edge-flat";
-  return `<span class="edge ${cls}" title="Our probability minus the Kalshi Yes price">${d > 0 ? "+" : ""}${d} pts</span>`;
+  const net = ours - ask - Math.ceil(0.07 * ask * (1 - ask) * 100 - 1e-9) / 100;
+  return `<span class="edge ${cls}" title="Our probability minus the Kalshi Yes price">${d > 0 ? "+" : ""}${d} pts</span>${sweet(net) ? ' <span title="Net edge 8–15 pts after the fee: the best band in the Analyst\'s real record">🎯</span>' : ""}`;
 }
+// best band of net edge (after the fee) in the real record: 8-15 pts won 63%, +26%; bigger edges often mean news
+const sweet = (e) => e != null && e >= 0.08 && e <= 0.15;
 const started = (m) => minsTo(m.start) <= 0;
 const f2 = (x) => (x == null ? "–" : Number(x).toFixed(2));
 const G = (p, k = "all") => (p && p.goals && p.goals[k]) || null;
@@ -174,7 +177,7 @@ function matchCard(m, withReasons = true) {
   const [rl, rc] = show ? rating(best.edge) : ["", ""];
   return `<article class="pickc">
     <div class="pickc-h">${av(m.a)}<div style="min-width:0"><div class="nm"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span>&nbsp;<span class="dim">vs</span>&nbsp;<span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> ${kLink(m.id)}</div>
-      <div class="dim" style="font-size:12px">${esc(m.tour)} · ${esc(m.ta)} vs ${esc(m.tb)} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</div></div>${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>` : ""}</div>
+      <div class="dim" style="font-size:12px">${esc(m.tour)} · ${esc(m.ta)} vs ${esc(m.tb)} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</div></div>${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>
     <div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l">Outcome</th><th>Ours</th><th>Kalshi</th><th>Edge</th></tr></thead><tbody>
       ${opts.map((o) => `<tr style="cursor:default${show && o.k === best.k ? ";font-weight:700" : ""}"><td class="l">${esc(o.label)}</td><td class="pct">${pct(o.p)}</td><td>${cents(o.ask)}</td><td>${edgeCell(o.p, o.ask)}</td></tr>`).join("")}</tbody></table></div>
     ${show && withReasons ? `<div class="pickc-m"><span class="mk mk-point">Pick: ${esc(best.label)}</span></div><ul class="why">${reasons(m, best).map((t) => `<li>${t}</li>`).join("")}</ul>` : show ? "" : `<div class="dim" style="font-size:12px">No value: Kalshi prices are at or above our probabilities.</div>`}
