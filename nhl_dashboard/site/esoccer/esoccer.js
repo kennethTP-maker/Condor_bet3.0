@@ -147,7 +147,11 @@ function analyze(m) {
   // net edge after Kalshi's fee; draws need a bigger edge; a 🔥 side goes first
   const ok = opts.filter((o) => o.edge != null && !(o.k === "T" && SP.key === "esoccer") && o.edge >= (o.k === "T" ? MIN_NET_DRAW : SP.minNet || MIN_NET) && Math.min(m.na ?? 99, m.nb ?? 99) >= 6
     && (!SP.band || (o.ask >= SP.band[0] && o.ask <= SP.band[1])));   // CS2: only 35-65c (underdogs lost money in the backtest)
-  const best = ok.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
+  // eSoccer: no edges over 15 pts, and skip players / pairs the data pick is unreliable on (same rule as the stored Analyst)
+  const REL = (D.model && D.model.reliability) || {}, badPick = (nm) => REL.pick && REL.pick[nm] && REL.pick[nm][0] < 0;
+  const badPair = REL.pair && REL.pair[[m.a, m.b].sort().join(" vs ")] && REL.pair[[m.a, m.b].sort().join(" vs ")][0] < 0;
+  const ok2 = SP.key !== "esoccer" ? ok : badPair ? [] : ok.filter((o) => o.edge <= 0.15 && !badPick(o.k === "A" ? m.a : m.b));
+  const best = ok2.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
   return { opts, best };
 }
@@ -688,7 +692,9 @@ function trackPanel() {
   const pctv = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
   const money = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2));
   const cls = (x) => (x == null ? "" : x >= 0 ? "pos" : "neg");
-  const a = T.all;
+  // eSoccer: draw bets were stopped on Nov 28 (0 of 11); the headline shows the winner picks the Analyst makes today
+  const drawOld = SP.key === "esoccer" && T.byMarket && T.byMarket.T && T.byMarket.T.picks ? T.byMarket.T : null;
+  const a = drawOld && T.byMarket.Win ? T.byMarket.Win : T.all;
   const row = (name, r) => `<tr style="cursor:default"><td class="l">${name}</td><td>${r.picks}</td><td>${r.settled}</td><td><b>${pctv(r.hit)}</b></td><td>${pctv(r.avgProb)}</td><td>${r.avgPrice == null ? "–" : Math.round(r.avgPrice * 100) + "¢"}</td><td class="${cls(r.settled ? r.pnl : null)}"><b>${money(r.settled ? r.pnl : null)}</b></td><td class="${cls(r.roi)}">${r.roi == null ? "–" : (r.roi >= 0 ? "+" : "") + Math.round(r.roi * 100) + "%"}</td></tr>`;
   const st = (r) => (r.status === "open" ? `<span class="dim">pending</span>` : r.status === "void" ? `<span class="dim">void</span>` : r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`);
   return `<section class="panel"><div class="panel-h"><h2>Track record</h2><span class="sub">Every Analyst pick with a Kalshi price, saved before the game${T.since ? " · since " + new Date(T.since).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span></div>
@@ -696,7 +702,7 @@ function trackPanel() {
     <section class="kpis">
       <div class="kpi"><div class="lbl">Picks</div><div class="val">${a.picks}</div><div class="hint">${a.open} pending</div></div>
       <div class="kpi"><div class="lbl">Hit rate</div><div class="val">${pctv(a.hit)}</div><div class="hint">expected ${pctv(a.avgProb)} · price ${a.avgPrice == null ? "–" : Math.round(a.avgPrice * 100) + "¢"}</div></div>
-      <div class="kpi"><div class="lbl">Profit</div><div class="val ${cls(a.settled ? a.pnl : null)}">${money(a.settled ? a.pnl : null)}</div><div class="hint">$1 per pick, after Kalshi fees</div></div>
+      <div class="kpi"><div class="lbl">Profit</div><div class="val ${cls(a.settled ? a.pnl : null)}">${money(a.settled ? a.pnl : null)}</div><div class="hint">$1 per pick, after Kalshi fees${drawOld ? ` · winners only (old draw bets: ${drawOld.wins}/${drawOld.settled}, ${money(drawOld.pnl)})` : ""}</div></div>
       <div class="kpi"><div class="lbl">Return</div><div class="val ${cls(a.roi)}">${a.roi == null ? "–" : (a.roi >= 0 ? "+" : "") + Math.round(a.roi * 100) + "%"}</div><div class="hint">${a.settled} settled</div></div>
     </section>
     <div class="tbl-wrap"><table class="tbl" style="min-width:620px"><thead><tr><th class="l">Rating</th><th>Picks</th><th>Settled</th><th>Hit</th><th>Expected</th><th>Avg price</th><th>Profit</th><th>Return</th></tr></thead>

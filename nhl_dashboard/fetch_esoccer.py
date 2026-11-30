@@ -864,7 +864,7 @@ def main():
 
     sys.path.insert(0, str(HERE))
     import picks
-    track = picks.esports(args.sport, up, done, now)
+    track = picks.esports(args.sport, up, done, now, params.get("reliability"))
     dog_track = picks.underdogs(args.sport, up, done, now)
     print(f"picks: {track['all']}", file=sys.stderr)
     map_props, map_track = ([], None)
