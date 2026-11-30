@@ -129,14 +129,34 @@ function describe(ticker, side, info) {
   var link = "https://kalshi.com/markets/" + sp.series.toLowerCase() + (evt ? "/" + ((info && info.slug) || "market") + "/" + evt.toLowerCase() : "");
   // market name for the channel's format, e.g. "Palmeiras (Vini) vs Flamengo (Bradley): Flamengo (Bradley) wins"
   var market = (game + ": " + (m.title || pickName)).replace(/\|/g, "/");
-  return { game: game, pick: pick, market: market, yesNo: side === "yes" ? "YES" : "NO", side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, link: link };
+  return { game: game, pick: pick, market: market, yesNo: side === "yes" ? "YES" : "NO", side: (side === "yes" ? "YES " : "NO ") + pickName, sport: sp.name, series: sp.series, link: link };
 }
-async function discord(env, content) {
+// Kalshi's pages block Discord's link preview, so new bets carry the bot's own card (embed) with a picture
+var SITE = "https://kennethtp-maker.github.io/Condor_bet3.0/";
+function artOf(series) {
+  var s = String(series || "").toUpperCase();
+  if (s.indexOf("ESOCCER") >= 0) return { icon: SITE + "esoccer/icon-512.png", color: 0x1f9d55 };
+  if (s.indexOf("EBASKETBALL") >= 0) return { icon: SITE + "ebasketball/icon-512.png", color: 0xe8590c };
+  if (s.indexOf("CS2") >= 0) return { icon: SITE + "cs2/icon-512.png", color: 0xf59f00 };
+  if (s.indexOf("NBA") >= 0) return { icon: SITE + "nba/icon-512.png", color: 0x1d428a };
+  if (s.indexOf("NHL") >= 0) return { icon: SITE + "icon-512.png", color: 0x4c6ef5 };
+  return { icon: SITE + "parlays/icon-512.png", color: 0x7048e8 };
+}
+function betCard(d, price, conf) {
+  var a = artOf(d.series);
+  return {
+    title: String(d.game).slice(0, 250), url: d.link, color: a.color,
+    description: "**" + d.yesNo + "** · " + String(d.side.replace(/^(YES|NO) /, "")).slice(0, 200) + (price ? " @ " + price : ""),
+    thumbnail: { url: a.icon },
+    fields: [{ name: "Confidence", value: cap(conf), inline: true }, { name: "Sport", value: String(d.sport).slice(0, 60), inline: true }]
+  };
+}
+async function discord(env, content, embeds) {
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // Discord groups consecutive messages from the same sender: an invisible first line keeps them apart
-    body: JSON.stringify({ username: "KJTP's PICK", avatar_url: "https://radar-live.kenneth-tp.workers.dev/avatar.jpg?v=1", content: content, allowed_mentions: { parse: [] } })
+    body: JSON.stringify(Object.assign({ username: "KJTP's PICK", avatar_url: "https://radar-live.kenneth-tp.workers.dev/avatar.jpg?v=1", content: content, allowed_mentions: { parse: [] } }, embeds ? { embeds: embeds } : {}))
   });
   if (!r.ok) throw new Error("Discord " + r.status + " " + (await r.text()).slice(0, 200));
 }
@@ -256,8 +276,8 @@ export async function checkBets(env) {
     var conf = await confidence(g.ticker, g.side, g.w ? g.px / g.w : null, d);
     // channel format: 🎯 KALSHI PICK | <market> | YES @ 42¢ | Confidence: High
     var line = "🎯 KALSHI PICK | " + d.market + " | " + d.yesNo + (price ? " @ " + price : "");
-    // new bet: plain link so Discord shows Kalshi's card (title, chart, odds); results keep <link> without a card
-    await discord(env, line + " | Confidence: " + cap(conf) + "\n" + d.link);
+    // new bet: the text line keeps the channel's format; the bot's own card adds the picture
+    await discord(env, line + " | Confidence: " + cap(conf) + "\n<" + d.link + ">", [betCard(d, price, conf)]);
     st.pending[g.ticker] = { side: g.side, pick: d.pick, game: d.game, sport: d.sport, link: d.link, at: nowS, line: line, price: price };
     changed = true; log.push("bet " + g.ticker);
   }
@@ -273,7 +293,10 @@ export async function checkBets(env) {
       var pp = st.pending[tk];
       var pc = pp.price ? parseFloat(pp.price) : null;
       var cf = await confidence(tk, pp.side, pc, { side: (pp.line || "").split(" — ").slice(-1)[0].replace(/ @ .*$/, "") });
-      await discord(env, pp.line + " | Confidence: " + cap(cf) + "\n" + pp.link);
+      var yn = / \| NO( @|$)/.test(pp.line || "") ? "NO" : "YES";
+      var dd = { game: pp.game, link: pp.link, sport: pp.sport, series: String(tk).split("-")[0], yesNo: yn,
+                 side: yn + " " + String(pp.pick || "").replace(/^NO on /, "") };
+      await discord(env, pp.line + " | Confidence: " + cap(cf) + "\n<" + pp.link + ">", [betCard(dd, pp.price, cf)]);
       log.push("resent " + tk);
     }
   }
