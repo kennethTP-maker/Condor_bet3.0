@@ -350,7 +350,7 @@ def main():
             if l["player"] not in seen_p:
                 pair_src.append(l)
                 seen_p.add(l["player"])
-    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build_safe(combo_legs, 5) + build_safe(combo_legs, 10, min_edge=0.02) + build(combo_legs, "test", 5)
+    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build_safe(combo_legs, 2) + build_safe(combo_legs, 5) + build_safe(combo_legs, 10, min_edge=0.02) + build(combo_legs, "test", 5)
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}
@@ -397,7 +397,7 @@ def main():
         return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
                     pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))   # singles: mult already includes the fee
     rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe5", "safe10", "single1", "solo1", "value5", "value10", "test5")}
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe2", "safe5", "safe10", "single1", "solo1", "value5", "value10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
     recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
     recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
