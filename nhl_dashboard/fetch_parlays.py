@@ -92,6 +92,10 @@ def legs_now(now, elig):
                 continue
             if m.get("missed", 0) > 0 or m.get("gp", 0) < 8 or m["pid"] in news or m.get("inj"):   # injury report: skip
                 continue
+            # lineup check: confirmed off the bench, or a mixed role (1-4 starts in his last 5) not yet confirmed as starter.
+            # 303 games: mixed-role players come off the bench 41-78% of the time; 9/10 props hit 85% starting vs 79% off the bench
+            if m.get("lu") == "B" or (m.get("role") == "mixed" and m.get("lu") != "S"):
+                continue
             q, p = m["ask"], m["p"]
             e = p - q - fee(q)
             pl = players.get(m["pid"], {})
@@ -437,8 +441,12 @@ def main():
     # until ~14 h after their last leg's start (finished games of the night)
     started = sorted([r for r in rows if r["first"][:16] <= now.isoformat()[:16] and max(l["start"] for l in r["legs"])[:16] >= recent_cut],
                      key=lambda r: (r["kind"] == "test", r["first"]))
+    # ESPN's confirmed lineups (around tip-off) and each player's recent role, to warn on legs already bought
+    nba_d = load(SITE / "nba" / "data" / "nba.json") or {}
+    lineup = {m["pid"]: m["lu"] for m in nba_d.get("markets", []) if m.get("lu")}
+    roles = {m["pid"]: m["st5"] for m in nba_d.get("markets", []) if m.get("role") == "mixed"}
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
+    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, lineup=lineup, roles=roles, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
                                    eligibleEvents=len(elig), track=track,
                                    recent=[{k: r.get(k) for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first", "day")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent],
                                    started=[{k: r.get(k) for k in ("kind", "target", "mult", "price", "prob", "status", "won", "first", "lr")} | {"legs": r["legs"]} for r in started]),

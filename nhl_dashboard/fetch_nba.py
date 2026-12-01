@@ -134,6 +134,25 @@ def box(gid: str):
     return rows
 
 
+def lineup(gid: str):
+    """ESPN's starters for a game (published around tip-off): athlete id -> 'S' starter / 'B' bench. Empty when not out yet."""
+    j = get_json(f"{ESPN}/summary?event={gid}", tries=2)
+    out = {}
+    for t in j.get("boxscore", {}).get("players", []):
+        for st in t.get("statistics") or []:
+            for a in st.get("athletes", []):
+                if "starter" in a and (a.get("athlete") or {}).get("id"):
+                    out[a["athlete"]["id"]] = "S" if a["starter"] else "B"
+    return out if any(v == "S" for v in out.values()) else {}
+
+
+def role(rows):
+    """Starts in his last 5 games: 5 -> 'start', 0 -> 'bench', 1-4 -> 'mixed'. Backtest (303 games): mixed-role players come off
+    the bench 41-78% of the time, and a 9/10 prop hits 85% when he starts vs 79% off the bench."""
+    k = sum(r[10] for r in rows[-5:])
+    return k, ("start" if k == 5 else "bench" if k == 0 else "mixed")
+
+
 def update_cache(today: date, log):
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
     start = season_start(today)
@@ -255,7 +274,7 @@ def build_logs(cache):
         for p in g["players"]:
             pid, name, team, pos, mins, pts, reb, ast, tpm, st = p
             opp = g["home"] if team == g["away"] else g["away"]
-            logs[pid].append([g["date"], g["id"], team, opp, 1 if team == g["home"] else 0, mins, pts, reb, ast, tpm])
+            logs[pid].append([g["date"], g["id"], team, opp, 1 if team == g["home"] else 0, mins, pts, reb, ast, tpm, st])
             info[pid] = dict(name=name, team=team, pos=pos)
             for s, v in (("pts", pts), ("reb", reb), ("ast", ast), ("tpm", tpm), ("pra", pts + reb + ast)):
                 tot[team][s] += v
@@ -423,6 +442,7 @@ def main():
         gp = len(rows)
         last = rows[-1][0]
         players.append(dict(id=pid, name=nfo["name"], team=nfo["team"], pos=nfo["pos"], gp=gp, last=last,
+                            st5=role(rows)[0], role=role(rows)[1],
                             mpg=round(mean(r[5] for r in rows), 1),
                             avg={s: round(mean(statv(r, s) for r in rows), 1) for s in STATS},
                             l10={s: [statv(r, s) for r in rows[-10:]] for s in STATS},
@@ -485,7 +505,7 @@ def main():
                 t=m["ticker"], ev=ev, s=s, pid=pid, name=p["name"], team=team, opp=opp, gid=game["id"], line=line,
                 ask=money(m.get("yes_ask_dollars")), bid=money(m.get("yes_bid_dollars")), p=round(prob, 4), mu=round(mu, 2),
                 l10=[sum(1 for v in l10 if v >= line), len(l10)], season=[sum(1 for v in vals if v >= line), len(vals)],
-                vs=[sum(1 for v in vs if v >= line), len(vs)], gp=len(rws), missed=missed,
+                vs=[sum(1 for v in vs if v >= line), len(vs)], gp=len(rws), missed=missed, st5=role(rws)[0], role=role(rws)[1],
                 url=f"https://kalshi.com/markets/{series.lower()}/{sl.get(series, 'market')}/{ev.lower()}"))
         log(f"markets matched to players and games: {len(markets)}")
 
@@ -518,6 +538,20 @@ def main():
         for m in snap.get(gid, []):
             v = live.get(gid, {}).get(m["pid"])
             markets.append(dict(m, v=v[m["s"]] if v else None, final=slate[gid]["status"] == "STATUS_FINAL"))
+
+    # confirmed lineups: games starting within 90 min or in play (ESPN lists the starters around tip-off)
+    lu = {}
+    soon = (now + timedelta(minutes=90)).isoformat()[:16]
+    for gid, g in slate.items():
+        if g["start"][:16] <= soon and g["status"] not in ("STATUS_FINAL", "STATUS_POSTPONED", "STATUS_CANCELED"):
+            try:
+                lu.update(lineup(gid))
+            except Exception as e:  # noqa: BLE001
+                log(f"lineup {gid}: {e}")
+    for m in markets:
+        if m["pid"] in lu:
+            m["lu"] = lu[m["pid"]]
+    log(f"lineups: {sum(1 for v in lu.values() if v == 'S')} starters known")
 
     sys.path.insert(0, str(HERE))
     import picks

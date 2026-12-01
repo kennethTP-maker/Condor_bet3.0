@@ -53,9 +53,15 @@ function injTag(pid, status) {
   const note = (pl.inj && pl.inj.note) || st;
   return ` <span class="pv-tag ${st === "Day-To-Day" ? "" : "ko"}" style="font-size:11px" title="${esc(note)}">${st === "Day-To-Day" ? "⚕️ Questionable" : st === "Suspension" ? "🚫 Suspended" : "🚑 Out"}</span>`;
 }
+function roleTag(m) {
+  if (m.lu === "B") return ' <span class="pv-tag ko" style="font-size:11px" title="ESPN lineup: off the bench today">🪑 Bench</span>';
+  if (m.lu === "S" && m.role !== "start") return ' <span class="pv-tag" style="font-size:11px" title="ESPN lineup: starting today">✅ Starter</span>';
+  if (m.role === "mixed" && !m.lu) return ` <span class="pv-tag" style="font-size:11px" title="Started ${m.st5} of his last 5 games: he may come off the bench. Left out of the picks until ESPN confirms him as a starter (around tip-off)">🔄 Role?</span>`;
+  return "";
+}
 function eligible(m) {
   const g = gameOf(m.gid), e = net(m);
-  return g && !started(g) && e != null && e >= MIN_NET && e <= MAX_NET && (m.gp || 0) >= 8 && !(m.missed > 0) && !NEWS.has(m.pid) && !m.inj
+  return g && !started(g) && e != null && e >= MIN_NET && e <= MAX_NET && (m.gp || 0) >= 8 && !(m.missed > 0) && !NEWS.has(m.pid) && !m.inj && m.lu !== "B" && !(m.role === "mixed" && m.lu !== "S")
     && m.ask >= 0.35 && m.ask <= 0.65 && (m.s === "pts" || m.s === "pra");   // backtest vs real prices: cheap props and reb/ast/3PM lost money
 }
 function teamPicks(gid, team) {
@@ -138,7 +144,7 @@ function viewGames(app) {
     const on = started(g);
     return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${gameState(g)} · ${ms.length} props</span></div>
       <div class="panel-b">${on ? `<div class="dim" style="font-size:12px;margin-bottom:6px">${isFinal(g) ? "Finished" : "In progress"}: prices and edges are from before tip-off. Result = the player's stat ${isFinal(g) ? "in the game" : "so far"}.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th><th>Edge</th>${on ? "<th>Result</th>" : "<th>L10</th>"}</tr></thead><tbody>
-        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${injTag(m.pid, m.inj)}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
+        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${injTag(m.pid, m.inj)}${roleTag(m)}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
           ${`<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}${on ? `<td>${resultCell(m, g)}</td>` : `<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td>`}</tr>`).join("")}</tbody></table></div>`
         : `<div class="empty">${on ? "No props were saved before tip-off for this game." : "No Kalshi props for this game yet."}</div>`}</div></section>`;
   };
