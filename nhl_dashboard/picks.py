@@ -100,6 +100,52 @@ def attach_clv(name, plog, now):
         save(name, store)
 
 
+def kalshi_close(ticker, start_iso, api=None):
+    """Last traded Yes price before kick-off (Kalshi trades endpoint), or None."""
+    import os
+    import urllib.parse
+    import urllib.request
+    api = api or os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
+    st = int(datetime.fromisoformat(start_iso.replace("Z", "+00:00") if "T" in start_iso else start_iso + "T00:00:00+00:00").timestamp())
+    url = f"{api}/markets/trades?" + urllib.parse.urlencode({"ticker": ticker, "max_ts": st, "limit": 1})
+    req = urllib.request.Request(url, headers={"User-Agent": "radar-clv/1.0", "Accept": "application/json"})
+    if "workers.dev" in api:
+        req.add_header("Origin", "https://kennethtp-maker.github.io")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            t = (json.loads(r.read().decode()).get("trades") or [None])[0]
+    except Exception:  # noqa: BLE001
+        return None
+    p = t and t.get("yes_price_dollars")
+    return float(p) if p is not None else None
+
+
+def attach_clv_trades(name, now, max_calls=80):
+    """CLV for picks stored with a market ticker (NBA key, NHL 't'): closing = last trade before the start."""
+    store = load(name)
+    now_iso = (now - timedelta(minutes=5)).isoformat()[:16]
+    old = (now - timedelta(days=3)).isoformat()[:16]
+    calls, changed = 0, False
+    for key, pk in store.items():
+        if pk.get("clv") is not None or calls >= max_calls:
+            continue
+        start = pk.get("start") or ""
+        if not start or start[:16] > now_iso or start[:16] < old:
+            continue
+        ticker = pk.get("t") or (key if str(key).startswith("KX") else None)
+        if not ticker:
+            continue
+        calls += 1
+        close = kalshi_close(ticker, start)
+        if close is None or not 0 < close < 1:
+            continue
+        pk["close"] = close
+        pk["clv"] = round(close - pk["ask"], 4)
+        changed = True
+    if changed:
+        save(name, store)
+
+
 def summary(store, recent=60):
     rows = [dict(v, key=k) for k, v in store.items()]
 
@@ -382,15 +428,15 @@ def nhl(out, hh, now):
                         score += 2
                     score += 1.5 if m["gf"] > 1.06 else -1.5 if m["gf"] < 0.94 else 0
                     if not best or score > best[0]:
-                        best = (score, mid, label, p, ask)
+                        best = (score, mid, label, p, ask, km.get("ticker"))
                 if best:
                     cands.append((s, *best))
             cands.sort(key=lambda c: -c[1])
             chosen = cands[:1] + [c for c in cands[1:2] if net_edge(c[4], c[5]) >= MIN_NET]
-            for s, score, mid, label, p, ask in chosen:
+            for s, score, mid, label, p, ask, tick in chosen:
                 add(store, f'{g["id"]}:{s["id"]}:{mid}', at=now.isoformat(timespec="minutes"), start=g.get("start") or g["date"],
                     game=f'{g["away"]} @ {g["home"]}', gid=g["id"], pid=s["id"], label=f'{s["name"]} {label}', market=mid,
-                    p=round(p, 4), ask=ask, edge=round(net_edge(p, ask), 4))
+                    p=round(p, 4), ask=ask, edge=round(net_edge(p, ask), 4), t=tick)
     # settle from game logs
     sk = {s["id"]: s for s in out["skaters"]}
     finished = {gg[8] for t in out["teams"] for gg in t["games"] if len(gg) > 8}
