@@ -16,7 +16,7 @@ def kget(series):
 fee = lambda p: math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100
 norm = lambda s: re.sub(r"[^a-z0-9 ]", "", s.lower().replace("&", "and").replace("st.", "state" if False else "st")).strip()
 now = datetime.now(timezone.utc)
-evs = [v for k, v in L.items() if k != "_kalshi" and v["start"] > now.isoformat()[:19]]
+evs = [v for k, v in L.items() if not k.startswith("_") and v["start"] > now.isoformat()[:19]]
 M = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"]
 rows = []
 for series in sorted({v["series"] for v in evs}):
