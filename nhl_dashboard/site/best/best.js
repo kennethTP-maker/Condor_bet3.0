@@ -23,6 +23,7 @@ let DATA = {}, ITEMS = [], CARDS = [], GEN = null;
 
 function picksOf(src, d) {
   const out = [];
+  if (src.key === "nba") return out;   // NBA Analyst in paper mode since Dec 1 (-30%, beat the close 37%)
   const add = (T, tag) => (T && T.recent ? T.recent : []).forEach((r) => {
     if (r.status !== "open" || !r.start || minsTo(r.start) <= 0 || r.ask == null) return;
     if (src.key === "esoccer" && !r.fire) return;   // eSoccer: only 🔥 (they won ~70%; the rest is close to break-even)
@@ -80,6 +81,7 @@ function viewBets(app) {
 function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How this list is made</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
     <p>It doesn't pick anything new: it gathers the picks each Radar's Analyst has open right now, after that app's own filters (red-flag alerts and timing in eSoccer, injury report in NBA and NHL, edge bands, unreliable players, dead Kalshi markets).</p>
+    <p><b>NBA Analyst:</b> in paper mode since Dec 1 (−30% and it beat the closing price only 37% of the time), so its single picks are not listed here. The NBA legs of the safe parlays use a different rule and stay.</p>
     <p><b>🎯 Safe parlays</b> come from Parlay Radar: NBA legs that cleared their line in 9+ of the last 10 games, until the card pays 2x or 5x.</p>
     <p><b>⭐ Top picks</b> are the ones with 🔥 (signals that historically win 70%+) or 🎯 8+ (an 8–15 pt edge after Kalshi's fee): in the live records they did best. eSoccer only shows 🔥 picks.</p>
     <p><b>Rules that hold everywhere:</b> the same stake every time (${usd(UNIT)}), bet 30+ minutes before the start (later the price has usually adjusted, ⏰), and judge it by weeks, not days.</p></div></section></div>`;
