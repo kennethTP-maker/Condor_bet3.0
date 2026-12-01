@@ -90,7 +90,7 @@ def legs_now(now, elig):
             g = games.get(m["gid"])
             if not g or g["start"][:16] <= now_iso or not m.get("ask"):
                 continue
-            if m.get("missed", 0) > 0 or m.get("gp", 0) < 8 or m["pid"] in news:
+            if m.get("missed", 0) > 0 or m.get("gp", 0) < 8 or m["pid"] in news or m.get("inj"):   # injury report: skip
                 continue
             q, p = m["ask"], m["p"]
             e = p - q - fee(q)
