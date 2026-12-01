@@ -180,6 +180,27 @@ def esports(sport, upcoming, done, now, rel=None):
 
 
 # ------------------------------------------------------------------ underdogs
+def esoccer_dog(m, day_rec):
+    """eSoccer paper test: underdog at 20-35c that is on a good day while the favourite is on a bad day
+    (3+ games today each). Search of 84 filters on 5,781 underdogs (Nov 14-30): won 43% at 32c, +51% / +6%
+    in the two halves. Weak evidence, so it is only tracked."""
+    qa, qb = (m.get("pa") or {}).get("ask"), (m.get("pb") or {}).get("ask")
+    if not qa or not qb or qa == qb or min(m.get("na", 0), m.get("nb", 0)) < 6:
+        return None
+    k = "A" if qa < qb else "B"
+    q = qa if k == "A" else qb
+    if not 0.20 <= q < 0.35:
+        return None
+    dog, fav = (m["a"], m["b"]) if k == "A" else (m["b"], m["a"])
+    dw, dd, dl = day_rec(dog, m["start"])
+    fw, fd, fl = day_rec(fav, m["start"])
+    if dw + dd + dl >= 3 and dw > dl and fw + fd + fl >= 3 and fl > fw:
+        p = m["ma"] if k == "A" else m["mb"]
+        return dict(side=k, label=dog + " wins", p=round(p, 4), ask=q, edge=round(net_edge(p, q), 4),
+                    why=f"{dog} {dw}-{dd}-{dl} today vs {fav} {fw}-{fd}-{fl}")
+    return None
+
+
 def dog_rule(sport, m):
     """The Underdog Analyst's pick for a match, or None. Backtest vs real pre-match Kalshi prices (Nov 2026):
     CS2: underdog at 35-50c with a 5+ pt net edge -> won 52% at 41c, +20% (146 bets, both halves positive).
@@ -209,11 +230,27 @@ def dog_rule(sport, m):
 
 
 def underdogs(sport, upcoming, done, now):
-    if sport not in ("cs2", "ebasketball"):
+    if sport not in ("cs2", "ebasketball", "esoccer"):
         return None
     store = load(sport + "_dog")
+    day_cache = {}
+    if sport == "esoccer":
+        for d in done:
+            dd = us_day(d["start"])
+            for pl, res in ((d["a"], {"A": "W", "T": "D", "B": "L"}[d["res"]]), (d["b"], {"A": "L", "T": "D", "B": "W"}[d["res"]])):
+                day_cache.setdefault((pl, dd), []).append((d["start"], res))
+
+    def day_rec(name, start):
+        rs = [r for t, r in day_cache.get((name, us_day(start)), []) if t < start]
+        return rs.count("W"), rs.count("D"), rs.count("L")
     for m in upcoming:
         if m["start"] <= now.isoformat()[:16]:
+            continue
+        if sport == "esoccer":
+            d = esoccer_dog(m, day_rec)
+            if d:
+                add(store, m["id"], at=now.isoformat(timespec="minutes"), start=m["start"], game=f'{m["a"]} vs {m["b"]}',
+                    market="Win", **d)
             continue
         d = dog_rule(sport, m)
         if d:
@@ -226,7 +263,7 @@ def underdogs(sport, upcoming, done, now):
         elif pk["status"] == "open" and pk["start"] < (now - timedelta(days=2)).isoformat()[:16]:
             pk["status"] = "void"
     save(sport + "_dog", store)
-    return dict(summary(store), paper=sport == "ebasketball")
+    return dict(summary(store), paper=sport in ("ebasketball", "esoccer"))
 
 
 # ------------------------------------------------------------------ NHL

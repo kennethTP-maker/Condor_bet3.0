@@ -664,6 +664,17 @@ function mapsAnalystPanel() {
 }
 /* ---------------- Underdog Analyst (CS2 real, eBasketball paper test) */
 function dogRule(m) {
+  if (SP.key === "esoccer") {   // paper test: 20-35c underdog on a good day vs a favourite on a bad day
+    if (Math.min(m.na ?? 0, m.nb ?? 0) < 6) return null;
+    const qa = m.pa && m.pa.ask, qb = m.pb && m.pb.ask;
+    if (!qa || !qb || qa === qb) return null;
+    const k = qa < qb ? "A" : "B", q = k === "A" ? qa : qb;
+    if (q < 0.2 || q >= 0.35) return null;
+    const dog = k === "A" ? m.a : m.b, fav = k === "A" ? m.b : m.a, dr = dayRecord(dog, m.start), fr = dayRecord(fav, m.start);
+    if (!dr || !fr || dr.n < 3 || fr.n < 3 || !(dr.w > dr.l) || !(fr.l > fr.w)) return null;
+    const p = k === "A" ? m.ma : m.mb;
+    return { k, team: dog, opp: fav, p, q, e: p - q - kfee(q), why: `${dog} ${dr.w}-${dr.d}-${dr.l} today vs ${fav} ${fr.w}-${fr.d}-${fr.l}` };
+  }
   if (!["cs2", "ebasketball"].includes(SP.key) || Math.min(m.na ?? 0, m.nb ?? 0) < 6) return null;
   const qa = m.pa && m.pa.ask, qb = m.pb && m.pb.ask;
   if (!qa || !qb || qa === qb) return null;
@@ -677,8 +688,8 @@ function dogRule(m) {
   return why ? { k, team: k === "A" ? m.a : m.b, opp: k === "A" ? m.b : m.a, p, q, e, why } : null;
 }
 function dogPanel() {
-  if (!["cs2", "ebasketball"].includes(SP.key)) return "";
-  const paper = SP.key === "ebasketball", T = D.dogs;
+  if (!["cs2", "ebasketball", "esoccer"].includes(SP.key)) return "";
+  const paper = SP.key !== "cs2", T = D.dogs;
   const list = upcomingOpen().map((m) => ({ m, d: dogRule(m) })).filter((x) => x.d);
   const money = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2));
   const st = (r) => (r.status === "open" ? `<span class="dim">pending</span>` : r.status === "void" ? `<span class="dim">void</span>` : r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`);
@@ -686,7 +697,9 @@ function dogPanel() {
   const pays = (q) => "$" + (1 / (q + kfee(q))).toFixed(2);
   return `<section class="panel"><div class="panel-h"><h2>🐶 Underdog Analyst${paper ? " · test" : ""}</h2><span class="sub">${paper ? "Paper test only, do not bet yet: few past cases, tracked live first" : "Underdogs at 35–50¢ that our model rates 5+ pts above the price"}</span></div>
   <div class="panel-b" style="display:grid;gap:12px">
-    <div class="dim" style="font-size:12.5px">${paper
+    <div class="dim" style="font-size:12.5px">${SP.key === "esoccer"
+      ? "Rule: underdog at 20–35¢ that is on a good day (more wins than losses today, 3+ games) while the favourite is on a bad day. Search of 84 filters on 5,781 underdogs (Nov 14–30): won 43% at 32¢ (+51% / +6% in the two halves). Weak evidence: tracked first, don't bet yet."
+      : paper
       ? "Rule: underdog at 35–50¢ that our model makes the favourite, or that leads the head-to-head (3+ meetings) with a 3+ pt edge. Past 2 weeks: won 60–67% at ~48¢ (+20–35%), but only 24–47 cases."
       : "Past month: won 52% when Kalshi said 41% (+20% per dollar, 146 bets, positive in both halves). Cheaper underdogs (under 35¢) did not work. These picks often also appear among the value picks above."}</div>
     ${list.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Underdog</th><th>Ours</th><th>Kalshi</th><th>$1 pays</th></tr></thead><tbody>
