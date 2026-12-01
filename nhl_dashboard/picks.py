@@ -423,7 +423,7 @@ def nba_props(markets, upcoming, finals, now):
             per.setdefault(m["pid"], []).append(net_edge(m["p"], m["ask"]))
     news = {pid for pid, es in per.items() if len(es) >= 3 and sorted(es)[len(es) // 2] > 0.10}
     for m in markets:
-        if m["pid"] in news:
+        if m["pid"] in news or m.get("inj"):   # on ESPN's injury report (out, day-to-day, suspended): skip
             continue
         st = starts.get(m["gid"])
         if not st or st[:16] <= now_iso or not m.get("ask") or not 0 < m["ask"] < 1:

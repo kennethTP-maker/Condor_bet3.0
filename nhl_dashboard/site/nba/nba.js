@@ -46,9 +46,16 @@ function computeNews() {
   D.markets.forEach((m) => { const e = net(m); if (e != null) { const a = by.get(m.pid) || []; a.push(e); by.set(m.pid, a); } });
   NEWS = new Set([...by].filter(([, a]) => a.length >= 3 && a.sort((x, y) => x - y)[Math.floor(a.length / 2)] > 0.1).map(([pid]) => pid));
 }
+// ESPN injury report: 🚑 Out / Suspended (red), ⚕️ Day-To-Day (questionable)
+function injTag(pid, status) {
+  const pl = PL[pid] || {}, st = status || (pl.inj && pl.inj.status);
+  if (!st) return "";
+  const note = (pl.inj && pl.inj.note) || st;
+  return ` <span class="pv-tag ${st === "Day-To-Day" ? "" : "ko"}" style="font-size:11px" title="${esc(note)}">${st === "Day-To-Day" ? "⚕️ Questionable" : st === "Suspension" ? "🚫 Suspended" : "🚑 Out"}</span>`;
+}
 function eligible(m) {
   const g = gameOf(m.gid), e = net(m);
-  return g && !started(g) && e != null && e >= MIN_NET && e <= MAX_NET && (m.gp || 0) >= 8 && !(m.missed > 0) && !NEWS.has(m.pid)
+  return g && !started(g) && e != null && e >= MIN_NET && e <= MAX_NET && (m.gp || 0) >= 8 && !(m.missed > 0) && !NEWS.has(m.pid) && !m.inj
     && m.ask >= 0.35 && m.ask <= 0.65 && (m.s === "pts" || m.s === "pra");   // backtest vs real prices: cheap props and reb/ast/3PM lost money
 }
 function teamPicks(gid, team) {
@@ -131,7 +138,7 @@ function viewGames(app) {
     const on = started(g);
     return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${gameState(g)} · ${ms.length} props</span></div>
       <div class="panel-b">${on ? `<div class="dim" style="font-size:12px;margin-bottom:6px">${isFinal(g) ? "Finished" : "In progress"}: prices and edges are from before tip-off. Result = the player's stat ${isFinal(g) ? "in the game" : "so far"}.</div>` : ""}${rows.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Ours</th><th>Kalshi</th><th>Edge</th>${on ? "<th>Result</th>" : "<th>L10</th>"}</tr></thead><tbody>
-        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
+        ${rows.map(({ m, e }) => `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(m.pid)}">${esc(m.name)}</b>${(PL[m.pid] || {}).mpg >= 28 ? ' <span title="Starter (28+ min): data picks more reliable">⭐</span>' : ""}${injTag(m.pid, m.inj)}${m.missed > 0 || NEWS.has(m.pid) ? ` <span title="${m.missed > 0 ? "Missed his team's last games" : "Kalshi prices all his props far below us: probably news (injury, minutes)"}">⚠︎</span>` : ""}<br><span class="dim">${esc(m.team)} · ${m.line}+ ${STAT_SHORT[m.s]}</span></td><td><b>${pct(m.p)}</b></td><td><a href="${esc(m.url)}" target="_blank" rel="noopener">${cents(m.ask)}</a></td>
           ${`<td class="${e == null || e > MAX_NET || NEWS.has(m.pid) || m.missed > 0 ? "dim" : e >= MIN_NET ? "pv-pos" : e <= -0.02 ? "pv-neg" : "dim"}">${e == null ? "–" : (e > 0 ? "+" : "") + Math.round(e * 100)}${e != null && (e > MAX_NET || NEWS.has(m.pid)) ? "?" : ""}</td>`}${on ? `<td>${resultCell(m, g)}</td>` : `<td class="dim">${m.l10[1] ? m.l10[0] + "/" + m.l10[1] : "–"}</td>`}</tr>`).join("")}</tbody></table></div>`
         : `<div class="empty">${on ? "No props were saved before tip-off for this game." : "No Kalshi props for this game yet."}</div>`}</div></section>`;
   };
@@ -220,7 +227,7 @@ function openPlayer(pid) {
   const sh = $("#sheet");
   sh.innerHTML = `
     <div class="sheet-h"><span class="av lg" aria-hidden="true">${esc(p.name.split(" ").map((w) => w[0]).join("").slice(0, 2))}</span>
-      <div><h2 id="sheet-title">${esc(p.name)}</h2><div class="facts"><span>${esc(p.team)}</span><span>${esc(p.pos || "")}</span><span>${p.gp} games</span><span>${p.mpg} min</span>${p.mpg >= 28 ? '<span class="pv-tag ok">⭐ Starter</span>' : ""}${g ? `<span>Next: ${esc(g.away)} @ ${esc(g.home)} · ${tShort(g.start)}</span>` : ""}</div></div>
+      <div><h2 id="sheet-title">${esc(p.name)}</h2><div class="facts"><span>${esc(p.team)}</span><span>${esc(p.pos || "")}</span><span>${p.gp} games</span><span>${p.mpg} min</span>${p.mpg >= 28 ? '<span class="pv-tag ok">⭐ Starter</span>' : ""}${p.inj ? `<span class="pv-tag ${p.inj.status === "Day-To-Day" ? "" : "ko"}" title="${esc(p.inj.note)}">${p.inj.status === "Day-To-Day" ? "⚕️ Questionable" : p.inj.status === "Suspension" ? "🚫 Suspended" : "🚑 Out"}: ${esc(p.inj.note)}</span>` : ""}${g ? `<span>Next: ${esc(g.away)} @ ${esc(g.home)} · ${tShort(g.start)}</span>` : ""}</div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
     <section class="panel"><div class="panel-h"><h3>Season averages</h3></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>PRA</th><th>MIN</th></tr></thead>
       <tbody><tr style="cursor:default"><td><b>${p.avg.pts}</b></td><td>${p.avg.reb}</td><td>${p.avg.ast}</td><td>${p.avg.tpm}</td><td>${p.avg.pra}</td><td>${p.mpg}</td></tr></tbody></table></div></div></section>

@@ -73,6 +73,28 @@ def season_start(today: date) -> date:
 
 
 # ------------------------------------------------------------------ ESPN
+def injuries(log):
+    """ESPN injury report: athlete id -> status ('Out', 'Day-To-Day', 'Suspension') and the short note."""
+    out = {}
+    try:
+        j = get_json(f"{ESPN}/injuries")
+    except Exception as e:  # noqa: BLE001
+        log(f"injuries: {e}")
+        return out
+    for t in j.get("injuries", []):
+        for i in t.get("injuries", []):
+            a = i.get("athlete") or {}
+            pid = None
+            for ln in a.get("links") or []:
+                mm = re.search(r"/id/(\d+)", ln.get("href") or "")
+                if mm:
+                    pid = mm.group(1)
+                    break
+            if pid:
+                out[pid] = dict(status=i.get("status") or "", note=(i.get("shortComment") or "")[:160], date=(i.get("date") or "")[:10])
+    return out
+
+
 def scoreboard(d: date):
     j = get_json(f"{ESPN}/scoreboard?dates={d.strftime('%Y%m%d')}")
     out = []
@@ -500,6 +522,14 @@ def main():
     sys.path.insert(0, str(HERE))
     import picks
     finals = {g["id"]: g for g in cache.values() if g.get("players")}
+    inj = injuries(log)
+    log(f"injury report: {len(inj)} players ({sum(1 for v in inj.values() if v['status'] == 'Out')} out)")
+    for m in markets:
+        if m["pid"] in inj:
+            m["inj"] = inj[m["pid"]]["status"]
+    for p in players:
+        if p["id"] in inj:
+            p["inj"] = inj[p["id"]]
     track = picks.nba_props(markets, upcoming, finals, now)
     log(f"picks: {track['all']}")
 
