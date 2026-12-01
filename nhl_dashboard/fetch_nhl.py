@@ -570,6 +570,30 @@ def main():
         hp.write_text(json.dumps(hh, separators=(",", ":")), encoding="utf-8")
         print(f"OK {hp} ({hp.stat().st_size/1e6:.2f} MB) partidos pbp={hh['games']}", file=sys.stderr)
 
+    # ---- ESPN injury report (Injured Reserve / Out / Day-To-Day / Suspension), matched by name
+    try:
+        import re as _re
+        import unicodedata as _ud
+        _n = lambda s: _re.sub(r"[^a-z]", "", _ud.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower())
+        req = urllib.request.Request("https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries", headers={"User-Agent": "nhl-radar/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            ij = json.loads(r.read().decode())
+        inj = {}
+        for t in ij.get("injuries", []):
+            for i in t.get("injuries", []):
+                nm = (i.get("athlete") or {}).get("displayName")
+                if nm:
+                    inj[_n(nm)] = dict(status=i.get("status") or "", note=(i.get("shortComment") or "")[:160])
+        hit = 0
+        for s in out["skaters"]:
+            v = inj.get(_n(s["name"]))
+            if v:
+                s["inj"] = v
+                hit += 1
+        print(f"injury report: {len(inj)} players, {hit} matched to skaters", file=sys.stderr)
+    except Exception as e:
+        print("injuries error:", e, file=sys.stderr)
+
     # ---- Analyst track record (picks with a Kalshi price, settled from game logs)
     try:
         sys.path.insert(0, str(Path(__file__).parent))

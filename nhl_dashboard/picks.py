@@ -357,7 +357,7 @@ def nhl(out, hh, now):
             gk = (g.get("goalies") or {}).get(side)
             cands = []
             for s in out["skaters"]:
-                if not s["active"] or s["team"] != team or s["gp"] < 8 or not s["log"] or missed(s):
+                if not s["active"] or s["team"] != team or s["gp"] < 8 or not s["log"] or missed(s) or s.get("inj"):
                     continue
                 if (gen - datetime.fromisoformat(s["log"][-1][0] + "T12:00:00+00:00")).days > 12:
                     continue
