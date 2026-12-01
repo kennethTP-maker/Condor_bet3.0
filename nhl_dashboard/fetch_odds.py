@@ -94,8 +94,10 @@ def main():
         active = {s["key"] for s in active if s.get("active")}
     left = None
     meta = log.setdefault("_meta", {})
+    why = {}
     for sport, series in SPORTS.items():
         if sport not in active:
+            why[sport] = "off-season"
             continue
         if not offline:
             try:
@@ -106,11 +108,14 @@ def main():
             mins = [(datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")) - now).total_seconds() / 60 for e in evs]
             mins = [m for m in mins if 0 < m < 36 * 60]
             if not mins:
+                why[sport] = f"no games in 36h ({len(evs)} listed)"
                 continue
             last = meta.get(sport)
             every = 15 if min(mins) <= 180 else 115
             if last and (now - datetime.fromisoformat(last)).total_seconds() / 60 < every:
+                why[sport] = "not due"
                 continue
+            why[sport] = f"bought ({len(mins)} games in 36h)"
             if left is not None and int(float(left)) < MIN_LEFT:
                 print(f"odds: only {left} credits left, stop buying", file=sys.stderr)
                 break
@@ -184,6 +189,7 @@ def main():
     LOG.parent.mkdir(parents=True, exist_ok=True)
     LOG.write_text(json.dumps(log, separators=(",", ":")))
     n = sum(1 for k in log if not k.startswith("_"))
+    print("odds sports: " + "; ".join(f"{k.split('_', 1)[1]}={v}" for k, v in why.items()), file=sys.stderr)
     print(f"OK odds log: {n} games, {len(log['_kalshi'])} Kalshi markets · credits left {left}", file=sys.stderr)
 
 
