@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""
+Sharp-book comparison log: sportsbook moneylines (The Odds API, Pinnacle first) next to Kalshi's game-winner prices.
+
+Every run (each 20 min, GitHub Actions) it stores, for upcoming games:
+  * the bookmakers' h2h odds and the no-vig ("fair") probability from Pinnacle (or the book consensus if Pinnacle is missing)
+  * Kalshi's open game-winner markets of the same league (ask / bid per team)
+Results are added later when Kalshi settles. After a few days this lets us test whether buying on Kalshi when it is
+cheaper than the sharp fair price wins money (the backtest decides before anything is shown as a pick).
+
+Credits: bookmakers listed explicitly cost 1 credit per sport per call (h2h only) -> ~7 sports x 72 runs/day ~ 15k/month.
+Needs the ODDS_API_KEY secret; without it the script does nothing.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).parent
+LOG = HERE / "cache" / "odds_log.json"
+ODDS = "https://api.the-odds-api.com/v4"
+KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
+BOOKS = "pinnacle,lowvig,betonlineag,fanduel,draftkings,betmgm"
+SPORTS = {  # The Odds API sport key -> Kalshi game-winner series
+    "basketball_nba": "KXNBAGAME",
+    "icehockey_nhl": "KXNHLGAME",
+    "basketball_ncaab": "KXNCAAMBGAME",
+    "americanfootball_nfl": "KXNFLGAME",
+    "americanfootball_ncaaf": "KXNCAAFGAME",
+    "soccer_epl": "KXEPLGAME",
+    "soccer_spain_la_liga": "KXLALIGAGAME",
+}
+
+
+def get(url, headers=None, tries=3):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "radar-odds/1.0", "Accept": "application/json", **(headers or {})})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                return json.loads(r.read().decode()), dict(r.headers)
+        except Exception as e:  # noqa: BLE001
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
+
+
+def fair(outcomes):
+    """No-vig probabilities from decimal odds."""
+    inv = {o["name"]: 1 / o["price"] for o in outcomes if o.get("price")}
+    s = sum(inv.values())
+    return {k: round(v / s, 4) for k, v in inv.items()} if s else {}
+
+
+def main():
+    key = os.environ.get("ODDS_API_KEY", "").strip()
+    if not key:
+        print("odds: no ODDS_API_KEY, skipped", file=sys.stderr)
+        return
+    now = datetime.now(timezone.utc)
+    try:
+        log = json.loads(LOG.read_text()) if LOG.exists() else {}
+    except Exception:  # noqa: BLE001
+        log = {}
+    active, _ = get(f"{ODDS}/sports?" + urllib.parse.urlencode({"apiKey": key}))   # free call
+    active = {s["key"] for s in active if s.get("active")}
+    left = None
+    for sport, series in SPORTS.items():
+        if sport not in active:
+            continue
+        try:
+            data, hdr = get(f"{ODDS}/sports/{sport}/odds?" + urllib.parse.urlencode(
+                {"apiKey": key, "bookmakers": BOOKS, "markets": "h2h", "oddsFormat": "decimal"}))
+            left = hdr.get("x-requests-remaining") or hdr.get("X-Requests-Remaining") or left
+        except Exception as e:  # noqa: BLE001
+            print(f"odds {sport}: {e}", file=sys.stderr)
+            continue
+        for ev in data:
+            if ev["commence_time"][:16] <= now.isoformat()[:16]:
+                continue
+            books = {}
+            for b in ev.get("bookmakers", []):
+                for m in b.get("markets", []):
+                    if m["key"] == "h2h":
+                        books[b["key"]] = {o["name"]: o["price"] for o in m["outcomes"]}
+            if not books:
+                continue
+            sharp = "pinnacle" if "pinnacle" in books else None
+            fp = fair([{"name": k, "price": v} for k, v in books[sharp].items()]) if sharp else {}
+            if not fp:   # consensus of the books' no-vig probabilities
+                acc = {}
+                for o in books.values():
+                    for k, v in fair([{"name": a, "price": b} for a, b in o.items()]).items():
+                        acc.setdefault(k, []).append(v)
+                fp = {k: round(sum(v) / len(v), 4) for k, v in acc.items()}
+            e = log.setdefault(ev["id"], dict(sport=sport, series=series, start=ev["commence_time"], home=ev["home_team"],
+                                              away=ev["away_team"], first=None))
+            snap = dict(t=now.isoformat(timespec="minutes"), fair=fp, src=sharp or "consensus", books=books)
+            if not e.get("first"):
+                e["first"] = snap
+            e["last"] = snap   # the last snapshot before the start = closing sharp line
+        # Kalshi game-winner markets of the same league (open)
+        try:
+            ks, cur = [], None
+            for _ in range(5):
+                q = {"series_ticker": series, "status": "open", "limit": 1000}
+                if cur:
+                    q["cursor"] = cur
+                d, _ = get(f"{KALSHI}/markets?" + urllib.parse.urlencode(q))
+                ks += d.get("markets", [])
+                cur = d.get("cursor")
+                if not cur:
+                    break
+            kal = log.setdefault("_kalshi", {})
+            for m in ks:
+                k = kal.setdefault(m["ticker"], dict(series=series, ev=m["event_ticker"], team=m.get("yes_sub_title") or m.get("title"),
+                                                     title=m.get("title"), close=m.get("close_time"), snaps=[]))
+                snap = [now.isoformat(timespec="minutes"), m.get("yes_ask_dollars"), m.get("yes_bid_dollars")]
+                if not k["snaps"] or k["snaps"][-1][1:] != snap[1:]:
+                    k["snaps"] = (k["snaps"] + [snap])[-40:]
+        except Exception as e:  # noqa: BLE001
+            print(f"kalshi {series}: {e}", file=sys.stderr)
+    # keep 30 days
+    cut = (now - timedelta(days=30)).isoformat()[:16]
+    log = {k: v for k, v in log.items() if k == "_kalshi" or v.get("start", "")[:16] >= cut}
+    log["_kalshi"] = {k: v for k, v in log.get("_kalshi", {}).items() if (v.get("close") or "9")[:16] >= cut}
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    LOG.write_text(json.dumps(log, separators=(",", ":")))
+    n = sum(1 for k in log if k != "_kalshi")
+    print(f"OK odds log: {n} games, {len(log['_kalshi'])} Kalshi markets · credits left {left}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
