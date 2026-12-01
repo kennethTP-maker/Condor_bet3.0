@@ -10,6 +10,7 @@ cheaper than the sharp fair price wins money (the backtest decides before anythi
 
 Credits: bookmakers listed explicitly cost 1 credit per sport per call (h2h only) -> ~7 sports x 72 runs/day ~ 15k/month.
 Needs the ODDS_API_KEY secret; without it the script does nothing.
+Tests: `python fetch_odds.py --offline` replays the saved copies in cache/odds_raw (no API calls, no credits).
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 LOG = HERE / "cache" / "odds_log.json"
+RAW = HERE / "cache" / "odds_raw"   # copy of the last API answer per sport (tests/simulations use it: 0 credits)
 ODDS = "https://api.the-odds-api.com/v4"
 KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 BOOKS = "pinnacle,lowvig,betonlineag,fanduel,draftkings,betmgm"
@@ -58,8 +60,9 @@ def fair(outcomes):
 
 
 def main():
+    offline = "--offline" in sys.argv or os.environ.get("ODDS_OFFLINE") == "1"
     key = os.environ.get("ODDS_API_KEY", "").strip()
-    if not key:
+    if not key and not offline:
         print("odds: no ODDS_API_KEY, skipped", file=sys.stderr)
         return
     now = datetime.now(timezone.utc)
@@ -67,16 +70,24 @@ def main():
         log = json.loads(LOG.read_text()) if LOG.exists() else {}
     except Exception:  # noqa: BLE001
         log = {}
-    active, _ = get(f"{ODDS}/sports?" + urllib.parse.urlencode({"apiKey": key}))   # free call
-    active = {s["key"] for s in active if s.get("active")}
+    if offline:   # re-use the saved answers, no API calls, no credits
+        active = {f.stem for f in RAW.glob("*.json")}
+    else:
+        active, _ = get(f"{ODDS}/sports?" + urllib.parse.urlencode({"apiKey": key}))   # free call
+        active = {s["key"] for s in active if s.get("active")}
     left = None
     for sport, series in SPORTS.items():
         if sport not in active:
             continue
         try:
-            data, hdr = get(f"{ODDS}/sports/{sport}/odds?" + urllib.parse.urlencode(
-                {"apiKey": key, "bookmakers": BOOKS, "markets": "h2h", "oddsFormat": "decimal"}))
-            left = hdr.get("x-requests-remaining") or hdr.get("X-Requests-Remaining") or left
+            if offline:
+                data = json.loads((RAW / f"{sport}.json").read_text())["data"]
+            else:
+                data, hdr = get(f"{ODDS}/sports/{sport}/odds?" + urllib.parse.urlencode(
+                    {"apiKey": key, "bookmakers": BOOKS, "markets": "h2h", "oddsFormat": "decimal"}))
+                left = hdr.get("x-requests-remaining") or hdr.get("X-Requests-Remaining") or left
+                RAW.mkdir(parents=True, exist_ok=True)
+                (RAW / f"{sport}.json").write_text(json.dumps(dict(t=now.isoformat(timespec="minutes"), data=data), separators=(",", ":")))
         except Exception as e:  # noqa: BLE001
             print(f"odds {sport}: {e}", file=sys.stderr)
             continue
@@ -105,6 +116,8 @@ def main():
                 e["first"] = snap
             e["last"] = snap   # the last snapshot before the start = closing sharp line
         # Kalshi game-winner markets of the same league (open)
+        if offline:
+            continue
         try:
             ks, cur = [], None
             for _ in range(5):
@@ -129,6 +142,9 @@ def main():
     cut = (now - timedelta(days=30)).isoformat()[:16]
     log = {k: v for k, v in log.items() if k == "_kalshi" or v.get("start", "")[:16] >= cut}
     log["_kalshi"] = {k: v for k, v in log.get("_kalshi", {}).items() if (v.get("close") or "9")[:16] >= cut}
+    if offline:
+        print(f"offline test OK: {sum(1 for k in log if k != '_kalshi')} games (log not written)", file=sys.stderr)
+        return
     LOG.parent.mkdir(parents=True, exist_ok=True)
     LOG.write_text(json.dumps(log, separators=(",", ":")))
     n = sum(1 for k in log if k != "_kalshi")
