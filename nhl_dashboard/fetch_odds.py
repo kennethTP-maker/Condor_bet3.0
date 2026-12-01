@@ -8,7 +8,7 @@ Every run (each 20 min, GitHub Actions) it stores, for upcoming games:
 Results are added later when Kalshi settles. After a few days this lets us test whether buying on Kalshi when it is
 cheaper than the sharp fair price wins money (the backtest decides before anything is shown as a pick).
 
-Credits: bookmakers listed explicitly cost 1 credit per sport per call (h2h only) -> ~7 sports x 72 runs/day ~ 15k/month.
+Credits: 1 per sport per odds call (h2h, bookmakers listed). The free /events list gates the calls (see SPORTS below).
 Needs the ODDS_API_KEY secret; without it the script does nothing.
 Tests: `python fetch_odds.py --offline` replays the saved copies in cache/odds_raw (no API calls, no credits).
 """
@@ -33,11 +33,28 @@ SPORTS = {  # The Odds API sport key -> Kalshi game-winner series
     "basketball_nba": "KXNBAGAME",
     "icehockey_nhl": "KXNHLGAME",
     "basketball_ncaab": "KXNCAAMBGAME",
+    "basketball_wncaab": "KXNCAAWBGAME",
+    "basketball_euroleague": "KXEUROLEAGUEGAME",
     "americanfootball_nfl": "KXNFLGAME",
     "americanfootball_ncaaf": "KXNCAAFGAME",
     "soccer_epl": "KXEPLGAME",
     "soccer_spain_la_liga": "KXLALIGAGAME",
+    "soccer_uefa_champs_league": "KXUCLGAME",
+    "soccer_uefa_europa_league": "KXUELGAME",
+    "soccer_italy_serie_a": "KXSERIEAGAME",
+    "soccer_germany_bundesliga": "KXBUNDESLIGAGAME",
+    "soccer_france_ligue_one": "KXLIGUE1GAME",
+    "soccer_efl_champ": "KXEFLCHAMPIONSHIPGAME",
+    "soccer_netherlands_eredivisie": "KXEREDIVISIEGAME",
+    "soccer_portugal_primeira_liga": "KXLIGAPORTUGALGAME",
+    "soccer_mexico_ligamx": "KXLIGAMXGAME",
+    "icehockey_sweden_hockey_league": "KXSHLGAME",
+    "mma_mixed_martial_arts": "KXUFCFIGHT",
+    "boxing_boxing": "KXBOXING",
 }
+# credit budget: the /events list is free, so odds (1 credit) are only bought for sports with games in the next 36 h:
+# every run (20 min) when a game starts within 3 h, every 2 h otherwise. Stops buying below MIN_LEFT credits.
+MIN_LEFT = 1500
 
 
 def get(url, headers=None, tries=3):
@@ -76,9 +93,27 @@ def main():
         active, _ = get(f"{ODDS}/sports?" + urllib.parse.urlencode({"apiKey": key}))   # free call
         active = {s["key"] for s in active if s.get("active")}
     left = None
+    meta = log.setdefault("_meta", {})
     for sport, series in SPORTS.items():
         if sport not in active:
             continue
+        if not offline:
+            try:
+                evs, _ = get(f"{ODDS}/sports/{sport}/events?" + urllib.parse.urlencode({"apiKey": key}))   # free call
+            except Exception as e:  # noqa: BLE001
+                print(f"events {sport}: {e}", file=sys.stderr)
+                continue
+            mins = [(datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00")) - now).total_seconds() / 60 for e in evs]
+            mins = [m for m in mins if 0 < m < 36 * 60]
+            if not mins:
+                continue
+            last = meta.get(sport)
+            every = 15 if min(mins) <= 180 else 115
+            if last and (now - datetime.fromisoformat(last)).total_seconds() / 60 < every:
+                continue
+            if left is not None and int(float(left)) < MIN_LEFT:
+                print(f"odds: only {left} credits left, stop buying", file=sys.stderr)
+                break
         try:
             if offline:
                 data = json.loads((RAW / f"{sport}.json").read_text())["data"]
@@ -86,6 +121,7 @@ def main():
                 data, hdr = get(f"{ODDS}/sports/{sport}/odds?" + urllib.parse.urlencode(
                     {"apiKey": key, "bookmakers": BOOKS, "markets": "h2h", "oddsFormat": "decimal"}))
                 left = hdr.get("x-requests-remaining") or hdr.get("X-Requests-Remaining") or left
+                meta[sport] = now.isoformat(timespec="minutes")
                 RAW.mkdir(parents=True, exist_ok=True)
                 (RAW / f"{sport}.json").write_text(json.dumps(dict(t=now.isoformat(timespec="minutes"), data=data), separators=(",", ":")))
         except Exception as e:  # noqa: BLE001
@@ -140,14 +176,14 @@ def main():
             print(f"kalshi {series}: {e}", file=sys.stderr)
     # keep 30 days
     cut = (now - timedelta(days=30)).isoformat()[:16]
-    log = {k: v for k, v in log.items() if k == "_kalshi" or v.get("start", "")[:16] >= cut}
+    log = {k: v for k, v in log.items() if k in ("_kalshi", "_meta") or v.get("start", "")[:16] >= cut}
     log["_kalshi"] = {k: v for k, v in log.get("_kalshi", {}).items() if (v.get("close") or "9")[:16] >= cut}
     if offline:
-        print(f"offline test OK: {sum(1 for k in log if k != '_kalshi')} games (log not written)", file=sys.stderr)
+        print(f"offline test OK: {sum(1 for k in log if not k.startswith('_'))} games (log not written)", file=sys.stderr)
         return
     LOG.parent.mkdir(parents=True, exist_ok=True)
     LOG.write_text(json.dumps(log, separators=(",", ":")))
-    n = sum(1 for k in log if k != "_kalshi")
+    n = sum(1 for k in log if not k.startswith("_"))
     print(f"OK odds log: {n} games, {len(log['_kalshi'])} Kalshi markets · credits left {left}", file=sys.stderr)
 
 
