@@ -4,7 +4,7 @@ Phone alerts (ntfy.sh) for the Analyst picks that fit the entry rules that have 
   * eSoccer 🔥 picks bought at 65-75c (16/18 won, +28%), 30 min - 6 h before the start
   * NHL picks under 35c (+14% over 64), 30 min - 6 h before the start (picks made 6 h+ early lost -37%)
   * CS2 picks at 45-65c (+32%, few picks), starting within 24 h
-Each pick is sent once. Needs the NTFY_TOPIC secret (the topic the phone's ntfy app subscribes to); without it, does nothing.
+Each pick is sent once, and only while Kalshi's live price is still at or under the max price (else it waits). Needs the NTFY_TOPIC secret (the topic the phone's ntfy app subscribes to); without it, does nothing.
 `python notify.py --dry` prints what would be sent.
 """
 from __future__ import annotations
@@ -40,6 +40,33 @@ def max_price(p, hi):
 
 
 SLUG = {"esoccer": ("kxesoccergame", "esoccer-game"), "cs2": ("kxcs2game", "counter-strike-2-game")}
+
+
+KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
+
+
+def live_ask(key, pk):
+    """Kalshi's Yes ask right now for the pick's side, or None."""
+    import urllib.parse
+    try:
+        if pk.get("t"):   # NHL: the market ticker
+            url = f"{KALSHI}/markets/{pk['t']}"
+        else:             # eSports: the event ticker; pick the market whose team matches the pick
+            url = f"{KALSHI}/markets?" + urllib.parse.urlencode({"event_ticker": key})
+        req = urllib.request.Request(url, headers={"User-Agent": "radar-notify/1.0", "Accept": "application/json"})
+        if "workers.dev" in url:
+            req.add_header("Origin", "https://kennethtp-maker.github.io")
+        d = json.loads(urllib.request.urlopen(req, timeout=20).read().decode())
+    except Exception:  # noqa: BLE001
+        return None
+    ms = d.get("markets") or [d.get("market") or {}]
+    if not pk.get("t"):
+        name = pk["label"].rsplit(" wins", 1)[0].strip().lower()
+        ms = [m for m in ms if name and name in (m.get("yes_sub_title") or "").lower()]
+    if len(ms) != 1 or ms[0].get("status") not in ("active", "open", None):
+        return None
+    a = ms[0].get("yes_ask_dollars")
+    return float(a) if a not in (None, "") else None
 
 
 def parse(iso):
@@ -80,9 +107,11 @@ def main():
             start_mx = (parse(pk["start"]) - timedelta(hours=6)).strftime("%H:%M")
             title = f"{icon} {name}: {pk['label']}"
             top = max_price(pk["p"], hi)
-            if top < round(pk["ask"] * 100):
+            now_ask = live_ask(key, pk)
+            # only when Kalshi's price right now is still at or under the max: otherwise wait (checked again every 20 min)
+            if now_ask is None or round(now_ask * 100) > top or now_ask < lo:
                 continue
-            body = (f"Entra hasta {top}¢ (el analista la vio a {round(pk['ask'] * 100)}¢). Si está más cara, no entres\n"
+            body = (f"Precio ahora: {round(now_ask * 100)}¢ · entra hasta {top}¢. Si ya está más cara, no entres\n"
                     f"{pk.get('game', '')} · empieza {start_mx} (hora centro MX), en {int(mins)} min\n"
                     f"Nuestro modelo: {round(pk['p'] * 100)}% · apuesta fija $5")
             if dry:
