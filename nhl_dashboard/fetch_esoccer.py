@@ -870,6 +870,8 @@ def main():
 
     sys.path.insert(0, str(HERE))
     import picks
+    picks.attach_clv(args.sport, plog, now)
+    picks.attach_clv(args.sport + "_dog", plog, now)
     track = picks.esports(args.sport, up, done, now, params.get("reliability"))
     dog_track = picks.underdogs(args.sport, up, done, now)
     print(f"picks: {track['all']}", file=sys.stderr)
