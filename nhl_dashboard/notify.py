@@ -92,6 +92,14 @@ def main():
         sent = {}
     n = 0
     day = (now - timedelta(hours=5)).date().isoformat()   # the user's day (UTC-5)
+    # eSports: each match's teams and tournament, as Kalshi names them (the same two players can meet twice in a row)
+    games = {}
+    for sp in ("esoccer", "cs2"):
+        try:
+            for u in json.loads((HERE / "site" / sp / "data" / f"{sp}.json").read_text()).get("upcoming", []):
+                games[u["id"]] = u
+        except Exception:  # noqa: BLE001
+            pass
     for store, name, icon, (lo, hi), (m0, m1), fire_only, app, cap in RULES:
         try:
             picks = json.loads((HERE / "cache" / f"picks_{store}.json").read_text())
@@ -117,8 +125,14 @@ def main():
             # only when Kalshi's price right now is still at or under the max: otherwise wait (checked again every 20 min)
             if now_ask is None or round(now_ask * 100) > top or now_ask < lo:
                 continue
+            g = games.get(key) or {}
+            who = pk.get("game", "")
+            if g.get("ta") and g.get("tb") and g["ta"] != g.get("a"):
+                who = f'{g["ta"]} ({g["a"]}) vs {g["tb"]} ({g["b"]})'
+            if g.get("tour") and g["tour"] != "?":
+                who += f' · {g["tour"]}'
             body = (f"Precio ahora: {round(now_ask * 100)}¢ · entra hasta {top}¢. Si ya está más cara, no entres\n"
-                    f"{pk.get('game', '')} · empieza {start_mx} (tu hora), en {int(mins)} min\n"
+                    f"{who} · empieza {start_mx} (tu hora), en {int(mins)} min\n"
                     f"Nuestro modelo: {round(pk['p'] * 100)}% · apuesta fija $5")
             if dry:
                 print(title, "|", body.replace("\n", " | "), "|", link)
