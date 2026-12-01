@@ -68,6 +68,38 @@ def settle(store, key, won):
     p.update(status="settled", won=bool(won), pnl=round(profit_per_dollar(p["ask"], won), 4))
 
 
+def clv_stats(rs):
+    """Closing line value: the closing price (last quote before kick-off) minus the price when the pick was made.
+    Positive = the market moved our way after the pick, the main sign of a real edge long before profits show it."""
+    c = [r["clv"] for r in rs if r.get("clv") is not None]
+    if not c:
+        return dict(clvN=0, clvAvg=None, clvBeat=None)
+    return dict(clvN=len(c), clvAvg=round(sum(c) / len(c), 4), clvBeat=round(sum(1 for x in c if x > 0) / len(c), 4),
+                clvSame=round(sum(1 for x in c if x == 0) / len(c), 4))
+
+
+def attach_clv(name, plog, now):
+    """Give every started pick its closing price from the pre-match price log (sport's *_prices.json)."""
+    store = load(name)
+    now_iso = now.isoformat()[:16]
+    changed = False
+    for key, pk in store.items():
+        if pk.get("clv") is not None or pk["start"][:16] > now_iso or key not in plog:
+            continue
+        side = {"A": "pa", "B": "pb", "T": "pt"}.get(pk.get("side"))
+        q = (plog[key].get(side) or {}) if side else {}
+        ask, bid = q.get("ask"), q.get("bid")
+        if ask is None or not 0 < ask < 1:
+            continue
+        # the mid of the closing quote: the ask alone is biased when the spread widens right before kick-off
+        close = round((ask + bid) / 2, 4) if bid is not None and 0 <= bid < ask else ask
+        pk["close"] = close
+        pk["clv"] = round(close - pk["ask"], 4)
+        changed = True
+    if changed:
+        save(name, store)
+
+
 def summary(store, recent=60):
     rows = list(store.values())
 
@@ -78,7 +110,8 @@ def summary(store, recent=60):
                     wins=sum(1 for r in s if r["won"]), hit=round(sum(1 for r in s if r["won"]) / n, 4) if n else None,
                     avgProb=round(sum(r["p"] for r in s) / n, 4) if n else None,
                     avgPrice=round(sum(r["ask"] for r in s) / n, 4) if n else None,
-                    pnl=round(sum(r["pnl"] for r in s), 3), roi=round(sum(r["pnl"] for r in s) / n, 4) if n else None)
+                    pnl=round(sum(r["pnl"] for r in s), 3), roi=round(sum(r["pnl"] for r in s) / n, 4) if n else None,
+                    **clv_stats(rs))
 
     by = {k: agg([r for r in rows if r["rating"] == k]) for k in ("Strong", "Good", "Moderate")}
     markets = sorted({r["market"] for r in rows})
@@ -92,7 +125,7 @@ def summary(store, recent=60):
         x[0] += 1
         x[1] += 1 if r["won"] else 0
     return dict(since=first, all=agg(rows), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
-                recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line")} for r in last_rows])
+                recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line", "close", "clv")} for r in last_rows])
 
 
 # ------------------------------------------------------------------ eSports
