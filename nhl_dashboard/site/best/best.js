@@ -1,0 +1,111 @@
+/* Best Bets Today: the picks each Radar's Analyst has open right now, plus the Parlay Radar's safe cards, in one list.
+   Nothing is recomputed here: every app already filters its own picks (alerts, injuries, edges, timing). */
+"use strict";
+const UNIT = 5;
+const SRC = [
+  { key: "parlays", url: "../parlays/data/parlays.json" },
+  { key: "esoccer", url: "../esoccer/data/esoccer.json", icon: "⚽", name: "eSoccer", app: "../esoccer/#analyst" },
+  { key: "ebasketball", url: "../ebasketball/data/ebasketball.json", icon: "🏀", name: "eBasketball", app: "../ebasketball/#analyst" },
+  { key: "cs2", url: "../cs2/data/cs2.json", icon: "🔫", name: "CS2", app: "../cs2/#analyst" },
+  { key: "nhl", url: "../data/nhl.json", icon: "🏒", name: "NHL", app: "../#analyst" },
+  { key: "nba", url: "../nba/data/nba.json", icon: "🏀", name: "NBA", app: "../nba/#analyst" },
+];
+const VIEWS = ["bets", "how"];
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const cents = (x) => (x == null ? "–" : Math.round(x * 100) + "¢");
+const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
+const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
+const tShort = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+const minsTo = (iso) => (new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").getTime() - Date.now()) / 60000;
+let DATA = {}, ITEMS = [], CARDS = [], GEN = null;
+
+function picksOf(src, d) {
+  const out = [];
+  const add = (T, tag) => (T && T.recent ? T.recent : []).forEach((r) => {
+    if (r.status !== "open" || !r.start || minsTo(r.start) <= 0 || r.ask == null) return;
+    if (src.key === "esoccer" && !r.fire) return;   // eSoccer: only 🔥 (they won ~70%; the rest is close to break-even)
+    let link = src.app;
+    if (["esoccer", "ebasketball", "cs2"].includes(src.key) && d.sport && r.key) link = `https://kalshi.com/markets/${d.sport.series.toLowerCase()}/${d.sport.kslug}/${String(r.key).toLowerCase()}`;
+    if (src.key === "nba" && d.markets && r.key) { const m = d.markets.find((x) => x.t === r.key); if (m && m.url) link = m.url; }
+    out.push({ src, r, tag, link, edge: r.edge, mult: 1 / (r.ask + kfee(r.ask)) });
+  });
+  add(d.picks, null);
+  if (src.key === "cs2" && d.dogs && !d.dogs.paper) add(d.dogs, "🐶 Underdog");
+  return out;
+}
+async function load() {
+  const res = await Promise.all(SRC.map((s) => fetch(s.url + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  DATA = {}; ITEMS = []; CARDS = [];
+  SRC.forEach((s, i) => { if (res[i]) DATA[s.key] = res[i]; });
+  SRC.filter((s) => s.key !== "parlays").forEach((s) => { if (DATA[s.key]) ITEMS.push(...picksOf(s, DATA[s.key])); });
+  // the same pick can come from an Analyst and its Underdog list: keep one row, with both tags
+  const seen = new Map();
+  ITEMS = ITEMS.filter((x) => { const k = x.src.key + "|" + x.r.label + "|" + x.r.start; const o = seen.get(k); if (o) { o.tag = o.tag || x.tag; return false; } seen.set(k, x); return true; });
+  ITEMS.sort((a, b) => a.r.start.localeCompare(b.r.start));
+  const P = DATA.parlays;
+  if (P) CARDS = (P.cards || []).filter((c) => c.kind === "safe" && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
+  GEN = SRC.map((s) => DATA[s.key] && DATA[s.key].generatedAt).filter(Boolean).sort().pop();
+}
+function itemRow(x) {
+  const r = x.r, m = minsTo(r.start);
+  const tags = [];
+  if (r.fire) tags.push('<span class="rt rt-strong">🔥</span>');
+  if (x.edge != null && x.edge >= 0.08 && x.edge <= 0.15) tags.push('<span class="rt rt-strong">🎯 8+</span>');
+  if (x.tag) tags.push(`<span class="rt rt-good">${esc(x.tag)}</span>`);
+  if (m < 30) tags.push('<span class="pv-tag ko" title="Under 30 min to start: the price has usually adjusted already">⏰ Late</span>');
+  return `<tr style="cursor:default"><td class="l">${x.src.icon} <b>${esc(r.label)}</b> ${tags.join(" ")}<br><span class="dim">${esc(x.src.name)} · ${esc(r.game || "")} · ${tShort(r.start)}${m < 120 ? ` (in ${Math.round(m)} min)` : ""}</span></td>
+    <td><b>${pct(r.p)}</b></td><td><a href="${esc(x.link)}" target="_blank" rel="noopener">${cents(r.ask)}</a></td><td><b>${usd(UNIT * x.mult)}</b></td></tr>`;
+}
+function cardBlock(c) {
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">🎯 Safe parlay · ${c.target}x</div><div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
+    <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${usd(UNIT * c.mult)}</b></span></div>
+    <div class="dim" style="font-size:12.5px;line-height:1.6">${c.legs.map((l) => `🏀 <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a> @${Math.round(l.q * 100)}¢${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]}` : ""}`).join("<br>")}</div>
+    <div class="dim" style="font-size:12px">Add these legs in Kalshi → Combos. Past days: the 2x won ~60%, the 5x ~30–50%.</div></article>`;
+}
+function viewBets(app) {
+  const top = ITEMS.filter((x) => x.r.fire || (x.edge >= 0.08 && x.edge <= 0.15));
+  const rest = ITEMS.filter((x) => !top.includes(x));
+  const table = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Ours</th><th>Kalshi</th><th>${usd(UNIT)} pays</th></tr></thead><tbody>${v.map(itemRow).join("")}</tbody></table></div>`;
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays</h2><span class="sub">From Parlay Radar · many very likely NBA legs · the 2x wins most often</span></div>
+      <div class="panel-b"><div class="ana-top">${CARDS.map(cardBlock).join("") || `<div class="empty">No safe parlay right now: they fill in as Kalshi opens game-day NBA props.</div>`}</div></div></section>
+    <section class="panel"><div class="panel-h"><h2>⭐ Top picks</h2><span class="sub">🔥 or 🎯 8+ · the picks that did best in each app's record · bet ${usd(UNIT)} each, 30+ min before the start</span></div>
+      <div class="panel-b">${top.length ? table(top) : `<div class="empty">No top pick open right now.</div>`}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Other Analyst picks</h2><span class="sub">Still have an edge on price, but weaker signals</span></div>
+      <div class="panel-b">${rest.length ? table(rest) : `<div class="empty">None right now.</div>`}</div></section>
+    <p class="dim" style="font-size:12px">${ITEMS.length} open picks from ${Object.keys(DATA).length - (DATA.parlays ? 1 : 0)} apps · prices are a snapshot: tap the price to see Kalshi's live one before betting.</p></div>`;
+}
+function viewHow(app) {
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How this list is made</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
+    <p>It doesn't pick anything new: it gathers the picks each Radar's Analyst has open right now, after that app's own filters (red-flag alerts and timing in eSoccer, injury report in NBA and NHL, edge bands, unreliable players, dead Kalshi markets).</p>
+    <p><b>🎯 Safe parlays</b> come from Parlay Radar: NBA legs that cleared their line in 9+ of the last 10 games, until the card pays 2x or 5x.</p>
+    <p><b>⭐ Top picks</b> are the ones with 🔥 (signals that historically win 70%+) or 🎯 8+ (an 8–15 pt edge after Kalshi's fee): in the live records they did best. eSoccer only shows 🔥 picks.</p>
+    <p><b>Rules that hold everywhere:</b> the same stake every time (${usd(UNIT)}), bet 30+ minutes before the start (later the price has usually adjusted, ⏰), and judge it by weeks, not days.</p></div></section></div>`;
+}
+function route() {
+  let v = (location.hash || "#bets").slice(1); if (!VIEWS.includes(v)) v = "bets";
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  ({ bets: viewBets, how: viewHow })[v]($("#app"));
+}
+const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
+async function checkCodeVersion() {
+  if (!CODE_V) return;
+  try { const html = await (await fetch(location.pathname + "?cv=" + Date.now(), { cache: "no-store" })).text(); const v = (html.match(/best\.js\?v=([A-Za-z0-9]+)/) || [])[1]; if (v && v !== CODE_V) location.reload(); } catch (e) { /* offline */ }
+}
+async function boot() {
+  try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the picks.</div></div>`; return; }
+  $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button>
+    <span><span class="live-dot" aria-hidden="true"></span>Updated <b>${GEN ? new Date(GEN).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "–"}</b></span>
+    <span><a class="nhl-link" href="../parlays/">Parlay Radar ↗</a></span><span><a class="nhl-link" href="../">NHL ↗</a></span><span><a class="nhl-link" href="../nba/">NBA ↗</a></span><span><a class="nhl-link" href="../esoccer/">eSoccer ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 ↗</a></span>
+    <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
+  $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
+  $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); route(); } catch (e) { /* keep */ } });
+  window.addEventListener("hashchange", route);
+  route(); checkCodeVersion();
+  setInterval(async () => { if (!document.hidden) { try { await load(); route(); } catch (e) { /* keep */ } } }, 3 * 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkCodeVersion(); load().then(route).catch(() => {}); } });
+}
+try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+boot();

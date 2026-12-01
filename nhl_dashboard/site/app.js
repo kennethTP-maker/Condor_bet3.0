@@ -157,6 +157,7 @@ async function boot() {
     <span><a class="nhl-link" href="cs2/">CS2 Radar ↗</a></span>
     <span><a class="nhl-link" href="nba/">NBA Radar ↗</a></span>
     <span><a class="nhl-link" href="parlays/">Parlay Radar ↗</a></span>
+    <span><a class="nhl-link" href="best/">⭐ Best Bets ↗</a></span>
     <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", toggleTheme);
   window.addEventListener("hashchange", route);
@@ -433,7 +434,7 @@ function drawPlayers() {
   $("#pg-prev").disabled = state.page === 0;
   $("#pg-next").disabled = state.page >= pages - 1;
   $("#pl-tbl tbody").innerHTML = slice.length ? slice.map((s) => `<tr data-p="${s.id}">
-    <td class="l"><span class="pl">${avatar(s, "sm")}<b>${esc(s.name)}</b>${kLink(s.team)}${s.active ? "" : ' <span class="dim">(inactive)</span>'}${missedGames(s) ? ` <span class="miss-dot" title="His team played ${missedGames(s)} game(s) without him">⚠ ${missedGames(s)}</span>` : ""}</span></td>
+    <td class="l"><span class="pl">${avatar(s, "sm")}<b>${esc(s.name)}</b>${kLink(s.team)}${injTag(s)}${s.active ? "" : ' <span class="dim">(inactive)</span>'}${missedGames(s) ? ` <span class="miss-dot" title="His team played ${missedGames(s)} game(s) without him">⚠ ${missedGames(s)}</span>` : ""}</span></td>
     <td class="l">${teamBadge(s.team)}</td><td class="l">${POS[s.pos] || s.pos}</td>
     <td>${s.gp}</td><td>${s.g}</td><td>${s.a}</td><td><b>${s.p}</b></td><td>${f2(s.ptsPg)}</td><td>${s.sog}</td><td>${pct(s.shPct)}</td>
     <td>${mmss(s.toi)}</td><td class="${s.pm > 0 ? "pos" : s.pm < 0 ? "neg" : ""}">${s.pm > 0 ? "+" : ""}${s.pm}</td><td>${s.ppp}</td><td>${s.hit}</td><td>${s.blk}</td>
@@ -679,7 +680,7 @@ function openPlayer(id) {
   const toi10 = L.slice(-10).reduce((a, r) => a + r[7], 0) / Math.max(1, Math.min(10, L.length));
   openModal(`
     <div class="sheet-h">${avatar(s, "lg")}
-      <div><h2 id="sheet-title">${esc(s.name)}</h2>
+      <div><h2 id="sheet-title">${esc(s.name)}</h2>${s.inj ? `<div style="margin:4px 0">${injTag(s)} <span class="dim" style="font-size:12px">${esc(s.inj.note)}</span></div>` : ""}
         <div class="facts">${teamBadge(s.team, true)} <span>#${s.num ?? "–"}</span>${nhlLink(`https://www.nhl.com/player/${s.id}`, "NHL.com profile")}${kLink(s.team)}<span>${POS[s.pos] || s.pos}</span><span>${s.age ? s.age + " yrs" : ""}</span><span>${s.shoots ? "Shoots " + (s.shoots === "L" ? "L" : "R") : ""}</span>${chip(s.form)}${missedBadge(s)}</div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
 
@@ -791,7 +792,7 @@ function openTeam(ab) {
     <section class="panel"><div class="panel-h"><h3>Goals for and against per game</h3></div><div class="panel-b"><div class="chart-box short"><canvas id="m-gfga"></canvas></div></div></section>
     <section class="panel"><div class="panel-h"><h3>Roster by Strength</h3><span class="sub">${roster.length} skaters · ${gls.length} goalies</span></div>
       <div class="panel-b"><div class="tlist">${roster.map((s) => `<button class="trow" data-p="${s.id}" type="button" style="grid-template-columns:28px minmax(0,1fr) auto auto">${avatar(s, "sm")}
-        <span><div class="nm">${esc(s.name)} <span class="dim">${POS[s.pos] || s.pos}</span></div><div class="sub">${s.gp} GP · ${s.g}G ${s.a}A ${s.p}P · L5 ${s.l5.p}P</div></span>${chip(s.form)}<span class="num" style="width:34px;text-align:right;font-weight:700">${s.power != null ? Math.round(s.power) : "–"}</span></button>`).join("")}
+        <span><div class="nm">${esc(s.name)} <span class="dim">${POS[s.pos] || s.pos}</span>${injTag(s)}</div><div class="sub">${s.gp} GP · ${s.g}G ${s.a}A ${s.p}P · L5 ${s.l5.p}P</div></span>${chip(s.form)}<span class="num" style="width:34px;text-align:right;font-weight:700">${s.power != null ? Math.round(s.power) : "–"}</span></button>`).join("")}
       ${gls.map((g) => `<button class="trow" data-g="${g.id}" type="button" style="grid-template-columns:28px minmax(0,1fr) auto auto">${avatar(g, "sm")}<span><div class="nm">${esc(g.name)} <span class="dim">G</span></div><div class="sub">${g.gp} GP · SV% ${f3(g.svPct)} · GSAA ${sgn(g.gsaa, 1)}</div></span>${chip(g.form)}<span class="num" style="width:34px;text-align:right;font-weight:700">${g.power != null ? Math.round(g.power) : "–"}</span></button>`).join("")}</div></div></section>
   `, () => {
     candleChart($("#m-candle"), t.candles, { bucket: modalCharts, yLabel: "Points above .500", fmt: (v) => String(Math.round(v)) });
@@ -1224,7 +1225,7 @@ function rating(x) {
 }
 
 function teamPicks(team, opp, g) {
-  const cands = activeSk().filter((s) => s.team === team && s.gp >= 8 && s.log.length && missedGames(s) === 0 && daysSince(s.log[s.log.length - 1][0]) <= 12)
+  const cands = activeSk().filter((s) => s.team === team && s.gp >= 8 && s.log.length && missedGames(s) === 0 && daysSince(s.log[s.log.length - 1][0]) <= 12 && !s.inj)
     .map((s) => analyzePlayer(s, g, opp)).filter(Boolean).sort((a, b) => b.score - a.score);
   if (!cands.length) return [];
   const picks = [cands[0]];
@@ -1233,6 +1234,12 @@ function teamPicks(team, opp, g) {
   return picks;
 }
 
+// ESPN injury report tag (the Analyst skips these players)
+function injTag(s) {
+  if (!s || !s.inj) return "";
+  const st = s.inj.status, q = st === "Day-To-Day";
+  return ` <span class="pv-tag ${q ? "" : "ko"}" style="font-size:11px" title="${esc(s.inj.note || st)}">${q ? "⚕️ Questionable" : st === "Suspension" ? "🚫 Suspended" : st === "Injured Reserve" ? "🚑 IR" : "🚑 Out"}</span>`;
+}
 function pickCard(x) {
   const [rl, rc] = rating(x);
   return `<article class="pickc" data-p="${x.s.id}">
