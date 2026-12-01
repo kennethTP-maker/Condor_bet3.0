@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Phone alerts (ntfy.sh) for the Analyst picks that fit the entry rules that have worked so far (Dec 1 review of settled picks):
-  * eSoccer 🔥 picks bought at 65-75c (16/18 won, +28%), 30 min - 6 h before the start
+  * eSoccer 🔥 picks once Kalshi's real market opens, 10-35 min before the start (first real price 30-10 min before: +23%)
   * NHL picks under 35c (+14% over 64), 30 min - 6 h before the start (picks made 6 h+ early lost -37%)
   * CS2 picks at 45-65c (+32%, few picks), starting within 24 h
 Each pick is sent once, and only while Kalshi's live price is still at or under the max price (else it waits). Needs the NTFY_TOPIC secret (the topic the phone's ntfy app subscribes to); without it, does nothing.
@@ -20,7 +20,9 @@ HERE = Path(__file__).parent
 SENT = HERE / "cache" / "notified.json"
 APP = "https://kennethtp-maker.github.io/Condor_bet3.0/"
 RULES = [  # (store, app name, icon, price range, minutes before the start, 🔥 only, link to the app, max alerts per day)
-    ("esoccer", "eSoccer", "⚽", (0.65, 0.75), (30, 360), True, APP + "esoccer/#analyst", 99),
+    # eSoccer: Kalshi's book is empty (1-contract quotes) until ~10-30 min before; trades on 🔥 picks at the first real
+    # price 30-10 min before won +23% (n=28), after 10 min only +2% (Dec 1 check of 120 picks' trades)
+    ("esoccer", "eSoccer", "⚽", (0.40, 0.80), (10, 35), True, APP + "esoccer/#analyst", 99),
     ("nhl", "NHL", "🏒", (0.0, 0.35), (30, 360), False, APP + "#analyst", 3),
     ("cs2", "CS2", "🔫", (0.45, 0.65), (30, 1440), False, APP + "cs2/#analyst", 99),
 ]
@@ -65,8 +67,12 @@ def live_ask(key, pk):
         ms = [m for m in ms if name and name in (m.get("yes_sub_title") or "").lower()]
     if len(ms) != 1 or ms[0].get("status") not in ("active", "open", None):
         return None
-    a = ms[0].get("yes_ask_dollars")
-    return float(a) if a not in (None, "") else None
+    a, size = ms[0].get("yes_ask_dollars"), ms[0].get("yes_ask_size_fp")
+    if a in (None, ""):
+        return None
+    if size not in (None, "") and float(size) * float(a) < 5:   # not even $5 for sale at that price: no real market yet
+        return None
+    return float(a)
 
 
 def parse(iso):
