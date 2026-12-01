@@ -389,13 +389,45 @@ def main():
             c.update(status="settled", won=any(r is True for r in res))
         elif c["first"] < (now - timedelta(days=3)).isoformat()[:16]:
             c["status"] = "void"
+    # closing line value of each card: product of the legs' closing prices vs the card price when it was saved
+    sys.path.insert(0, str(HERE))
+    import picks as P_
+    cs2_log = load(HERE / "cache" / "cs2_prices.json") or {}
+    calls = 0
+    old = (now - timedelta(days=3)).isoformat()[:16]
+    for key, c in store.items():
+        if c.get("clv") is not None or c["kind"] == "test" or c["first"][:16] > (now - timedelta(minutes=5)).isoformat()[:16] or c["first"][:16] < old:
+            continue
+        closes = []
+        for l in c["legs"]:
+            if l["start"][:16] > (now - timedelta(minutes=5)).isoformat()[:16]:
+                closes = None
+                break
+            if l["sport"] == "CS2":
+                q = (cs2_log.get(l["ev"]) or {}).get("pa" if l["settle"].get("side") == "A" else "pb") or {}
+                cl = round((q["ask"] + q["bid"]) / 2, 4) if q.get("ask") and q.get("bid") is not None else q.get("ask")
+            elif calls < 60:
+                calls += 1
+                cl = P_.kalshi_close(l["t"], l["start"])
+            else:
+                cl = None
+            if cl is None or not 0 < cl < 1:
+                closes = None
+                break
+            closes.append(cl)
+        if closes:
+            c["close"] = round(math.prod(closes), 4)
+            c["clv"] = round(c["close"] - c["price"], 4)
     STORE.write_text(json.dumps(store, separators=(",", ":")))
 
     def agg(rows):
         s = [r for r in rows if r["status"] == "settled"]
         w = [r for r in s if r["won"]]
         return dict(cards=len(rows), settled=len(s), won=len(w), open=sum(1 for r in rows if r["status"] == "open"),
-                    pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2))   # singles: mult already includes the fee
+                    pnl=round(sum((r["mult"] if r["won"] else 0) - 1 for r in s), 2),
+                    clvN=sum(1 for r in rows if r.get("clv") is not None),
+                    clvBeat=(round(sum(1 for r in rows if (r.get("clv") or 0) > 0) / max(1, sum(1 for r in rows if r.get("clv") is not None)), 3)
+                             if any(r.get("clv") is not None for r in rows) else None))   # singles: mult already includes the fee
     rows = list(store.values())
     track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe2", "safe5", "safe10", "single1", "solo1", "value5", "value10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])

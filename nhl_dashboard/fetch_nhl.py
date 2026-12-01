@@ -598,6 +598,7 @@ def main():
     try:
         sys.path.insert(0, str(Path(__file__).parent))
         import picks
+        picks.attach_clv_trades("nhl", datetime.now(timezone.utc))
         out["picks"] = picks.nhl(out, hh if caches else None, datetime.now(timezone.utc))
         print(f"picks: {out['picks']['all']}", file=sys.stderr)
     except Exception as e:

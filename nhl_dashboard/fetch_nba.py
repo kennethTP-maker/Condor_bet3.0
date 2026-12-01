@@ -530,6 +530,7 @@ def main():
     for p in players:
         if p["id"] in inj:
             p["inj"] = inj[p["id"]]
+    picks.attach_clv_trades("nba", now)
     track = picks.nba_props(markets, upcoming, finals, now)
     log(f"picks: {track['all']}")
 
