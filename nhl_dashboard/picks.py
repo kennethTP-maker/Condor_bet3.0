@@ -84,15 +84,17 @@ def attach_clv(name, plog, now):
     now_iso = now.isoformat()[:16]
     changed = False
     for key, pk in store.items():
-        if pk.get("clv") is not None or pk["start"][:16] > now_iso or key not in plog:
+        if (pk.get("clv") is not None and pk.get("clv_v") == 2) or pk["start"][:16] > now_iso or key not in plog:
             continue
         side = {"A": "pa", "B": "pb", "T": "pt"}.get(pk.get("side"))
         q = (plog[key].get(side) or {}) if side else {}
         ask, bid = q.get("ask"), q.get("bid")
-        if ask is None or not 0 < ask < 1:
+        if ask is None or not 0 < ask < 0.99:   # 99c = nobody selling: no closing price
             continue
-        # the mid of the closing quote: the ask alone is biased when the spread widens right before kick-off
-        close = round((ask + bid) / 2, 4) if bid is not None and 0 <= bid < ask else ask
+        # the mid of the closing quote (the ask alone is biased when the spread widens right before kick-off), but only
+        # with a real bid: an empty bid (0) halved the mid (CS2 Fortress: 18c "close" while it traded 36-44c)
+        close = round((ask + bid) / 2, 4) if bid and 0 < bid < ask else ask
+        pk["clv_v"] = 2
         pk["close"] = close
         pk["clv"] = round(close - pk["ask"], 4)
         changed = True
