@@ -102,6 +102,7 @@ def legs_now(now, elig):
             label = f'{m["name"]} {m["line"]}+ {nba["model"]["labels"].get(m["s"], m["s"])}'
             base = dict(sport="NBA", t=m["t"], ev=m["ev"], game=f'{g["away"]} @ {g["home"]}', gid=m["gid"], start=g["start"],
                         label=label, p=round(p, 4), q=q, edge=round(e, 4), url=m["url"], player=m["pid"], combo=m["ev"] in elig,
+                        role=m.get("role"), st5=m.get("st5"),
                         settle=dict(kind="nba", gid=m["gid"], pid=m["pid"], stat=m["s"], line=m["line"]))
             # how often he cleared this line in his last 10 games (backtest Nov 20-29, 6,361 priced props:
             # safe legs 8+/10 won 80% vs 74% for all; value 10x without the filter went 0 for 27)
@@ -239,7 +240,7 @@ def build(legs, kind, target, n_cards=3, max_legs=12):
     return cards
 
 
-def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15):
+def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15, out_kind="safe"):
     """Many very likely legs up to the target: the best edge first, one leg per player, at most 2 per game."""
     pool = sorted([l for l in legs if l["kind"] == "safe" and l["edge"] >= min_edge], key=lambda l: (-l["edge"], -l["p"]))
     used, cards = set(), []
@@ -257,7 +258,7 @@ def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15):
         if not card or prod > 1 / target:
             break
         used.update(l["t"] for l in card)
-        cards.append(dict(kind="safe", target=target, legs=card, price=round(prod, 4), mult=round(1 / prod, 1),
+        cards.append(dict(kind=out_kind, target=target, legs=card, price=round(prod, 4), mult=round(1 / prod, 1),
                           prob=round(math.prod(l["p"] for l in card), 4), first=min(l["start"] for l in card)))
     return cards
 
@@ -355,6 +356,10 @@ def main():
                 pair_src.append(l)
                 seen_p.add(l["player"])
     cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build_safe(combo_legs, 2) + build_safe(combo_legs, 5) + build_safe(combo_legs, 10, min_edge=0.02) + build(combo_legs, "test", 5)
+    # 🟢 starters-only safe cards: the same safe legs, only players who started all of their last 5 games
+    # (303 games: 9/10 props hit ~85% for steady starters vs ~80% for steady bench players)
+    starters = [l for l in combo_legs if l["sport"] == "NBA" and l.get("role") == "start"]
+    cards += build_safe(starters, 2, out_kind="starter") + build_safe(starters, 5, out_kind="starter")
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}
@@ -433,7 +438,7 @@ def main():
                     clvBeat=(round(sum(1 for r in rows if (r.get("clv") or 0) > 0) / max(1, sum(1 for r in rows if r.get("clv") is not None)), 3)
                              if any(r.get("clv") is not None for r in rows) else None))   # singles: mult already includes the fee
     rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe2", "safe5", "safe10", "single1", "solo1", "value5", "value10", "test5")}
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe2", "safe5", "safe10", "starter2", "starter5", "single1", "solo1", "value5", "value10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
     recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
     recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
