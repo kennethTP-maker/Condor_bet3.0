@@ -90,6 +90,8 @@ def main():
         sent = json.loads(SENT.read_text())
     except Exception:  # noqa: BLE001
         sent = {}
+    # the first eSoccer alerts (Dec 1, 20:23 UTC) went out early, without the live-price check: let those picks alert again
+    sent = {k: v for k, v in sent.items() if not (k.startswith("KXESOCCERGAME") and v < "2026-12-01T20:45")}
     n = 0
     day = (now - timedelta(hours=5)).date().isoformat()   # the user's day (UTC-5)
     # eSports: each match's teams and tournament, as Kalshi names them (the same two players can meet twice in a row)
