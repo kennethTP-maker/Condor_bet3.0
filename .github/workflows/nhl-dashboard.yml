@@ -55,6 +55,12 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         continue-on-error: true
 
+      - name: Avisos al celular (ntfy)
+        run: python nhl_dashboard/notify.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        continue-on-error: true
+
       - name: Guardar datos en el repositorio
         run: |
           git config user.name "nhl-radar-bot"
