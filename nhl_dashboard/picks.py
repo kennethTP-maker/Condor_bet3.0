@@ -478,6 +478,8 @@ def nba_props(markets, upcoming, finals, now):
         # 3+ pts after the fee; an edge over 15 pts usually means news the model cannot see (injury, minutes)
         if e < MIN_NET or e > 0.15 or m.get("gp", 0) < 8 or m.get("missed", 0) > 0:
             continue
+        if m.get("lu") == "B" or (m.get("role") == "mixed" and m.get("lu") != "S"):
+            continue  # off the bench today, or a player who goes in and out of the lineup (until ESPN confirms he starts)
         if not 0.35 <= m["ask"] <= 0.65:
             continue  # backtest vs real prices (Nov 25-28): props under 35c lost, 35-65c won
         if m["s"] not in ("pts", "pra"):

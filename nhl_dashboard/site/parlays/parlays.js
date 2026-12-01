@@ -27,6 +27,14 @@ const UNIT = 5;   // stake per bet / per card, in dollars
 const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
 const payout = (mult) => usd(UNIT * mult);
 let D = null, BT = null;
+function luTag(l) {
+  if (!l || l.sport !== "NBA" || !D) return "";
+  const lu = (D.lineup || {})[l.player], st5 = (D.roles || {})[l.player];
+  if (lu === "B") return ' <span class="pv-tag ko" style="font-size:11px" title="ESPN lineup: he comes off the bench today. Props hit ~79% off the bench vs ~85% starting">🪑 Bench</span>';
+  if (lu === "S") return ' <span class="pv-tag" style="font-size:11px" title="ESPN lineup: starting today">✅ Starter</span>';
+  if (st5 != null) return ` <span class="pv-tag" style="font-size:11px" title="Started ${st5} of his last 5 games: he may come off the bench. ESPN confirms the starters around tip-off">🔄 Role?</span>`;
+  return "";
+}
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
@@ -40,7 +48,7 @@ function card(c) {
       <div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${payout(c.mult)}</b></span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
     <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>${c.kind === "test" ? "Pattern" : "Ours"}</th><th>Kalshi</th></tr></thead><tbody>
-      ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
+      ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
     </tbody></table></div>
     ${c.kind === "test" ? `<div class="neg" style="font-size:12px"><b>Test card: do not bet.</b> These legs come from price patterns, not from our models, and are being checked live first.</div>` : ""}
     <div class="dim" style="font-size:12px">To place it: open Kalshi → Combos, and add these ${c.legs.length} legs (each link opens its market). ${SIM[k]}</div>
@@ -49,7 +57,7 @@ function card(c) {
 function singlesBlock(cs, k) {
   if (!cs.length) return `<div class="empty">${k === "solo1" ? "No strong picks outside Kalshi's combos right now." : "No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min)."}</div>`;
   return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>${usd(UNIT)} pays</th></tr></thead><tbody>
-    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
+    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
   </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Bet ${usd(UNIT)} on each (fee included in the payout). Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
 }
 function startedPanel() {
@@ -59,7 +67,7 @@ function startedPanel() {
   const state = (c) => (c.status === "settled" ? (c.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>') : c.status === "void" ? '<span class="dim">void</span>' : '<span class="kal-live">● playing</span>');
   return `<section class="panel"><div class="panel-h"><h2>Already started: how they're going</h2><span class="sub">The cards saved in the record (first 3 of each type per day) · they stay here until the night's games are over</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Now</th></tr></thead><tbody>
-    ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td><td class="l">${state(c)}</td></tr>`).join("")}
+    ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)}${luTag(l)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td><td class="l">${state(c)}</td></tr>`).join("")}
     </tbody></table></div></div></section>`;
 }
 function viewCards(app) {
@@ -107,6 +115,7 @@ function viewMethod(app) {
     <p>🎯 <b>Safe 5x (optional):</b> NBA player props priced 60–92¢ where our model gives at least the price (8+ games, no recent absences, starters first). Few past cards, so treat it as secondary. Safe 10x was retired: favourites never reach 10x.</p>
     <p><b>Not used:</b> NHL legs (as parlays they lost every past card) and legs under 35¢ (across ~6,300 settled Kalshi markets they lose 12–17%).</p>
     <p>🧪 <b>Test (paper only):</b> we checked ~6,300 settled Kalshi markets in 21 sports and leagues. Kalshi prices are accurate almost everywhere; only three price patterns beat it in both halves of the period: tennis underdogs at 35–50¢ (+9%), UFC favourites at 50–65¢ (+17%) and soccer teams to win at 50–65¢ (+5%). They are tracked here first; they only become real cards if the live record confirms them.</p>
+    <p>🪑 <b>Lineup check (NBA):</b> players who went in and out of the starting five (1–4 starts in their last 5) are left out of the cards until ESPN confirms them as starters around tip-off; confirmed bench players are always left out. In 303 games, mixed-role players came off the bench 41–78% of the time, and a 9/10 prop hit ~85% when the player started vs ~79% off the bench. Tags on legs: ✅ Starter, 🪑 Bench, 🔄 Role? (not confirmed yet).</p>
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
     <p>${SHOW.map((k) => esc(KIND[k].name + ": " + SIM[k])).join("<br>")}</p></div></section></div>`;
