@@ -56,14 +56,15 @@ async function dispatch(env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    // every minute: Kalshi bets -> Discord; at :00/:20/:40 also rebuild the site data
+    // at :00/:20/:40: rebuild the site data
     if (event.cron === "*/20 * * * *") ctx.waitUntil(dispatch(env));
     // every 2 minutes: phone alerts for every app once Kalshi's live price is at or under the max (alerts.js)
     if (event.cron === "*/2 * * * *") ctx.waitUntil(checkAlerts(env).catch(async function (e) {
       try { if (env.STATUS) await env.STATUS.put("alerts-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
     }));
-    if (event.cron === "* * * * *") ctx.waitUntil(checkBets(env).catch(async function (e) {
-      if (env.STATUS) await env.STATUS.put("last-bets-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) }));
+    // Kalshi bets -> Discord every 2 minutes (the old 1-minute schedule is gone)
+    if (event.cron === "*/2 * * * *") ctx.waitUntil(checkBets(env).catch(async function (e) {
+      try { if (env.STATUS) await env.STATUS.put("last-bets-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
     }));
   },
 

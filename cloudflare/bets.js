@@ -230,6 +230,13 @@ async function confidence(ticker, side, priceC, d) {
   } catch (e) { return null; }
 }
 
+// Resumed on Dec 2 (2:15 pm, the user's time) without replaying the bets made while paused: buys before RESUME_FROM are
+// skipped and the old open bets are forgotten (no WIN/LOSS for them). Messages start at START_AFTER, when KV's daily
+// write limit resets (it was used up on Dec 2; without saving its state the bot could post a bet twice). Bets made in
+// between are posted then.
+var RESUME_FROM = 1796238966;                  // 2026-12-02 19:16 UTC
+var START_AFTER = Date.parse("2026-12-03T00:05:00Z");
+
 function cap(c) { return c ? c.charAt(0).toUpperCase() + c.slice(1) : "N/A"; }
 
 export async function checkBets(env) {
@@ -237,9 +244,14 @@ export async function checkBets(env) {
   if (!env.DISCORD_WEBHOOK) return connectionCheck(env);
   // pause switch: KV key "bets-paused" = "1" stops every Discord message (delete the key to resume)
   if (await env.STATUS.get("bets-paused")) return "paused";
+  if (Date.now() < START_AFTER) return "waiting for " + new Date(START_AFTER).toISOString();
   var raw = await env.STATUS.get("bets-state");
   var st = raw ? JSON.parse(raw) : null;
   var nowS = Math.floor(Date.now() / 1000);
+  if (st && st.cursor < RESUME_FROM) {   // paused before: skip what was bought meanwhile, forget the old open bets
+    st.cursor = RESUME_FROM;
+    Object.keys(st.pending).forEach(function (t) { if (st.pending[t].at < RESUME_FROM) delete st.pending[t]; });
+  }
   if (!st) {  // first run: start from now, do not replay old bets
     await env.STATUS.put("bets-state", JSON.stringify({ cursor: nowS, pending: {} }));
     return "initialised";

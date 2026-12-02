@@ -21,7 +21,7 @@ var RULES = [
   { sport: "nhl", name: "NHL", icon: "🏒", data: "data/nhl.json", win: [30, 360], lo: 0.0, hi: 0.35, fire: false, cap: 3,
     link: null, app: BASE + "#analyst", every: 6 }
 ];
-var MAX_KALSHI = 30;   // Kalshi calls per run (the Worker allows 50 subrequests)
+var MAX_KALSHI = 22;   // Kalshi calls per run (50 subrequests per run, shared with the Discord bets check)
 
 function fee(p) { return Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100; }
 function maxPrice(p, hi) {
