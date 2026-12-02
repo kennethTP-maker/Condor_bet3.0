@@ -112,7 +112,10 @@ def legs_now(now, elig):
             base["l10ok5"], base["l10ok8"] = hit10 >= 0.5, hit10 >= 0.8
             # safe: favourite the model confirms (p >= price) that cleared the line in 9+ of his last 10 games.
             # Backtest Nov 20-29: 5x cards of these legs won ~50% (both halves), 10x cards ~33%, vs 11-32% / 11-14% for value cards
-            if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.9:
+            # assists by players under 26 min a game (bench bigs like Oso Ighodaro, Dec 1) depend on the coach keeping them in:
+            # one such leg sank 7 of the 8 safe cards that day, so they are not safe legs
+            low_min_ast = m["s"] == "ast" and (pl.get("mpg") or 0) < 26
+            if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.9 and not low_min_ast:
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
             # value (points / PRA): starters (28+ min), 25-45c, edge 5-12. Train/test search over 95 rules (Nov 20-29):
             # the only NBA rule that held in both halves (+20% / +10%); the old 35-65c / 8-15 / 5+/10 rule went +19% / -11%
@@ -240,14 +243,19 @@ def build(legs, kind, target, n_cards=3, max_legs=12):
     return cards
 
 
-def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15, out_kind="safe"):
-    """Many very likely legs up to the target: the best edge first, one leg per player, at most 2 per game."""
+MAX_CARDS_PER_PLAYER = 2   # across all safe / starters cards of a run: one bad leg can't sink every card (Dec 1: Oso in 7 of 8)
+
+
+def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15, out_kind="safe", expo=None):
+    """Many very likely legs up to the target: the best edge first, one leg per player, at most 2 per game.
+    `expo` (shared between calls) counts the cards each player is already in, at most MAX_CARDS_PER_PLAYER."""
+    expo = {} if expo is None else expo
     pool = sorted([l for l in legs if l["kind"] == "safe" and l["edge"] >= min_edge], key=lambda l: (-l["edge"], -l["p"]))
-    used, cards = set(), []
+    used, cards, in_tier = set(), [], set()   # in_tier: a player goes in only one card of this tier
     for _ in range(n_cards):
         card, prod, players, per_game = [], 1.0, set(), {}
         for l in pool:
-            if l["t"] in used or l["player"] in players or per_game.get(l["gid"], 0) >= 2:
+            if l["t"] in used or l["player"] in players or l["player"] in in_tier or per_game.get(l["gid"], 0) >= 2 or expo.get(l["player"], 0) >= MAX_CARDS_PER_PLAYER:
                 continue
             card.append(l)
             prod *= l["q"]
@@ -258,6 +266,9 @@ def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15, out_kind="saf
         if not card or prod > 1 / target:
             break
         used.update(l["t"] for l in card)
+        for l in card:
+            expo[l["player"]] = expo.get(l["player"], 0) + 1
+            in_tier.add(l["player"])
         cards.append(dict(kind=out_kind, target=target, legs=card, price=round(prod, 4), mult=round(1 / prod, 1),
                           prob=round(math.prod(l["p"] for l in card), 4), first=min(l["start"] for l in card)))
     return cards
@@ -355,11 +366,13 @@ def main():
             if l["player"] not in seen_p:
                 pair_src.append(l)
                 seen_p.add(l["player"])
-    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build_safe(combo_legs, 2) + build_safe(combo_legs, 5) + build_safe(combo_legs, 10, min_edge=0.02) + build(combo_legs, "test", 5)
+    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build(combo_legs, "test", 5)
+    expo = {}   # cards per player across the safe and starters cards
+    cards += build_safe(combo_legs, 2, expo=expo) + build_safe(combo_legs, 5, expo=expo) + build_safe(combo_legs, 10, min_edge=0.02, expo=expo)
     # 🟢 starters-only safe cards: the same safe legs, only players who started all of their last 5 games
     # (303 games: 9/10 props hit ~85% for steady starters vs ~80% for steady bench players)
     starters = [l for l in combo_legs if l["sport"] == "NBA" and l.get("role") == "start"]
-    cards += build_safe(starters, 2, out_kind="starter") + build_safe(starters, 5, out_kind="starter")
+    cards += build_safe(starters, 2, out_kind="starter", expo=expo) + build_safe(starters, 5, out_kind="starter", expo=expo)
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}

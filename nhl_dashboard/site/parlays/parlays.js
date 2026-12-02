@@ -14,7 +14,7 @@ const KIND = {
   test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["safe2", "starter2", "safe5", "starter5", "safe10", "single1", "solo1", "value5", "value10", "test5"];
+const SHOW = ["safe2", "starter2", "safe5", "starter5", "safe10", "single1", "solo1", "value5", "value10"];   // test5 (0-9 by Dec 2) is still tracked, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
