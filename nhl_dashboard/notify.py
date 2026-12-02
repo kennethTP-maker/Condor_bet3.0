@@ -4,6 +4,7 @@ Phone alerts (ntfy.sh) for the Analyst picks that fit the entry rules that have 
   * eSoccer 🔥 picks once Kalshi's real market opens, 10-35 min before the start (first real price 30-10 min before: +23%)
   * NHL picks under 35c (+14% over 64), 30 min - 6 h before the start (picks made 6 h+ early lost -37%)
   * CS2 picks at 45-65c (+32%, few picks), starting within 24 h
+  * eBasketball 🔥 picks at 40-80c, 15 min - 3 h before the start (+23% / +7%, Dec 2 review)
 Each pick is sent once, and only while Kalshi's live price is still at or under the max price (else it waits). Needs the NTFY_TOPIC secret (the topic the phone's ntfy app subscribes to); without it, does nothing.
 `python notify.py --dry` prints what would be sent.
 """
@@ -25,6 +26,9 @@ RULES = [  # (store, app name, icon, price range, minutes before the start, 🔥
     # eSoccer moved to the Cloudflare Worker (cloudflare/alerts.js): it checks every 2 min, the market opens ~9 min before
     ("nhl", "NHL", "🏒", (0.0, 0.35), (30, 360), False, APP + "#analyst", 3),
     ("cs2", "CS2", "🔫", (0.45, 0.65), (30, 1440), False, APP + "cs2/#analyst", 99),
+    # eBasketball 🔥 only (Dec 2 review, real Kalshi trades): 34 picks, won 74%, +23% / +7% in the two halves, 94% could
+    # be bought at the shown price (picks come 45-160 min before the start). The rest of eBasketball lost -11%.
+    ("ebasketball", "eBasketball", "🏀", (0.40, 0.80), (15, 180), True, APP + "ebasketball/#analyst", 99),
 ]
 MIN_EDGE = 0.03   # the most to pay: our probability minus Kalshi's fee minus 3 pts
 
@@ -41,7 +45,8 @@ def max_price(p, hi):
     return c
 
 
-SLUG = {"esoccer": ("kxesoccergame", "esoccer-game"), "cs2": ("kxcs2game", "counter-strike-2-game")}
+SLUG = {"esoccer": ("kxesoccergame", "esoccer-game"), "cs2": ("kxcs2game", "counter-strike-2-game"),
+        "ebasketball": ("kxebasketballgame", "ebasketball-game")}
 
 
 KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
@@ -96,7 +101,7 @@ def main():
     day = (now - timedelta(hours=5)).date().isoformat()   # the user's day (UTC-5)
     # eSports: each match's teams and tournament, as Kalshi names them (the same two players can meet twice in a row)
     games = {}
-    for sp in ("esoccer", "cs2"):
+    for sp in ("esoccer", "cs2", "ebasketball"):
         try:
             for u in json.loads((HERE / "site" / sp / "data" / f"{sp}.json").read_text()).get("upcoming", []):
                 games[u["id"]] = u
