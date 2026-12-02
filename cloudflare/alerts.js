@@ -2,12 +2,13 @@
 // Kalshi's eSoccer books only get real size ~5-30 min before kick-off (median first trade: 9 min before), which the
 // 20-minute site rebuild kept missing. This reads the Analyst's open 🔥 picks from the site data and alerts once per
 // pick, as soon as Kalshi sells at least $5 at or under our max price (our probability - fee - 3 pts, 40-80c).
-// When the book opens above the max (up to 12c over), a "limit order" alert goes out first (Dec 1: one pick traded at 64c
-// minutes after the book showed 80c); if the price later drops to the max, the normal "enter now" alert follows.
+// Besides the Analyst's picks, every 🔥 match on the Matches tab (any player) is watched: Nov 26 - Dec 2, 🔥 matches that
+// were not picks, bought at the first trade at or under the max 35-3 min before: 24 bets, won 71% at 61c, +15%.
+// (A limit order at the max was tried for one night and dropped: it fills at the max, ~+3%.)
 // Secret NTFY_TOPIC (the phone's ntfy topic); KV STATUS keeps which picks were already sent.
 var SITE = "https://kennethtp-maker.github.io/Condor_bet3.0/esoccer/data/esoccer.json";
 var KAPI = "https://api.elections.kalshi.com/trade-api/v2/markets?event_ticker=";
-var LO = 0.40, HI = 0.80, MIN_EDGE = 0.03, WIN = [3, 35], OVER = 0.12;   // minutes before the start
+var LO = 0.40, HI = 0.80, MIN_EDGE = 0.03, WIN = [3, 35];   // minutes before the start
 
 function fee(p) { return Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100; }
 function maxPrice(p) {
@@ -27,10 +28,21 @@ export async function checkAlerts(env) {
   if (!r.ok) return "site " + r.status;
   var d = await r.json();
   var now = Date.now();
-  var picks = ((d.picks || {}).recent || []).filter(function (p) {
-    if (p.status !== "open" || !p.fire || !p.key || !p.start) return false;
-    var mins = (new Date(p.start.replace("Z", "") + "Z").getTime() - now) / 60000;
+  var inWin = function (start) {
+    var mins = (new Date(start.replace("Z", "") + "Z").getTime() - now) / 60000;
     return mins >= WIN[0] && mins <= WIN[1];
+  };
+  var picks = ((d.picks || {}).recent || []).filter(function (p) {
+    return p.status === "open" && p.fire && p.key && p.start && inWin(p.start);
+  });
+  var have = {};
+  picks.forEach(function (p) { have[p.key] = 1; });
+  // 🔥 matches the Analyst did not pick (no edge at the time it looked): same entry rule, the model's probability
+  (d.upcoming || []).forEach(function (u) {
+    var side = (u.fire || [])[0];
+    if (!side || have[u.id] || !u.start || !inWin(u.start) || (u.na || 0) < 10 || (u.nb || 0) < 10) return;
+    picks.push({ key: u.id, start: u.start, label: (side === "A" ? u.a : u.b) + " wins", p: side === "A" ? u.ma : u.mb,
+                 game: u.a + " vs " + u.b, extra: true });
   });
   if (!picks.length) return "none";
   var sent = JSON.parse((await env.STATUS.get("alerts-sent")) || "{}");
@@ -47,31 +59,22 @@ export async function checkAlerts(env) {
     if (ms.length !== 1) continue;
     var ask = parseFloat(ms[0].yes_ask_dollars), size = parseFloat(ms[0].yes_ask_size_fp || "0");
     var top = maxPrice(p.p);
-    var real = ask >= LO && size * ask >= 5;
-    var limit = real && Math.round(ask * 100) > top && ask <= top / 100 + OVER;
-    if (!real || (Math.round(ask * 100) > top && !limit) || (limit && sent[p.key + "#L"])) { out.push(p.label + " " + ask + " x" + size + " max " + top); continue; }
+    if (!(ask >= LO) || Math.round(ask * 100) > top || size * ask < 5) { out.push(p.label + " " + ask + " x" + size + " max " + top); continue; }
     var g = games[p.key] || {};
     var who = g.ta && g.a && g.ta !== g.a ? g.ta + " (" + g.a + ") vs " + g.tb + " (" + g.b + ")" : (p.game || "");
     if (g.tour && g.tour !== "?") who += " · " + g.tour;
     var mins = Math.round((new Date(p.start.replace("Z", "") + "Z").getTime() - now) / 60000);
-    var msg = limit ? {
-      topic: String(env.NTFY_TOPIC).trim(), priority: 3, tags: ["hourglass"],
-      title: "⏳ eSoccer: " + p.label + " · pon orden límite",
-      message: "Está cara: " + Math.round(ask * 100) + "¢. Pon una orden LÍMITE de compra a " + top + "¢ (no más) y espera\n" +
-        who + " · empieza " + localTime(p.start) + " (tu hora), en " + mins + " min\n" +
-        "Nuestro modelo: " + Math.round(p.p * 100) + "% · apuesta fija $5 · si no se llena, CANCELA la orden al empezar",
-      click: "https://kalshi.com/markets/kxesoccergame/esoccer-game/" + p.key.toLowerCase()
-    } : {
+    var msg = {
       topic: String(env.NTFY_TOPIC).trim(), priority: 4, tags: ["moneybag"],
       title: "⚽ eSoccer: " + p.label,
       message: "Precio ahora: " + Math.round(ask * 100) + "¢ · entra hasta " + top + "¢. Si ya está más cara, no entres\n" +
         who + " · empieza " + localTime(p.start) + " (tu hora), en " + mins + " min\n" +
         "Nuestro modelo: " + Math.round(p.p * 100) + "% · apuesta fija $5 · cancela tu orden al empezar" +
-        (sent[p.key + "#L"] ? "\n(Si tu orden límite ya se llenó, no compres otra vez)" : ""),
+        (p.extra ? "\n(🔥 del modelo, no estaba en los picks del Analista)" : ""),
       click: "https://kalshi.com/markets/kxesoccergame/esoccer-game/" + p.key.toLowerCase()
     };
     var pr = await fetch("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) });
-    if (pr.ok) { sent[p.key + (limit ? "#L" : "")] = new Date().toISOString(); changed = true; out.push((limit ? "LIMIT " : "SENT ") + p.label); }
+    if (pr.ok) { sent[p.key] = new Date().toISOString(); changed = true; out.push("SENT " + p.label + (p.extra ? " (extra)" : "")); }
   }
   if (changed) {
     var cut = new Date(now - 3 * 86400000).toISOString();
