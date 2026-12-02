@@ -10,11 +10,13 @@ const KIND = {
   safe2: { name: "🎯 Safe parlay · 2x", hint: "Wins most often · 2–4 very likely NBA legs (9+/10 lately, model ≥ price) · won about 60%" },
   safe5: { name: "🎯 Safe parlay · 5x", hint: "Main · many very likely NBA legs (9+/10 lately, model ≥ price) · won about 1 in 2" },
   starter2: { name: "🟢 Starters-only safe · 2x", hint: "New · same safe legs, only players who started all of their last 5 games (props hit ~85% vs ~80% for bench players)" },
+  rebpra2: { name: "🧱 Rebounds / PRA · 26+ min · 2x", hint: "New · only rebounds and pts+reb+ast safe legs of players with 26+ min a game (past days: 9 of 10 legs hit, 2x cards won 12 of 15)" },
+  rebpra5: { name: "🧱 Rebounds / PRA · 26+ min · 5x", hint: "New · same legs, more of them · past days: 4 of 8 cards won · some days it can't be built" },
   starter5: { name: "🟢 Starters-only safe · 5x", hint: "New · same safe legs, only steady starters · fewer legs, so some days it can't be built" },
   test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["safe2", "starter2", "safe5", "starter5", "safe10", "single1", "solo1", "value5", "value10"];   // test5 (0-9 by Dec 2) is still tracked, not shown
+const SHOW = ["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"];   // test5 (0-9 by Dec 2) is still tracked, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
@@ -25,6 +27,8 @@ const SIM = {
   test5: "Not proven yet: tracked here before it is ever used for real.",
   starter2: "New (Dec 1): measured live from today. Per leg, steady starters hit ~85% vs ~80% for steady bench players (303 games).",
   starter5: "New (Dec 1): measured live from today.",
+  rebpra2: "New (Dec 2): Nov 20–29 with the same rules: 12 of 15 cards won, +$62 at $5. Only 8 days, so measured live from today.",
+  rebpra5: "New (Dec 2): Nov 20–29: 4 of 8 cards won, +$65 at $5. Small sample.",
   safe10: "Past days (Nov 20–29): won about 33%, paying ~11.7x (7–9 legs).",
 };
 const UNIT = 5;   // stake per bet / per card, in dollars
@@ -89,7 +93,7 @@ function viewRecord(app) {
   const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b>/${r.settled}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
     <div class="panel-b" style="display:grid;gap:12px">${(() => { const a = T.all; return `<div style="font-size:13px" title="Closing line value: the Kalshi price just before the start minus the price when the pick was made. Beating the close consistently is the pros' main sign of a real edge, long before profits show it."><b>Beat the close:</b> ${a.clvBeat == null ? "measuring (needs started cards)" : `${Math.round(a.clvBeat * 100)}% of ${a.clvN} cards`} <span class="dim">· the closing price vs the pick's price</span></div>`; })()}<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
-      ${["safe2", "starter2", "safe5", "starter5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
+      ${["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${btPanel()}</div>`;
@@ -122,6 +126,7 @@ function viewMethod(app) {
     <p><b>Not used:</b> NHL legs (as parlays they lost every past card) and legs under 35¢ (across ~6,300 settled Kalshi markets they lose 12–17%).</p>
     <p>🧪 <b>Test (paper only):</b> we checked ~6,300 settled Kalshi markets in 21 sports and leagues. Kalshi prices are accurate almost everywhere; only three price patterns beat it in both halves of the period: tennis underdogs at 35–50¢ (+9%), UFC favourites at 50–65¢ (+17%) and soccer teams to win at 50–65¢ (+5%). They are tracked here first; they only become real cards if the live record confirms them.</p>
     <p>🟢 <b>Starters-only safe (2x, 5x):</b> the same safe legs, but only players who started all of their last 5 games. Per leg, steady starters cleared a 9/10 line ~85% of the time vs ~80% for steady bench players (303 games). The regular safe cards stay as they were. Tags on each NBA leg: 🟢 Starter (5 of 5) or 🪑 Bench player (0 of 5).</p>
+    <p>🧱 <b>Rebounds / PRA · 26+ min (2x, 5x):</b> only rebounds and pts+reb+ast safe legs, of players who average 26+ minutes. On Nov 20–29 those legs cleared 89% of the time at 81¢ on average (points legs only 61%, threes 80%). A player goes in one card per tier.</p>
     <p>🪑 <b>Lineup check (NBA):</b> players who went in and out of the starting five (1–4 starts in their last 5) are left out of the cards until ESPN confirms them as starters around tip-off; confirmed bench players are always left out. In 303 games, mixed-role players came off the bench 41–78% of the time, and a 9/10 prop hit ~85% when the player started vs ~79% off the bench. Tags on legs: ✅ Starter, 🪑 Bench, 🔄 Role? (not confirmed yet).</p>
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
