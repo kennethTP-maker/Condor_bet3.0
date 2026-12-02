@@ -100,7 +100,7 @@ async function boot() {
   try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the picks.</div></div>`; return; }
   $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button>
     <span><span class="live-dot" aria-hidden="true"></span>Updated <b>${GEN ? new Date(GEN).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "–"}</b></span>
-    <span><a class="nhl-link" href="../parlays/">Parlay Radar ↗</a></span><span><a class="nhl-link" href="../">NHL ↗</a></span><span><a class="nhl-link" href="../nba/">NBA ↗</a></span><span><a class="nhl-link" href="../esoccer/">eSoccer ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 ↗</a></span>
+    <span><a class="nhl-link" href="../alerts/">📲 Alert Picks ↗</a></span><span><a class="nhl-link" href="../parlays/">Parlay Radar ↗</a></span><span><a class="nhl-link" href="../">NHL ↗</a></span><span><a class="nhl-link" href="../nba/">NBA ↗</a></span><span><a class="nhl-link" href="../esoccer/">eSoccer ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 ↗</a></span>
     <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
   $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); route(); } catch (e) { /* keep */ } });
