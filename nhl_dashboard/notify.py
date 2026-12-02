@@ -22,7 +22,7 @@ APP = "https://kennethtp-maker.github.io/Condor_bet3.0/"
 RULES = [  # (store, app name, icon, price range, minutes before the start, 🔥 only, link to the app, max alerts per day)
     # eSoccer: Kalshi's book is empty (1-contract quotes) until ~10-30 min before; trades on 🔥 picks at the first real
     # price 30-10 min before won +23% (n=28), after 10 min only +2% (Dec 1 check of 120 picks' trades)
-    ("esoccer", "eSoccer", "⚽", (0.40, 0.80), (10, 35), True, APP + "esoccer/#analyst", 99),
+    # eSoccer moved to the Cloudflare Worker (cloudflare/alerts.js): it checks every 2 min, the market opens ~9 min before
     ("nhl", "NHL", "🏒", (0.0, 0.35), (30, 360), False, APP + "#analyst", 3),
     ("cs2", "CS2", "🔫", (0.45, 0.65), (30, 1440), False, APP + "cs2/#analyst", 99),
 ]
