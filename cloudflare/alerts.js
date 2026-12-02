@@ -1,86 +1,156 @@
-// eSoccer 🔥 phone alerts (ntfy), checked every 2 minutes.
-// Kalshi's eSoccer books only get real size ~5-30 min before kick-off (median first trade: 9 min before), which the
-// 20-minute site rebuild kept missing. This reads the Analyst's open 🔥 picks from the site data and alerts once per
-// pick, as soon as Kalshi sells at least $5 at or under our max price (our probability - fee - 3 pts, 40-80c).
-// Besides the Analyst's picks, every 🔥 match on the Matches tab (any player) is watched: Nov 26 - Dec 2, 🔥 matches that
-// were not picks, bought at the first trade at or under the max 35-3 min before: 24 bets, won 71% at 61c, +15%.
-// (A limit order at the max was tried for one night and dropped: it fills at the max, ~+3%.)
-// Secret NTFY_TOPIC (the phone's ntfy topic); KV STATUS keeps which picks were already sent.
-var SITE = "https://kennethtp-maker.github.io/Condor_bet3.0/esoccer/data/esoccer.json";
-var KAPI = "https://api.elections.kalshi.com/trade-api/v2/markets?event_ticker=";
-var LO = 0.40, HI = 0.80, MIN_EDGE = 0.03, WIN = [3, 35];   // minutes before the start
+// Phone alerts (ntfy) for every app, checked by the Worker every 2 minutes (GitHub's 20-minute runs are often late or
+// skipped: on Dec 2 there was a 1-hour gap). The Analyst's picks come from the site data (rebuilt by GitHub); the live
+// Kalshi price is checked here, and an alert goes out once per pick, only when Kalshi sells at least $5 at or under our
+// max price (our probability - Kalshi's fee - 3 pts).
+// Rules (live records, Dec 1-2 reviews with real Kalshi trades):
+//   eSoccer 🔥 picks + 🔥 matches of the Matches tab, 3-35 min before (books only get real size ~10-30 min before): +13%
+//   eBasketball 🔥 picks, 15 min - 3 h before: 74% won, +23% / +7% by half (the rest of eBasketball lost)
+//   CS2 picks at 45-65c, up to 24 h before: +13%
+//   NHL picks under 35c, 30 min - 6 h before, max 3 a day
+// Secret NTFY_TOPIC (the phone's ntfy topic); KV STATUS keeps the picks already sent ("alerts-sent").
+var BASE = "https://kennethtp-maker.github.io/Condor_bet3.0/";
+var KAPI = "https://api.elections.kalshi.com/trade-api/v2/markets";
+var MIN_EDGE = 0.03;
+var RULES = [
+  { sport: "esoccer", name: "eSoccer", icon: "⚽", data: "esoccer/data/esoccer.json", win: [3, 35], lo: 0.40, hi: 0.80, fire: true, extra: true,
+    link: "https://kalshi.com/markets/kxesoccergame/esoccer-game/", every: 2 },
+  { sport: "ebasketball", name: "eBasketball", icon: "🏀", data: "ebasketball/data/ebasketball.json", win: [15, 180], lo: 0.40, hi: 0.80, fire: true,
+    link: "https://kalshi.com/markets/kxebasketballgame/ebasketball-game/", every: 2 },
+  { sport: "cs2", name: "CS2", icon: "🔫", data: "cs2/data/cs2.json", win: [30, 1440], lo: 0.45, hi: 0.65, fire: false,
+    link: "https://kalshi.com/markets/kxcs2game/counter-strike-2-game/", every: 10 },
+  { sport: "nhl", name: "NHL", icon: "🏒", data: "data/nhl.json", win: [30, 360], lo: 0.0, hi: 0.35, fire: false, cap: 3,
+    link: null, app: BASE + "#analyst", every: 6 }
+];
+var MAX_KALSHI = 30;   // Kalshi calls per run (the Worker allows 50 subrequests)
 
 function fee(p) { return Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100; }
-function maxPrice(p) {
-  var c = Math.round(HI * 100);
+function maxPrice(p, hi) {
+  var c = Math.round(hi * 100);
   while (c > 1 && p - c / 100 - fee(c / 100) < MIN_EDGE) c--;
   return c;
 }
+function ms(iso) { return new Date(iso.replace("Z", "").replace("+00:00", "") + "Z").getTime(); }
 function localTime(iso) {   // the user's phone: UTC-5
-  var d = new Date(new Date(iso.replace("Z", "") + "Z").getTime() - 5 * 3600 * 1000);
+  var d = new Date(ms(iso) - 5 * 3600 * 1000);
   var h = d.getUTCHours(), m = d.getUTCMinutes();
   return ((h % 12) || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " am" : " pm");
 }
+// KV's free plan allows 1,000 writes a day (Dec 2: used up by writing the status every 2 minutes, so the sent list
+// could not be saved). Now KV is written only when an alert goes out (plus a status line every 30 min), and the sent
+// list is also kept in the Worker's cache as a backup for when KV refuses a write.
+var CACHE_KEY = "https://radar-alerts.internal/alerts-sent";
+// picks already alerted by the old GitHub alerts (notify.py) before the move, so they don't go out twice (drop after Dec 6)
+var SEED = {"2026020436:8483495:assist": "2026-12-01T20:23:00.000Z", "2026020440:8477476:goal": "2026-12-01T20:23:00.000Z", "2026020436:8482679:goal": "2026-12-01T20:23:00.000Z", "KXCS2GAME-26DEC020400REVSPI": "2026-12-01T20:23:00.000Z", "KXCS2GAME-26DEC020600MZPENVY": "2026-12-01T20:23:00.000Z", "KXCS2GAME-26DEC021400FALTTG": "2026-12-01T20:23:00.000Z", "KXCS2GAME-26DEC020630NAVIJSTA": "2026-12-01T20:41:00.000Z", "KXCS2GAME-26DEC030900MELNIC": "2026-12-02T14:02:00.000Z", "KXCS2GAME-26DEC030630NIPAUR": "2026-12-02T16:02:00.000Z"};
+async function readSent(env) {
+  var a = {}, b = {};
+  try { a = JSON.parse((await env.STATUS.get("alerts-sent")) || "{}"); } catch (e) { /* keep going */ }
+  try { var c = await caches.default.match(CACHE_KEY); if (c) b = await c.json(); } catch (e) { /* no cache */ }
+  for (var k in b) if (!a[k] || b[k] < a[k]) a[k] = b[k];
+  for (var s in SEED) if (!a[s]) a[s] = SEED[s];
+  return a;
+}
+// ntfy keeps a topic's messages for 12 h: reading them back tells which picks already went out, with no storage at all
+async function ntfySeen(env) {
+  try {
+    var r = await fetch("https://ntfy.sh/" + encodeURIComponent(String(env.NTFY_TOPIC).trim()) + "/json?poll=1&since=12h");
+    if (!r.ok) return "";
+    return (await r.text()).toLowerCase();
+  } catch (e) { return ""; }
+}
+function pickId(key) { return encodeURIComponent(String(key)).toLowerCase(); }
+async function saveSent(env, sent) {
+  try { await caches.default.put(CACHE_KEY, new Response(JSON.stringify(sent), { headers: { "Cache-Control": "max-age=259200" } })); } catch (e) { /* no cache */ }
+  try { await env.STATUS.put("alerts-sent", JSON.stringify(sent)); return true; } catch (e) { return false; }
+}
+function userDay(t) { return new Date(t - 5 * 3600 * 1000).toISOString().slice(0, 10); }
 
-export async function checkAlerts(env) {
+export async function checkAlerts(env, minute) {
   if (!env.NTFY_TOPIC || !env.STATUS) return "not configured";
-  var r = await fetch(SITE + "?t=" + Date.now(), { cf: { cacheTtl: 60 } });
-  if (!r.ok) return "site " + r.status;
-  var d = await r.json();
   var now = Date.now();
-  var inWin = function (start) {
-    var mins = (new Date(start.replace("Z", "") + "Z").getTime() - now) / 60000;
-    return mins >= WIN[0] && mins <= WIN[1];
-  };
-  var picks = ((d.picks || {}).recent || []).filter(function (p) {
-    return p.status === "open" && p.fire && p.key && p.start && inWin(p.start);
-  });
-  var have = {};
-  picks.forEach(function (p) { have[p.key] = 1; });
-  // 🔥 matches the Analyst did not pick (no edge at the time it looked): same entry rule, the model's probability
-  (d.upcoming || []).forEach(function (u) {
-    var side = (u.fire || [])[0];
-    if (!side || have[u.id] || !u.start || !inWin(u.start) || (u.na || 0) < 10 || (u.nb || 0) < 10) return;
-    picks.push({ key: u.id, start: u.start, label: (side === "A" ? u.a : u.b) + " wins", p: side === "A" ? u.ma : u.mb,
-                 game: u.a + " vs " + u.b, extra: true });
-  });
-  if (!picks.length) return "none";
-  var sent = JSON.parse((await env.STATUS.get("alerts-sent")) || "{}");
-  var games = {};
-  (d.upcoming || []).forEach(function (u) { games[u.id] = u; });
-  var out = [], changed = false;
-  for (var i = 0; i < picks.length; i++) {
-    var p = picks[i];
-    if (sent[p.key]) continue;   // "enter now" already sent
-    var name = p.label.replace(/ wins$/, "").toLowerCase();
-    var mr = await fetch(KAPI + encodeURIComponent(p.key), { headers: { "Accept": "application/json", "User-Agent": "radar-alerts/1.0" } });
-    if (!mr.ok) continue;
-    var ms = ((await mr.json()).markets || []).filter(function (m) { return (m.yes_sub_title || "").toLowerCase().indexOf(name) >= 0; });
-    if (ms.length !== 1) continue;
-    var ask = parseFloat(ms[0].yes_ask_dollars), size = parseFloat(ms[0].yes_ask_size_fp || "0");
-    var top = maxPrice(p.p);
-    if (!(ask >= LO) || Math.round(ask * 100) > top || size * ask < 5) { out.push(p.label + " " + ask + " x" + size + " max " + top); continue; }
-    var g = games[p.key] || {};
-    var who = g.ta && g.a && g.ta !== g.a ? g.ta + " (" + g.a + ") vs " + g.tb + " (" + g.b + ")" : (p.game || "");
-    if (g.tour && g.tour !== "?") who += " · " + g.tour;
-    var mins = Math.round((new Date(p.start.replace("Z", "") + "Z").getTime() - now) / 60000);
-    var msg = {
-      topic: String(env.NTFY_TOPIC).trim(), priority: 4, tags: ["moneybag"],
-      title: "⚽ eSoccer: " + p.label,
-      message: "Precio ahora: " + Math.round(ask * 100) + "¢ · entra hasta " + top + "¢. Si ya está más cara, no entres\n" +
-        who + " · empieza " + localTime(p.start) + " (tu hora), en " + mins + " min\n" +
-        "Nuestro modelo: " + Math.round(p.p * 100) + "% · apuesta fija $5 · cancela tu orden al empezar" +
-        (p.extra ? "\n(🔥 del modelo, no estaba en los picks del Analista)" : ""),
-      click: "https://kalshi.com/markets/kxesoccergame/esoccer-game/" + p.key.toLowerCase()
-    };
-    var pr = await fetch("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) });
-    if (pr.ok) { sent[p.key] = new Date().toISOString(); changed = true; out.push("SENT " + p.label + (p.extra ? " (extra)" : "")); }
+  if (minute == null) minute = new Date(now).getUTCMinutes();
+  var sent = await readSent(env);
+  var seen = await ntfySeen(env);
+  var isSent = function (k) { return !!sent[k] || (seen && seen.indexOf(pickId(k)) >= 0); };
+  var out = [], changed = false, calls = 0, checked = 0;
+  for (var ri = 0; ri < RULES.length; ri++) {
+    var R = RULES[ri];
+    if (minute % R.every >= 2) continue;   // long windows: every 6-10 minutes is enough
+    var r = await fetch(BASE + R.data + "?t=" + now, { cf: { cacheTtl: 60 } });
+    if (!r.ok) { out.push(R.sport + " site " + r.status); continue; }
+    var d = await r.json();
+    var inWin = function (start) { var m = (ms(start) - now) / 60000; return m >= R.win[0] && m <= R.win[1]; };
+    var picks = (((d.picks || {}).recent) || []).filter(function (p) {
+      return p.status === "open" && p.key && p.start && p.ask && p.p && inWin(p.start) && (!R.fire || p.fire) &&
+             p.ask >= R.lo && p.ask <= R.hi && !isSent(p.key);
+    });
+    var games = {};
+    (d.upcoming || []).forEach(function (u) { games[u.id] = u; });
+    if (R.extra) {   // 🔥 matches the Analyst did not pick (Nov 26 - Dec 2: 24 bets, 71% won, +15%)
+      var have = {};
+      picks.forEach(function (p) { have[p.key] = 1; });
+      (d.upcoming || []).forEach(function (u) {
+        var side = (u.fire || [])[0];
+        if (!side || have[u.id] || isSent(u.id) || !u.start || !inWin(u.start) || (u.na || 0) < 10 || (u.nb || 0) < 10) return;
+        picks.push({ key: u.id, start: u.start, label: (side === "A" ? u.a : u.b) + " wins", p: side === "A" ? u.ma : u.mb,
+                     game: u.a + " vs " + u.b, extra: true });
+      });
+    }
+    if (R.cap) {
+      var today = userDay(now), keys = {};
+      (((d.picks || {}).recent) || []).forEach(function (p) { keys[p.key] = 1; });
+      var n = Object.keys(keys).filter(function (k) { return (sent[k] && userDay(Date.parse(sent[k])) === today) || (!sent[k] && seen.indexOf(pickId(k)) >= 0); }).length;
+      if (n >= R.cap) { out.push(R.sport + " cap"); continue; }
+      picks.sort(function (a, b) { return (b.edge || 0) - (a.edge || 0); });
+      picks = picks.slice(0, R.cap - n);
+    }
+    for (var i = 0; i < picks.length; i++) {
+      var p = picks[i];
+      if (calls >= MAX_KALSHI) break;
+      checked++;
+      calls++;
+      var url = p.t ? KAPI + "/" + encodeURIComponent(p.t) : KAPI + "?event_ticker=" + encodeURIComponent(p.key);
+      var mr = await fetch(url, { headers: { "Accept": "application/json", "User-Agent": "radar-alerts/1.0" } });
+      if (!mr.ok) continue;
+      var mj = await mr.json();
+      var mk = mj.markets || [mj.market || {}];
+      if (!p.t) {
+        var name = p.label.replace(/ wins$/, "").toLowerCase();
+        mk = mk.filter(function (m) { return (m.yes_sub_title || "").toLowerCase().indexOf(name) >= 0; });
+      }
+      if (mk.length !== 1) continue;
+      var ask = parseFloat(mk[0].yes_ask_dollars), size = parseFloat(mk[0].yes_ask_size_fp || "0");
+      var top = maxPrice(p.p, R.hi);
+      if (!(ask > 0) || ask < R.lo || Math.round(ask * 100) > top || size * ask < 5) { out.push(R.sport + " " + p.label + " " + ask + " x" + size + " max " + top); continue; }
+      var g = games[p.key] || {};
+      var who = g.ta && g.a && g.ta !== g.a ? g.ta + " (" + g.a + ") vs " + g.tb + " (" + g.b + ")" : (p.game || "");
+      if (g.tour && g.tour !== "?") who += " · " + g.tour;
+      var mins = Math.round((ms(p.start) - now) / 60000);
+      var when = mins >= 90 ? "en " + Math.floor(mins / 60) + " h " + (mins % 60) + " min" : "en " + mins + " min";
+      var msg = {
+        topic: String(env.NTFY_TOPIC).trim(), priority: 4, tags: ["moneybag"],
+        title: R.icon + " " + R.name + ": " + p.label,
+        message: "Precio ahora: " + Math.round(ask * 100) + "¢ · entra hasta " + top + "¢. Si ya está más cara, no entres\n" +
+          who + " · empieza " + localTime(p.start) + " (tu hora), " + when + "\n" +
+          "Nuestro modelo: " + Math.round(p.p * 100) + "% · apuesta fija $5" + (R.sport === "esoccer" ? " · cancela tu orden al empezar" : "") +
+          (p.extra ? "\n(🔥 del modelo, no estaba en los picks del Analista)" : ""),
+        // the pick's id is in the link, so the next run can see in ntfy that it was sent
+        click: R.link && String(p.key).indexOf("KX") === 0 ? R.link + p.key.toLowerCase() + "?pick=" + pickId(p.key)
+                                                           : BASE + "?pick=" + pickId(p.key) + (R.app ? R.app.slice(BASE.length) : "")
+      };
+      var pr = await fetch("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+      if (pr.ok) {
+        sent[p.key] = new Date().toISOString(); changed = true; out.push("SENT " + R.sport + " " + p.label + (p.extra ? " (extra)" : ""));
+        await saveSent(env, sent);   // right away: a later error must not make this alert go out twice
+      }
+    }
   }
   if (changed) {
     var cut = new Date(now - 3 * 86400000).toISOString();
     Object.keys(sent).forEach(function (k) { if (sent[k] < cut) delete sent[k]; });
-    await env.STATUS.put("alerts-sent", JSON.stringify(sent));
+    await saveSent(env, sent);
   }
-  await env.STATUS.put("alerts-last", JSON.stringify({ at: new Date().toISOString(), checked: picks.length, notes: out.slice(0, 10) }));
+  if (changed || minute % 30 < 2) {   // a status line for troubleshooting, at most ~50 writes a day
+    try { await env.STATUS.put("alerts-last", JSON.stringify({ at: new Date().toISOString(), checked: checked, notes: out.slice(0, 12) })); } catch (e) { /* KV limit */ }
+  }
   return out.join("; ");
 }

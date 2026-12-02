@@ -20,16 +20,10 @@ from pathlib import Path
 HERE = Path(__file__).parent
 SENT = HERE / "cache" / "notified.json"
 APP = "https://kennethtp-maker.github.io/Condor_bet3.0/"
-RULES = [  # (store, app name, icon, price range, minutes before the start, 🔥 only, link to the app, max alerts per day)
-    # eSoccer: Kalshi's book is empty (1-contract quotes) until ~10-30 min before; trades on 🔥 picks at the first real
-    # price 30-10 min before won +23% (n=28), after 10 min only +2% (Dec 1 check of 120 picks' trades)
-    # eSoccer moved to the Cloudflare Worker (cloudflare/alerts.js): it checks every 2 min, the market opens ~9 min before
-    ("nhl", "NHL", "🏒", (0.0, 0.35), (30, 360), False, APP + "#analyst", 3),
-    ("cs2", "CS2", "🔫", (0.45, 0.65), (30, 1440), False, APP + "cs2/#analyst", 99),
-    # eBasketball 🔥 only (Dec 2 review, real Kalshi trades): 34 picks, won 74%, +23% / +7% in the two halves, 94% could
-    # be bought at the shown price (picks come 45-160 min before the start). The rest of eBasketball lost -11%.
-    ("ebasketball", "eBasketball", "🏀", (0.40, 0.80), (15, 180), True, APP + "ebasketball/#analyst", 99),
-]
+# Dec 2: every alert moved to the Cloudflare Worker (cloudflare/alerts.js), which checks Kalshi's price every 2 minutes.
+# GitHub's 20-minute runs are often late or skipped (a 1-hour gap on Dec 2), so alerts from here could come too late.
+# The old rules, for reference: NHL 0-35c 30-360 min max 3/day · CS2 45-65c 30-1440 min · eBasketball 🔥 40-80c 15-180 min
+RULES = []
 MIN_EDGE = 0.03   # the most to pay: our probability minus Kalshi's fee minus 3 pts
 
 
