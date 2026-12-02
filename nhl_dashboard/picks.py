@@ -202,8 +202,8 @@ def esoccer_alerts(m, k, day_rec):
     return out
 
 
-def esports(sport, upcoming, done, now, rel=None):
-    """rel: the data-pick reliability flags. Players / pairs flagged unreliable (the data pick on them hit far
+def esports(sport, upcoming, done, now, rel=None, lp=None):
+    """lp: CS2 team rosters from Liquipedia (liquipedia.py). rel: the data-pick reliability flags. Players / pairs flagged unreliable (the data pick on them hit far
     below usual in both halves of the history) are skipped: in the live record those picks lost (Lexi, July...)."""
     store = load(sport)
     rel = rel or {}
@@ -243,6 +243,11 @@ def esports(sport, upcoming, done, now, rel=None):
         if sport == "cs2":
             # backtest vs real pre-match prices (Nov 2026): underdogs under 35c lost money, 35-65c won in both halves
             opts = [o for o in opts if 0.35 <= o[3] <= 0.65]
+            if lp:
+                # Liquipedia (Dec 2 check, 168 picks): teams with a page and no roster change in 30 days -5% (both halves);
+                # small teams without a page +22% / +35%, teams that just changed players +58% / +85%
+                import liquipedia
+                opts = [o for o in opts if liquipedia.status(lp, m["a"] if o[0] == "A" else m["b"], m["start"][:10]) != "stable"]
         if not opts:
             continue
         fire = set(m.get("fire") or [])
