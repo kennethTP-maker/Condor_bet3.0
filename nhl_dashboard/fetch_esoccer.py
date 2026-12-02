@@ -872,7 +872,13 @@ def main():
     import picks
     picks.attach_clv(args.sport, plog, now)
     picks.attach_clv(args.sport + "_dog", plog, now)
-    track = picks.esports(args.sport, up, done, now, params.get("reliability"))
+    lp = None
+    if args.sport == "cs2":
+        import liquipedia
+        soon48 = (now + timedelta(hours=48)).isoformat()[:16]
+        lp = liquipedia.update([t for m in up if m["start"] <= soon48 for t in (m["a"], m["b"])],
+                               log=lambda s: print(s, file=sys.stderr))
+    track = picks.esports(args.sport, up, done, now, params.get("reliability"), lp=lp)
     dog_track = picks.underdogs(args.sport, up, done, now)
     print(f"picks: {track['all']}", file=sys.stderr)
     map_props, map_track = ([], None)
