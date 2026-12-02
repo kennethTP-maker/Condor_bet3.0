@@ -504,7 +504,7 @@ def main():
             markets.append(dict(
                 t=m["ticker"], ev=ev, s=s, pid=pid, name=p["name"], team=team, opp=opp, gid=game["id"], line=line,
                 ask=money(m.get("yes_ask_dollars")), bid=money(m.get("yes_bid_dollars")), p=round(prob, 4), mu=round(mu, 2),
-                l10=[sum(1 for v in l10 if v >= line), len(l10)], season=[sum(1 for v in vals if v >= line), len(vals)],
+                l10=[sum(1 for v in l10 if v >= line), len(l10)], l20=[sum(1 for v in vals[-20:] if v >= line), len(vals[-20:])], season=[sum(1 for v in vals if v >= line), len(vals)],
                 vs=[sum(1 for v in vs if v >= line), len(vs)], gp=len(rws), missed=missed, st5=role(rws)[0], role=role(rws)[1],
                 url=f"https://kalshi.com/markets/{series.lower()}/{sl.get(series, 'market')}/{ev.lower()}"))
         log(f"markets matched to players and games: {len(markets)}")

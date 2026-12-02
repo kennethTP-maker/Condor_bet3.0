@@ -117,7 +117,11 @@ def legs_now(now, elig):
             # value (points / PRA): starters (28+ min), 25-45c, edge 5-12. Train/test search over 95 rules (Nov 20-29):
             # the only NBA rule that held in both halves (+20% / +10%); the old 35-65c / 8-15 / 5+/10 rule went +19% / -11%
             star = (m["s"] == "pts" and m["line"] >= 30) or (m["s"] == "pra" and m["line"] >= 40)
-            if (pl.get("mpg") or 0) >= 28 and 0.25 <= q <= 0.45 and m["s"] in ("pts", "pra") and 0.05 <= e < 0.12:
+            # ...unless he is on a hot streak: cleared the line 10+ pts more often in his last 10 games than in his last 20
+            # (Nov 20-29: those legs won 30% at 35c, -18% / -26% in the two halves; the rest +35% / +14%; Kalshi overprices streaks)
+            h20, n20 = (m.get("l20") or [0, 0])[:2]
+            hot = n10 >= 10 and n20 >= 12 and hit10 - h20 / n20 >= 0.10
+            if (pl.get("mpg") or 0) >= 28 and 0.25 <= q <= 0.45 and m["s"] in ("pts", "pra") and 0.05 <= e < 0.12 and not hot:
                 out.append(dict(base, kind="value", star=star))
     # ---- CS2 winners (CS2 Analyst rule)
     if cs2:
