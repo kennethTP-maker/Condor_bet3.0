@@ -64,9 +64,13 @@ async function saveSent(env, sent) {
 }
 function userDay(t) { return new Date(t - 5 * 3600 * 1000).toISOString().slice(0, 10); }
 
+// Dec 2: the user asked for no notifications at all until KV can save again (its daily write limit resets at 00:00 UTC)
+var START_AFTER = Date.parse("2026-12-03T00:05:00Z");
+
 export async function checkAlerts(env, minute) {
   if (!env.NTFY_TOPIC || !env.STATUS) return "not configured";
   var now = Date.now();
+  if (now < START_AFTER) return "paused until " + new Date(START_AFTER).toISOString();
   if (minute == null) minute = new Date(now).getUTCMinutes();
   var sent = await readSent(env);
   var seen = await ntfySeen(env);
