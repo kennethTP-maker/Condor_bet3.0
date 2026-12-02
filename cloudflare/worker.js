@@ -51,16 +51,16 @@ async function dispatch(env) {
       note.body = "fetch error: " + String(e);
     }
   }
-  if (env.STATUS) await env.STATUS.put("last-cron", JSON.stringify(note));
+  try { if (env.STATUS) await env.STATUS.put("last-cron", JSON.stringify(note)); } catch (e) { /* KV limit */ }
 }
 
 export default {
   async scheduled(event, env, ctx) {
     // every minute: Kalshi bets -> Discord; at :00/:20/:40 also rebuild the site data
     if (event.cron === "*/20 * * * *") ctx.waitUntil(dispatch(env));
-    // every 2 minutes: eSoccer 🔥 phone alerts once Kalshi's book has real size (alerts.js)
+    // every 2 minutes: phone alerts for every app once Kalshi's live price is at or under the max (alerts.js)
     if (event.cron === "*/2 * * * *") ctx.waitUntil(checkAlerts(env).catch(async function (e) {
-      if (env.STATUS) await env.STATUS.put("alerts-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) }));
+      try { if (env.STATUS) await env.STATUS.put("alerts-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
     }));
     if (event.cron === "* * * * *") ctx.waitUntil(checkBets(env).catch(async function (e) {
       if (env.STATUS) await env.STATUS.put("last-bets-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) }));

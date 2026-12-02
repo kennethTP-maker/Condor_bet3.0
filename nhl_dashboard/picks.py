@@ -173,7 +173,7 @@ def summary(store, recent=60):
         x[0] += 1
         x[1] += 1 if r["won"] else 0
     return dict(since=first, all=agg(rows), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
-                recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line", "close", "clv", "fire", "key", "side")} for r in last_rows])
+                recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line", "close", "clv", "fire", "key", "side", "t")} for r in last_rows])
 
 
 # ------------------------------------------------------------------ eSports
