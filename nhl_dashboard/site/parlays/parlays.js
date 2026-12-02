@@ -27,14 +27,14 @@ const SIM = {
   test5: "Not proven yet: tracked here before it is ever used for real.",
   starter2: "New (Dec 1): measured live from today. Per leg, steady starters hit ~85% vs ~80% for steady bench players (303 games).",
   starter5: "New (Dec 1): measured live from today.",
-  rebpra2: "New (Dec 2): Nov 20–29 with the same rules: 12 of 15 cards won, +$62 at $5. Only 8 days, so measured live from today.",
-  rebpra5: "New (Dec 2): Nov 20–29: 4 of 8 cards won, +$65 at $5. Small sample.",
+  rebpra2: "New (Dec 2): built blind for Nov 6 – Dec 1: 10 of 18 cards won, +$23 at $5 (see the Record tab). Measured live from today.",
+  rebpra5: "New (Dec 2): rarely built on past days (players already used in the 2x cards); measured live from today.",
   safe10: "Past days (Nov 20–29): won about 33%, paying ~11.7x (7–9 legs).",
 };
 const UNIT = 5;   // stake per bet / per card, in dollars
 const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
 const payout = (mult) => usd(UNIT * mult);
-let D = null, BT = null;
+let D = null, BT = null, RB = null;
 function luTag(l) {
   if (!l || l.sport !== "NBA" || !D) return "";
   const lu = (D.lineup || {})[l.player], st5 = (D.roles || {})[l.player];
@@ -96,7 +96,18 @@ function viewRecord(app) {
       ${["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    </div></section>${btPanel()}</div>`;
+    </div></section>${rbPanel()}${btPanel()}</div>`;
+}
+function rbPanel() {   // 🧱 cards built blind for every past day (prices before each game, results checked afterwards)
+  if (!RB || !RB.cards.length) return "";
+  const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
+  const sum = (t) => { const cs = RB.cards.filter((c) => c.target === t); return { n: cs.length, w: cs.filter((c) => c.won).length, pnl: cs.reduce((a, c) => a + (c.won ? c.mult - 1 : -1), 0) }; };
+  const row = (t) => { const r = sum(t); return r.n ? `<tr style="cursor:default"><td class="l">${KIND["rebpra" + t].name}</td><td>${r.n}</td><td><b>${r.w}</b></td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${money(r.pnl)}</td></tr>` : ""; };
+  return `<section class="panel"><div class="panel-h"><h2>🧱 Rebounds / PRA: test on past days</h2><span class="sub">${RB.range[0]} → ${RB.range[1]} · the bot built each day's cards with what was known before the games (last Kalshi price before the start, only earlier games for the 9/10 check), then the results were checked · ${usd(UNIT)} per card</span></div>
+    <div class="panel-b" style="display:grid;gap:12px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>${row(2)}${row(5)}</tbody></table></div>
+    <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Day · card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
+      ${RB.cards.map((c) => `<tr style="cursor:default"><td class="l"><b>${esc(c.day)} · ${c.target}x</b><br><span class="dim">${c.legs.map(([lab, q, w]) => (w ? "✓ " : "✗ ") + esc(lab) + " @" + q + "¢").join(" · ")}</span></td><td>${payout(c.mult)}<br><span class="dim">${c.mult}x</span></td><td class="l">${c.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>
+    <p class="dim" style="font-size:12px">The model's settings were fitted on the whole season, so this is a bit kinder than live betting. The live record above is the real test.</p></div></section>`;
 }
 function btPanel() {
   if (!BT) return "";
@@ -126,7 +137,7 @@ function viewMethod(app) {
     <p><b>Not used:</b> NHL legs (as parlays they lost every past card) and legs under 35¢ (across ~6,300 settled Kalshi markets they lose 12–17%).</p>
     <p>🧪 <b>Test (paper only):</b> we checked ~6,300 settled Kalshi markets in 21 sports and leagues. Kalshi prices are accurate almost everywhere; only three price patterns beat it in both halves of the period: tennis underdogs at 35–50¢ (+9%), UFC favourites at 50–65¢ (+17%) and soccer teams to win at 50–65¢ (+5%). They are tracked here first; they only become real cards if the live record confirms them.</p>
     <p>🟢 <b>Starters-only safe (2x, 5x):</b> the same safe legs, but only players who started all of their last 5 games. Per leg, steady starters cleared a 9/10 line ~85% of the time vs ~80% for steady bench players (303 games). The regular safe cards stay as they were. Tags on each NBA leg: 🟢 Starter (5 of 5) or 🪑 Bench player (0 of 5).</p>
-    <p>🧱 <b>Rebounds / PRA · 26+ min (2x, 5x):</b> only rebounds and pts+reb+ast safe legs, of players who average 26+ minutes. On Nov 20–29 those legs cleared 89% of the time at 81¢ on average (points legs only 61%, threes 80%). A player goes in one card per tier.</p>
+    <p>🧱 <b>Rebounds / PRA · 26+ min (2x, 5x):</b> only rebounds and pts+reb+ast safe legs, of players who average 26+ minutes. Built blind for every day since Nov 6, those legs cleared 81% of the time at 82¢ on average: about the price, so no proven edge yet. A player goes in one card per tier.</p>
     <p>🪑 <b>Lineup check (NBA):</b> players who went in and out of the starting five (1–4 starts in their last 5) are left out of the cards until ESPN confirms them as starters around tip-off; confirmed bench players are always left out. In 303 games, mixed-role players came off the bench 41–78% of the time, and a 9/10 prop hit ~85% when the player started vs ~79% off the bench. Tags on legs: ✅ Starter, 🪑 Bench, 🔄 Role? (not confirmed yet).</p>
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
@@ -146,6 +157,7 @@ async function load() {
   const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   D = await r.json();
+  if (!RB) { try { const b = await fetch("data/rebpra_bt.json", { cache: "no-store" }); if (b.ok) RB = await b.json(); } catch (e) { /* optional */ } }
   if (!BT) { try { const b = await fetch("data/backtest.json", { cache: "no-store" }); if (b.ok) BT = await b.json(); } catch (e) { /* optional */ } }
   const g = $("#gen-at"); if (g) g.textContent = new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }
