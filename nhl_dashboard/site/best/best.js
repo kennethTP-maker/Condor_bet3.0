@@ -46,7 +46,7 @@ async function load() {
   ITEMS = ITEMS.filter((x) => { const k = x.src.key + "|" + x.r.label + "|" + x.r.start; const o = seen.get(k); if (o) { o.tag = o.tag || x.tag; return false; } seen.set(k, x); return true; });
   ITEMS.sort((a, b) => a.r.start.localeCompare(b.r.start));
   const P = DATA.parlays;
-  if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter") && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
+  if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
   GEN = SRC.map((s) => DATA[s.key] && DATA[s.key].generatedAt).filter(Boolean).sort().pop();
 }
 function itemRow(x) {
@@ -60,7 +60,7 @@ function itemRow(x) {
     <td><b>${pct(r.p)}</b></td><td><a href="${esc(x.link)}" target="_blank" rel="noopener">${cents(r.ask)}</a></td><td><b>${usd(UNIT * x.mult)}</b></td></tr>`;
 }
 function cardBlock(c) {
-  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${c.kind === "starter" ? "🟢 Starters-only safe" : "🎯 Safe parlay"} · ${c.target}x</div><div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${c.kind === "starter" ? "🟢 Starters-only safe" : c.kind === "rebpra" ? "🧱 Rebounds / PRA · 26+ min" : "🎯 Safe parlay"} · ${c.target}x</div><div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${usd(UNIT * c.mult)}</b></span></div>
     <div class="dim" style="font-size:12.5px;line-height:1.6">${c.legs.map((l) => `🏀 <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>${l.role === "start" ? " 🟢" : l.role === "bench" ? " 🪑" : ""} @${Math.round(l.q * 100)}¢${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]}` : ""}`).join("<br>")}</div>
     <div class="dim" style="font-size:12px">Add these legs in Kalshi → Combos. Past days: the 2x won ~60%, the 5x ~30–50%.</div></article>`;
