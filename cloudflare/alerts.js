@@ -71,6 +71,15 @@ export async function checkAlerts(env, minute) {
   if (!env.NTFY_TOPIC || !env.STATUS) return "not configured";
   var now = Date.now();
   if (now < START_AFTER) return "paused until " + new Date(START_AFTER).toISOString();
+  // one-shot test: set the KV key "ntfy-test" (any value) and the next run sends one urgent test alert, then deletes the key
+  try {
+    if (await env.STATUS.get("ntfy-test")) {
+      await env.STATUS.delete("ntfy-test");
+      await fetch("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        topic: String(env.NTFY_TOPIC).trim(), priority: 5, tags: ["test_tube"], title: "🧪 Prueba de aviso urgente",
+        message: "Si ves esto con sonido aunque el teléfono esté en silencio, los avisos de madrugada te van a llegar. No es un pick: no apuestes nada." }) });
+    }
+  } catch (e) { /* the test never blocks the alerts */ }
   if (minute == null) minute = new Date(now).getUTCMinutes();
   var sent = await readSent(env);
   var seen = await ntfySeen(env);
