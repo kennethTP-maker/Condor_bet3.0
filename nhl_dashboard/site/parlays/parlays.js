@@ -1,7 +1,8 @@
 /* Parlay Radar: Kalshi combos built by the Analyst from legs that have been winning. */
 "use strict";
 const DATA_URL = "data/parlays.json";
-const VIEWS = ["cards", "record", "method"];
+const VIEWS = ["cards", "record", "seen", "method"];
+let SEEN_Q = "", SEEN_ONLY = "";
 const KIND = {
   solo1: { name: "🔓 Bet alone · strong picks", hint: "8+ pt edge, but Kalshi won't let you put them in a combo (mostly smaller CS2 matches)" },
   single1: { name: "⭐ Top 3 singles", hint: "Bet each one alone · the safest way: won about 6 in 10 on past days" },
@@ -88,6 +89,30 @@ function viewCards(app) {
       <div class="panel-b">${k === "single1" || k === "solo1" ? singlesBlock(cs, k) : `<div class="ana-top">${cs.map(card).join("") || `<div class="empty">${k === "test5" ? "No pattern legs right now." : "Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min)."}</div>`}</div>`}</div></section>`).join("")}
     <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p></div>`;
 }
+// every card the app showed (rebuilt every 20 min as prices move), with its result: find the one you bet
+function viewSeen(app) {
+  const mark = (r) => (r === true ? '<span class="pos"><b>✓</b></span>' : r === false ? '<span class="neg"><b>✗</b></span>' : r === "void" ? '<span class="dim">void</span>' : '<span class="dim">⏳</span>');
+  const all = D.seen || [];
+  const q = SEEN_Q.trim().toLowerCase();
+  const terms = q ? q.split(/[,+]| and /).map((t) => t.trim()).filter(Boolean) : [];
+  const list = all.filter((c) => (!SEEN_ONLY || (SEEN_ONLY === "won" ? c.won === true : SEEN_ONLY === "value" ? c.kind === "value" : c.status === "open"))
+    && terms.every((t) => c.legs.some((l) => l.toLowerCase().includes(t))));
+  const days = [];
+  list.forEach((c) => { let g = days.find((x) => x.d === c.day); if (!g) days.push((g = { d: c.day, v: [] })); g.v.push(c); });
+  const res = (c) => c.status === "open" ? '<span class="dim">pending</span>' : c.status === "void" ? '<span class="dim">void</span>' : c.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>';
+  const tm = (iso) => iso ? new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>🔎 Every card shown</h2><span class="sub">The cards change every 20 min as Kalshi's prices move, and disappear when the games start. Here is every card the app showed in the last days, with its result. Not counted in the Record (that keeps the first 3 of each type a day).</span></div>
+    <div class="panel-b" style="display:grid;gap:10px">
+      <input id="seen-q" type="search" placeholder="Search players, e.g. Daniels, Fears" value="${esc(SEEN_Q)}" style="font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid var(--line, #8884);background:transparent;color:inherit">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:13px">${[["", "All"], ["value", "💎 Value only"], ["won", "✓ Won only"], ["open", "Pending"]].map(([k, n]) => `<button class="theme-btn seen-f" data-k="${k}" type="button" ${SEEN_ONLY === k ? 'aria-pressed="true" style="font-weight:700"' : ""}>${n}</button>`).join("")}</div>
+      <div class="dim" style="font-size:12.5px">${list.length} cards · ${list.filter((c) => c.won).length} won</div>
+      ${days.map((g) => `<h3 style="font-size:13px;margin:6px 0 0">${esc(g.d)} · ${g.v.filter((c) => c.won).length} of ${g.v.length} won</h3><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
+        ${g.v.slice(0, 150).map((c) => `<tr style="cursor:default"><td class="l"><b>${(KIND[c.kind + c.target] || { name: c.kind + " " + c.target + "x" }).name}</b> <span class="dim">· shown ${tm(c.at)}${c.last && c.last !== c.at ? "–" + tm(c.last) : ""}</span><br><span class="dim" style="line-height:1.6">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l)}`).join("<br>")}</span></td><td>${payout(c.mult)}<br><span class="dim">${c.mult}x</span></td><td class="l">${res(c)}</td></tr>`).join("")}</tbody></table></div>${g.v.length > 150 ? `<div class="dim" style="font-size:12px">+${g.v.length - 150} more: search a player to narrow it down</div>` : ""}`).join("") || `<div class="empty">${all.length ? "No card matches." : "Nothing saved yet: cards appear here once their games start."}</div>`}
+    </div></section></div>`;
+  const inp = $("#seen-q");
+  inp.addEventListener("input", () => { SEEN_Q = inp.value; const pos = inp.selectionStart; viewSeen(app); const n = $("#seen-q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} });
+  app.querySelectorAll(".seen-f").forEach((b) => b.addEventListener("click", () => { SEEN_ONLY = b.dataset.k; viewSeen(app); }));
+}
 function viewRecord(app) {
   const T = D.track, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
   const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b>/${r.settled}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
@@ -146,7 +171,7 @@ function viewMethod(app) {
 function route() {
   let v = (location.hash || "#cards").slice(1); if (!VIEWS.includes(v)) v = "cards";
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ cards: viewCards, record: viewRecord, method: viewMethod })[v]($("#app"));
+  ({ cards: viewCards, record: viewRecord, seen: viewSeen, method: viewMethod })[v]($("#app"));
 }
 const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
 async function checkCodeVersion() {

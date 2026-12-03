@@ -37,6 +37,7 @@ HERE = Path(__file__).parent
 SITE = HERE / "site"
 OUT = SITE / "parlays" / "data" / "parlays.json"
 STORE = HERE / "cache" / "parlays.json"
+SEEN = HERE / "cache" / "parlays_seen.json"   # every card shown in the app (the record above keeps only the first 3 per type and day)
 KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 COLLECTION = "KXMVESPORTSMULTIGAMEEXTENDED-R"
 
@@ -397,11 +398,24 @@ def main():
         if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day", us_day(r["first"])) == day) >= (5 if c["kind"] == "solo" else 3):
             continue
         store[key] = dict(c, day=day, at=now.isoformat(timespec="minutes"), status="open", won=None)
+    # every card the app showed, so the ones you saw (and maybe bet) can always be found with their result
+    seen = load(SEEN) or {}
+    seen_cut = (now - timedelta(days=4)).isoformat()[:16]
+    seen = {k: v for k, v in seen.items() if v["first"][:16] >= seen_cut}
+    for c in cards:
+        if c["kind"] == "test":
+            continue
+        key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
+        if key in seen:
+            seen[key]["last"] = now.isoformat(timespec="minutes")
+            seen[key]["mult"] = c["mult"]
+        else:
+            seen[key] = dict(c, day=us_day(c["first"]), at=now.isoformat(timespec="minutes"), last=now.isoformat(timespec="minutes"), status="open", won=None)
     nba_cache = load(HERE / "cache" / "nba_games.json") or {}
     cs2_cache = load(HERE / "cache" / "cs2_matches.json") or {}
     nhl = load(SITE / "data" / "nhl.json")
     recent_cut = (now - timedelta(hours=14)).isoformat()[:16]
-    for key, c in store.items():
+    for key, c in list(store.items()) + list(seen.items()):
         live_window = c["first"][:16] <= now.isoformat()[:16] and max(l["start"] for l in c["legs"])[:16] >= recent_cut
         if c["status"] != "open" and not live_window:
             continue
@@ -447,6 +461,9 @@ def main():
             c["close"] = round(math.prod(closes), 4)
             c["clv"] = round(c["close"] - c["price"], 4)
     STORE.write_text(json.dumps(store, separators=(",", ":")))
+    SEEN.write_text(json.dumps(seen, separators=(",", ":")))
+    seen_out = sorted([c for c in seen.values() if c["first"][:16] <= now.isoformat()[:16] or c["status"] != "open"],
+                      key=lambda c: (c["first"], c["kind"], c["target"]), reverse=True)[:600]
 
     def agg(rows):
         s = [r for r in rows if r["status"] == "settled"]
@@ -473,6 +490,7 @@ def main():
     OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, lineup=lineup, roles=roles, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
                                    eligibleEvents=len(elig), track=track,
                                    recent=[{k: r.get(k) for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first", "day")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent],
+                                   seen=[{k: r.get(k) for k in ("kind", "target", "mult", "status", "won", "at", "last", "first", "day", "lr")} | {"legs": [l["label"] for l in r["legs"]]} for r in seen_out],
                                    started=[{k: r.get(k) for k in ("kind", "target", "mult", "price", "prob", "status", "won", "first", "lr")} | {"legs": r["legs"]} for r in started]),
                               separators=(",", ":")))
     print(f"OK {OUT} legs={len(legs)} cards={len(cards)} eligible events={len(elig)} track={track['all']} in {time.time() - t0:.0f}s", file=sys.stderr)
