@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ladder Challenge</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ladder Challenge">
+<meta name="theme-color" content="#15803d">
+<meta name="description" content="Challenge ladder: $5 to $100 with the safest Radar picks, simulated and live.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">LD</div>
+        <div><h1>Ladder Challenge</h1><small id="sub-lbl">$5 → $100, one safe pick at a time</small></div>
+      </div>
+      <div class="meta" id="meta"><span>Loading data…</span></div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a class="tab" href="#ladder">Ladder</a>
+      <a class="tab" href="#history">History</a>
+      <a class="tab" href="#how">The rules</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><div class="loading">Loading…</div></main>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
+<script src="ladder.js"></script>
+</body>
+</html>
