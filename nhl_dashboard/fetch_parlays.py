@@ -37,6 +37,7 @@ HERE = Path(__file__).parent
 SITE = HERE / "site"
 OUT = SITE / "parlays" / "data" / "parlays.json"
 STORE = HERE / "cache" / "parlays.json"
+LOCK = HERE / "cache" / "parlays_lock.json"   # 🔒 the first cards of each type per day, kept fixed (Dec 3)
 SEEN = HERE / "cache" / "parlays_seen.json"   # every card shown in the app (the record above keeps only the first 3 per type and day)
 KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 COLLECTION = "KXMVESPORTSMULTIGAMEEXTENDED-R"
@@ -380,6 +381,34 @@ def main():
     rebs = [l for l in combo_legs if l["sport"] == "NBA" and l.get("stat") in ("reb", "pra") and l.get("mpg", 0) >= 26]
     expo_r = {}
     cards += build_safe(rebs, 2, out_kind="rebpra", expo=expo_r) + build_safe(rebs, 5, out_kind="rebpra", expo=expo_r)
+    # 🔒 lock the first cards of each type per (US) day. Rebuilt cards chase legs whose price fell during the day,
+    # and in Nov 30 – Dec 2 the first versions won clearly more (value 6/23 vs 2/23, singles 5/10 vs 2/10).
+    # Later versions are still shown, marked "updated".
+    lock = load(LOCK) or {}
+    lock = {k: v for k, v in lock.items() if v["first"][:16] >= (now - timedelta(days=3)).isoformat()[:16]}
+    locked_groups = {(v["kind"], v["target"], v["day"]) for v in lock.values()}
+    new_groups = {}
+    for c in cards:
+        g = (c["kind"], c["target"], us_day(c["first"]))
+        if c["kind"] != "test" and g not in locked_groups:
+            new_groups.setdefault(g, []).append(c)
+    for g, cs in new_groups.items():
+        for c in cs:
+            key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
+            lock[key] = dict(c, day=g[2], lockedAt=now.isoformat(timespec="minutes"))
+    LOCK.write_text(json.dumps(lock, separators=(",", ":")))
+    lock_keys = set(lock)
+    all_groups = {(v["kind"], v["target"], v["day"]) for v in lock.values()}
+    fresh = []
+    for c in cards:
+        key = c["kind"] + str(c["target"]) + ":" + ",".join(sorted(l["t"] for l in c["legs"]))
+        if key in lock_keys:
+            continue
+        if (c["kind"], c["target"], us_day(c["first"])) in all_groups:
+            c = dict(c, upd=True)
+        fresh.append(c)
+    now16 = now.isoformat()[:16]
+    cards = [dict(v, lock=True) for v in sorted(lock.values(), key=lambda v: v["lockedAt"]) if v["first"][:16] > now16] + fresh
     store = load(STORE) or {}
     # keep only the first 3 cards of each type per day (older runs saved every rebuild of the cards)
     seen_n, pruned = {}, {}

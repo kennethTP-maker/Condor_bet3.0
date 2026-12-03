@@ -53,9 +53,12 @@ const cents = (x) => (x == null ? "–" : Math.round(x * 100) + "¢");
 const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const SPORT = { NBA: "🏀", NHL: "🏒", CS2: "🔫" };
 
+const tmS = (iso) => (iso ? new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "");
+const lockTag = (c) => c.lock ? `<span class="rt rt-strong" title="The first card of this type today, kept fixed: first versions won clearly more">🔒 First of the day · ${tmS(c.lockedAt)}</span>`
+  : c.upd ? '<span class="pv-tag ko" title="Rebuilt later as prices moved: later versions won less (Nov 30 – Dec 2)">🔄 Updated · weaker</span>' : "";
 function card(c) {
   const k = c.kind + c.target;
-  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${KIND[k].name}</div>
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${KIND[k].name} ${lockTag(c)}</div>
       <div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${payout(c.mult)}</b></span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
     <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>${c.kind === "test" ? "Pattern" : "Ours"}</th><th>Kalshi</th></tr></thead><tbody>
@@ -68,7 +71,7 @@ function card(c) {
 function singlesBlock(cs, k) {
   if (!cs.length) return `<div class="empty">${k === "solo1" ? "No strong picks outside Kalshi's combos right now." : "No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min)."}</div>`;
   return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>${usd(UNIT)} pays</th></tr></thead><tbody>
-    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
+    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)} ${lockTag(c)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
   </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Bet ${usd(UNIT)} on each (fee included in the payout). Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
 }
 function startedPanel() {
@@ -84,6 +87,7 @@ function startedPanel() {
 function viewCards(app) {
   const by = {}; SHOW.forEach((k) => (by[k] = []));
   D.cards.forEach((c) => { const k = c.kind + c.target; if (by[k]) by[k].push(c); });
+  Object.values(by).forEach((cs) => cs.sort((a, b) => (b.lock ? 1 : 0) - (a.lock ? 1 : 0)));
   app.innerHTML = `<div class="view">${startedPanel()}
     ${Object.entries(by).map(([k, cs]) => `<section class="panel"><div class="panel-h"><h2>${KIND[k].name}</h2><span class="sub">${KIND[k].hint}</span></div>
       <div class="panel-b">${k === "single1" || k === "solo1" ? singlesBlock(cs, k) : `<div class="ana-top">${cs.map(card).join("") || `<div class="empty">${k === "test5" ? "No pattern legs right now." : "Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min)."}</div>`}</div>`}</div></section>`).join("")}
@@ -165,6 +169,7 @@ function viewMethod(app) {
     <p>🧱 <b>Rebounds / PRA · 26+ min (2x, 5x):</b> only rebounds and pts+reb+ast safe legs, of players who average 26+ minutes. Built blind for every day since Nov 6, those legs cleared 81% of the time at 82¢ on average: about the price, so no proven edge yet. A player goes in one card per tier.</p>
     <p>🪑 <b>Lineup check (NBA):</b> players who went in and out of the starting five (1–4 starts in their last 5) are left out of the cards until ESPN confirms them as starters around tip-off; confirmed bench players are always left out. In 303 games, mixed-role players came off the bench 41–78% of the time, and a 9/10 prop hit ~85% when the player started vs ~79% off the bench. Tags on legs: ✅ Starter, 🪑 Bench, 🔄 Role? (not confirmed yet).</p>
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
+    <p>🔒 <b>First of the day:</b> the first cards of each type built each day stay fixed. The bot rebuilds the cards every 20 min as prices move, and on Nov 30 – Dec 2 those later versions won clearly less (value 2 of 23 vs 6 of 23, singles 2 of 10 vs 5 of 10): a price that falls during the day usually means the market knows something. Later versions still show, marked 🔄 Updated.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
     <p>${SHOW.map((k) => esc(KIND[k].name + ": " + SIM[k])).join("<br>")}</p></div></section></div>`;
 }
