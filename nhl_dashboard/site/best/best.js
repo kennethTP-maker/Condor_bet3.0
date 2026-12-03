@@ -20,6 +20,16 @@ const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/,
 const tShort = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const minsTo = (iso) => (new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").getTime() - Date.now()) / 60000;
 let DATA = {}, ITEMS = [], CARDS = [], GEN = null;
+// ⭐ Top = the same rules as the phone-alert bot (cloudflare/alerts.js), the ones that made money in the live records:
+// eSoccer / eBasketball 🔥 at 40–80¢, CS2 at 45–65¢, NHL under 35¢. A big edge alone (🎯 8+) lost money in NHL, CS2 and NBA.
+function botRule(x) {
+  const k = x.src.key, a = x.r.ask;
+  if (k === "esoccer" || k === "ebasketball") return !!x.r.fire && a >= 0.40 && a <= 0.80;
+  if (k === "cs2") return a >= 0.45 && a <= 0.65;
+  if (k === "nhl") return a <= 0.35;
+  return false;
+}
+const REC = { safe: "safe", starter: "starter", rebpra: "rebpra" };
 
 function picksOf(src, d) {
   const out = [];
@@ -53,28 +63,34 @@ function itemRow(x) {
   const r = x.r, m = minsTo(r.start);
   const tags = [];
   if (r.fire) tags.push('<span class="rt rt-strong">🔥</span>');
-  if (x.edge != null && x.edge >= 0.08 && x.edge <= 0.15) tags.push('<span class="rt rt-strong">🎯 8+</span>');
+  if (botRule(x)) tags.push('<span class="rt rt-good" title="Passes the alert bot rule">📲 Bot rule</span>');
   if (x.tag) tags.push(`<span class="rt rt-good">${esc(x.tag)}</span>`);
   if (m < 30) tags.push('<span class="pv-tag ko" title="Under 30 min to start: the price has usually adjusted already">⏰ Late</span>');
   return `<tr style="cursor:default"><td class="l">${x.src.icon} <b>${esc(r.label)}</b> ${tags.join(" ")}<br><span class="dim">${esc(x.src.name)} · ${esc(r.game || "")} · ${tShort(r.start)}${m < 120 ? ` (in ${Math.round(m)} min)` : ""}</span></td>
     <td><b>${pct(r.p)}</b></td><td><a href="${esc(x.link)}" target="_blank" rel="noopener">${cents(r.ask)}</a></td><td><b>${usd(UNIT * x.mult)}</b></td></tr>`;
 }
+function recText(c) {
+  const t = ((DATA.parlays || {}).track || {})[REC[c.kind] + c.target];
+  if (c.kind === "rebpra" && (!t || t.settled < 5)) return "Blind test Nov 6 – Dec 1: the 2x won 10 of 18 (56%). Few real cards yet.";
+  if (!t || !t.settled) return "No settled cards yet.";
+  return `Real record: won ${t.won} of ${t.settled} (${Math.round((100 * t.won) / t.settled)}%), ${t.pnl >= 0 ? "+" : "−"}${usd(Math.abs(t.pnl))} per $1 card.`;
+}
 function cardBlock(c) {
   return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${c.kind === "starter" ? "🟢 Starters-only safe" : c.kind === "rebpra" ? "🧱 Rebounds / PRA · 26+ min" : "🎯 Safe parlay"} · ${c.target}x</div><div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${usd(UNIT * c.mult)}</b></span></div>
     <div class="dim" style="font-size:12.5px;line-height:1.6">${c.legs.map((l) => `🏀 <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>${l.role === "start" ? " 🟢" : l.role === "bench" ? " 🪑" : ""} @${Math.round(l.q * 100)}¢${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]}` : ""}`).join("<br>")}</div>
-    <div class="dim" style="font-size:12px">Add these legs in Kalshi → Combos. Past days: the 2x won ~60%, the 5x ~30–50%.</div></article>`;
+    <div class="dim" style="font-size:12px">Add these legs in Kalshi → Combos. ${recText(c)}</div></article>`;
 }
 function viewBets(app) {
-  const top = ITEMS.filter((x) => x.r.fire || (x.edge >= 0.08 && x.edge <= 0.15));
+  const top = ITEMS.filter(botRule);
   const rest = ITEMS.filter((x) => !top.includes(x));
   const table = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Ours</th><th>Kalshi</th><th>${usd(UNIT)} pays</th></tr></thead><tbody>${v.map(itemRow).join("")}</tbody></table></div>`;
   app.innerHTML = `<div class="view">
-    <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays</h2><span class="sub">From Parlay Radar · many very likely NBA legs · the 2x wins most often</span></div>
+    <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays</h2><span class="sub">From Parlay Radar · NBA legs that cleared their line 9+ of the last 10 · so far they win less than they look (real record under each card): small stakes</span></div>
       <div class="panel-b"><div class="ana-top">${CARDS.map(cardBlock).join("") || `<div class="empty">No safe parlay right now: they fill in as Kalshi opens game-day NBA props.</div>`}</div></div></section>
-    <section class="panel"><div class="panel-h"><h2>⭐ Top picks</h2><span class="sub">🔥 or 🎯 8+ · the picks that did best in each app's record · bet ${usd(UNIT)} each, 30+ min before the start</span></div>
+    <section class="panel"><div class="panel-h"><h2>⭐ Top picks</h2><span class="sub">📲 The alert bot's rules: eSoccer / eBasketball 🔥 at 40–80¢ · CS2 at 45–65¢ · NHL under 35¢ · bet ${usd(UNIT)} each · <a class="nhl-link" href="../alerts/">live entry prices in Alert Picks ↗</a></span></div>
       <div class="panel-b">${top.length ? table(top) : `<div class="empty">No top pick open right now.</div>`}</div></section>
-    <section class="panel"><div class="panel-h"><h2>Other Analyst picks</h2><span class="sub">Still have an edge on price, but weaker signals</span></div>
+    <section class="panel"><div class="panel-h"><h2>Other Analyst picks</h2><span class="sub">The model sees an edge, but this kind of pick lost money or broke even in the live records: look, do not bet</span></div>
       <div class="panel-b">${rest.length ? table(rest) : `<div class="empty">None right now.</div>`}</div></section>
     <p class="dim" style="font-size:12px">${ITEMS.length} open picks from ${Object.keys(DATA).length - (DATA.parlays ? 1 : 0)} apps · prices are a snapshot: tap the price to see Kalshi's live one before betting.</p></div>`;
 }
@@ -82,8 +98,9 @@ function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How this list is made</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
     <p>It doesn't pick anything new: it gathers the picks each Radar's Analyst has open right now, after that app's own filters (red-flag alerts and timing in eSoccer, injury report in NBA and NHL, edge bands, unreliable players, dead Kalshi markets).</p>
     <p><b>NBA Analyst:</b> in paper mode since Dec 1 (−30% and it beat the closing price only 37% of the time), so its single picks are not listed here. The NBA legs of the safe parlays use a different rule and stay.</p>
-    <p><b>🎯 Safe parlays</b> come from Parlay Radar: NBA legs that cleared their line in 9+ of the last 10 games, until the card pays 2x or 5x.</p>
-    <p><b>⭐ Top picks</b> are the ones with 🔥 (signals that historically win 70%+) or 🎯 8+ (an 8–15 pt edge after Kalshi's fee): in the live records they did best. eSoccer only shows 🔥 picks.</p>
+    <p><b>🎯 Safe parlays</b> come from Parlay Radar: NBA legs that cleared their line in 9+ of the last 10 games, until the card pays 2x or 5x. Each card shows its real record: so far the safe and starters cards lose; the 🧱 Rebounds / PRA ones won 56% in the blind test.</p>
+    <p><b>⭐ Top picks</b> use the same rules as the phone-alert bot, the ones that made money with real Kalshi prices (Nov 27 – Dec 2): eSoccer 🔥 (69% won, +13%), eBasketball 🔥 (74% won), CS2 at 45–65¢ (+13%), NHL under 35¢ (+16%). eSoccer only shows 🔥 picks.</p>
+    <p><b>Why not "🎯 8+" anymore:</b> a big edge on its own (8–15 pts) lost about 12% in NHL, CS2 and NBA. When our model and Kalshi disagree a lot, Kalshi is often the one that is right. It only helps together with 🔥 or the right price band.</p>
     <p><b>Rules that hold everywhere:</b> the same stake every time (${usd(UNIT)}), bet 30+ minutes before the start (later the price has usually adjusted, ⏰), and judge it by weeks, not days.</p></div></section></div>`;
 }
 function route() {
