@@ -10,7 +10,7 @@ const SRC = [
   { key: "nhl", url: "../data/nhl.json", icon: "🏒", name: "NHL", app: "../#analyst" },
   { key: "nba", url: "../nba/data/nba.json", icon: "🏀", name: "NBA", app: "../nba/#analyst" },
 ];
-const VIEWS = ["bets", "how"];
+const VIEWS = ["bets", "results", "how"];
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
@@ -19,7 +19,7 @@ const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
 const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
 const tShort = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const minsTo = (iso) => (new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").getTime() - Date.now()) / 60000;
-let DATA = {}, ITEMS = [], CARDS = [], GEN = null;
+let DATA = {}, ITEMS = [], CARDS = [], DONE = [], DONE_CARDS = [], GEN = null, ONLY_WON = false;
 // ⭐ Top = the same rules as the phone-alert bot (cloudflare/alerts.js), the ones that made money in the live records:
 // eSoccer / eBasketball 🔥 at 40–80¢, CS2 at 45–65¢, NHL under 35¢. A big edge alone (🎯 8+) lost money in NHL, CS2 and NBA.
 function botRule(x) {
@@ -46,16 +46,35 @@ function picksOf(src, d) {
   if (src.key === "cs2" && d.dogs && !d.dogs.paper) add(d.dogs, "🐶 Underdog");
   return out;
 }
+// settled picks that passed the Top-picks rule (what Best Bets would have shown as ⭐)
+function settledOf(src, d) {
+  const out = [];
+  if (src.key === "nba") return out;
+  const add = (T, tag) => (T && T.recent ? T.recent : []).forEach((r) => {
+    if (r.status !== "settled" || r.won == null || !r.start || r.ask == null) return;
+    const x = { src, r, tag };
+    if (botRule(x)) out.push(x);
+  });
+  add(d.picks, null);
+  if (src.key === "cs2" && d.dogs) add(d.dogs, "🐶 Underdog");
+  return out;
+}
 async function load() {
   const res = await Promise.all(SRC.map((s) => fetch(s.url + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
   DATA = {}; ITEMS = []; CARDS = [];
   SRC.forEach((s, i) => { if (res[i]) DATA[s.key] = res[i]; });
   SRC.filter((s) => s.key !== "parlays").forEach((s) => { if (DATA[s.key]) ITEMS.push(...picksOf(s, DATA[s.key])); });
+  DONE = [];
+  SRC.filter((s) => s.key !== "parlays").forEach((s) => { if (DATA[s.key]) DONE.push(...settledOf(s, DATA[s.key])); });
+  const seenD = new Set();
+  DONE = DONE.filter((x) => { const k = x.src.key + "|" + x.r.label + "|" + x.r.start; if (seenD.has(k)) return false; seenD.add(k); return true; });
+  DONE.sort((a, b) => b.r.start.localeCompare(a.r.start));
   // the same pick can come from an Analyst and its Underdog list: keep one row, with both tags
   const seen = new Map();
   ITEMS = ITEMS.filter((x) => { const k = x.src.key + "|" + x.r.label + "|" + x.r.start; const o = seen.get(k); if (o) { o.tag = o.tag || x.tag; return false; } seen.set(k, x); return true; });
   ITEMS.sort((a, b) => a.r.start.localeCompare(b.r.start));
   const P = DATA.parlays;
+  DONE_CARDS = P ? (P.recent || []).filter((c) => ["safe", "starter", "rebpra"].includes(c.kind) && (c.target === 2 || c.target === 5) && c.status === "settled" && c.won != null).sort((a, b) => String(b.first).localeCompare(String(a.first))) : [];
   if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
   GEN = SRC.map((s) => DATA[s.key] && DATA[s.key].generatedAt).filter(Boolean).sort().pop();
 }
@@ -103,10 +122,32 @@ function viewHow(app) {
     <p><b>Why not "🎯 8+" anymore:</b> a big edge on its own (8–15 pts) lost about 12% in NHL, CS2 and NBA. When our model and Kalshi disagree a lot, Kalshi is often the one that is right. It only helps together with 🔥 or the right price band.</p>
     <p><b>Rules that hold everywhere:</b> the same stake every time (${usd(UNIT)}), bet 30+ minutes before the start (later the price has usually adjusted, ⏰), and judge it by weeks, not days.</p></div></section></div>`;
 }
+const dayOf = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+function viewResults(app) {
+  const won = DONE.filter((x) => x.r.won), net = DONE.reduce((a, x) => a + (x.r.pnl || 0), 0) * UNIT;
+  const cw = DONE_CARDS.filter((c) => c.won).length;
+  const list = ONLY_WON ? DONE.filter((x) => x.r.won) : DONE;
+  const byDay = [];
+  list.forEach((x) => { const d = dayOf(x.r.start); let g = byDay.find((y) => y.d === d); if (!g) byDay.push((g = { d, v: [] })); g.v.push(x); });
+  const row = (x) => `<tr style="cursor:default"><td class="l">${x.r.won ? "✅" : "❌"} ${x.src.icon} <b>${esc(x.r.label)}</b>${x.r.fire ? " 🔥" : ""}${x.tag ? ` <span class="rt rt-good">${esc(x.tag)}</span>` : ""}<br><span class="dim">${esc(x.src.name)} · ${esc(x.r.game || "")} · ${tShort(x.r.start)}</span></td>
+    <td>${cents(x.r.ask)}</td><td class="${x.r.won ? "pos" : "neg"}"><b>${x.r.pnl >= 0 ? "+" : "−"}${usd(Math.abs((x.r.pnl || 0) * UNIT))}</b></td></tr>`;
+  const cards = (ONLY_WON ? DONE_CARDS.filter((c) => c.won) : DONE_CARDS).slice(0, 20);
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-h"><h2>✅ Top picks results</h2><span class="sub">Settled picks that passed the ⭐ Top picks rule · ${usd(UNIT)} each at the price the Analyst saw</span></div>
+      <div class="panel-b">
+        <p style="font-size:14px;margin:0 0 10px"><b>${won.length} of ${DONE.length} won${DONE.length ? ` (${Math.round((100 * won.length) / DONE.length)}%)` : ""}</b> · <span class="${net >= 0 ? "pos" : "neg"}"><b>${net >= 0 ? "+" : "−"}${usd(Math.abs(net))}</b></span> betting ${usd(UNIT)} on each</p>
+        <label style="font-size:13px;display:inline-flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" id="only-won" ${ONLY_WON ? "checked" : ""}> Only show ✅</label>
+        ${byDay.length ? byDay.map((g) => `<h3 style="font-size:13px;margin:12px 0 4px">${esc(g.d)} · ${g.v.filter((x) => x.r.won).length}/${g.v.length} ✅</h3><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Price</th><th>${usd(UNIT)} →</th></tr></thead><tbody>${g.v.map(row).join("")}</tbody></table></div>`).join("") : `<div class="empty">No settled picks yet.</div>`}
+      </div></section>
+    <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays results</h2><span class="sub">${cw} of ${DONE_CARDS.length} cards won</span></div>
+      <div class="panel-b" style="font-size:13px;line-height:1.6">${cards.length ? cards.map((c) => `<div style="margin-bottom:8px">${c.won ? "✅" : "❌"} <b>${c.kind === "starter" ? "🟢 Starters-only" : c.kind === "rebpra" ? "🧱 Rebounds / PRA" : "🎯 Safe"} · ${c.target}x</b> <span class="dim">(${c.mult}x · ${esc(c.day || "")})</span><br><span class="dim">${(c.legs || []).map((l) => esc(typeof l === "string" ? l : l.label)).join(" · ")}</span></div>`).join("") : `<div class="empty">No settled cards yet.</div>`}</div></section>
+    <p class="dim" style="font-size:12px">Each app keeps its last ~60 picks, so this covers the last few days. eSoccer plays all day, so its list is the shortest.</p></div>`;
+  const cb = $("#only-won"); if (cb) cb.addEventListener("change", () => { ONLY_WON = cb.checked; viewResults(app); });
+}
 function route() {
   let v = (location.hash || "#bets").slice(1); if (!VIEWS.includes(v)) v = "bets";
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ bets: viewBets, how: viewHow })[v]($("#app"));
+  ({ bets: viewBets, results: viewResults, how: viewHow })[v]($("#app"));
 }
 const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
 async function checkCodeVersion() {
