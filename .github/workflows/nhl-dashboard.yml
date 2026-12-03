@@ -59,6 +59,12 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         continue-on-error: true
 
+      - name: Odds API probe (Underdog / Novig / Polymarket, runs once)
+        run: python nhl_dashboard/odds_probe.py
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        continue-on-error: true
+
       - name: Avisos al celular (ntfy)
         run: python nhl_dashboard/notify.py
         env:
