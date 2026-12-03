@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Line Shop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Line Shop">
+<meta name="theme-color" content="#7c3aed">
+<meta name="description" content="Line Shop: Underdog, PrizePicks, Kalshi, Polymarket and Novig prices next to the sportsbooks (paper test).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">LS</div>
+        <div><h1>Line Shop</h1><small id="sub-lbl">Best price · paper test</small></div>
+      </div>
+      <div class="meta" id="meta"><span>Loading data…</span></div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a class="tab" href="#today">Today</a>
+      <a class="tab" href="#record">Record</a>
+      <a class="tab" href="#how">How it works</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><div class="loading">Loading…</div></main>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
+<script src="lines.js"></script>
+</body>
+</html>
