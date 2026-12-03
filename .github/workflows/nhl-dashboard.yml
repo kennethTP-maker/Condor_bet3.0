@@ -65,6 +65,13 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         continue-on-error: true
 
+      - name: Historical NBA lines test (runs once)
+        run: python nhl_dashboard/hist_lines.py
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+        continue-on-error: true
+        timeout-minutes: 15
+
       - name: Line Shop page
         run: python nhl_dashboard/lines.py
         continue-on-error: true
