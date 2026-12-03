@@ -76,6 +76,7 @@ async function load() {
   const P = DATA.parlays;
   DONE_CARDS = P ? (P.recent || []).filter((c) => ["safe", "starter", "rebpra"].includes(c.kind) && (c.target === 2 || c.target === 5) && c.status === "settled" && c.won != null).sort((a, b) => String(b.first).localeCompare(String(a.first))) : [];
   if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
+  CARDS = CARDS.filter((c) => !c.upd);   // 🔒 keep the first cards of the day: rebuilt versions won less
   GEN = SRC.map((s) => DATA[s.key] && DATA[s.key].generatedAt).filter(Boolean).sort().pop();
 }
 function itemRow(x) {
@@ -95,7 +96,7 @@ function recText(c) {
   return `Real record: won ${t.won} of ${t.settled} (${Math.round((100 * t.won) / t.settled)}%), ${t.pnl >= 0 ? "+" : "−"}${usd(Math.abs(t.pnl))} per $1 card.`;
 }
 function cardBlock(c) {
-  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${c.kind === "starter" ? "🟢 Starters-only safe" : c.kind === "rebpra" ? "🧱 Rebounds / PRA · 26+ min" : "🎯 Safe parlay"} · ${c.target}x</div><div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
+  return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${c.lock ? "🔒 " : ""}${c.kind === "starter" ? "🟢 Starters-only safe" : c.kind === "rebpra" ? "🧱 Rebounds / PRA · 26+ min" : "🎯 Safe parlay"} · ${c.target}x</div><div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${usd(UNIT * c.mult)}</b></span></div>
     <div class="dim" style="font-size:12.5px;line-height:1.6">${c.legs.map((l) => `🏀 <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>${l.role === "start" ? " 🟢" : l.role === "bench" ? " 🪑" : ""} @${Math.round(l.q * 100)}¢${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]}` : ""}`).join("<br>")}</div>
     <div class="dim" style="font-size:12px">Add these legs in Kalshi → Combos. ${recText(c)}</div></article>`;
