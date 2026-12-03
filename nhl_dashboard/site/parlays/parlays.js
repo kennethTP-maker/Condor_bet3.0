@@ -17,7 +17,7 @@ const KIND = {
   test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"];   // test5 (0-9 by Dec 2) is still tracked, not shown
+const SHOW = ["safe2", "starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10"];   // Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
@@ -170,6 +170,7 @@ function viewMethod(app) {
     <p>🪑 <b>Lineup check (NBA):</b> players who went in and out of the starting five (1–4 starts in their last 5) are left out of the cards until ESPN confirms them as starters around tip-off; confirmed bench players are always left out. In 303 games, mixed-role players came off the bench 41–78% of the time, and a 9/10 prop hit ~85% when the player started vs ~79% off the bench. Tags on legs: ✅ Starter, 🪑 Bench, 🔄 Role? (not confirmed yet).</p>
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
     <p>🔒 <b>First of the day:</b> the first cards of each type built each day stay fixed. The bot rebuilds the cards every 20 min as prices move, and on Nov 30 – Dec 2 those later versions won clearly less (value 2 of 23 vs 6 of 23, singles 2 of 10 vs 5 of 10): a price that falls during the day usually means the market knows something. Later versions still show, marked 🔄 Updated.</p>
+    <p>🗑️ <b>Hidden since Dec 3:</b> Safe 5x (1 of 9 won), Safe 10x (0 of 2), Solo 1x (6 of 17, the same picks as Single 1x, which wins) and the paper tests (0 of 15). The bot still tracks them in the Record, so they can come back if they start winning.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
     <p>${SHOW.map((k) => esc(KIND[k].name + ": " + SIM[k])).join("<br>")}</p></div></section></div>`;
 }

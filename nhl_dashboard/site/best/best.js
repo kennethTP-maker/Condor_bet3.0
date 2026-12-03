@@ -75,7 +75,7 @@ async function load() {
   ITEMS.sort((a, b) => a.r.start.localeCompare(b.r.start));
   const P = DATA.parlays;
   DONE_CARDS = P ? (P.recent || []).filter((c) => ["safe", "starter", "rebpra"].includes(c.kind) && (c.target === 2 || c.target === 5) && c.status === "settled" && c.won != null).sort((a, b) => String(b.first).localeCompare(String(a.first))) : [];
-  if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
+  if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || (c.target === 5 && c.kind !== "safe")) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
   CARDS = CARDS.filter((c) => !c.upd);   // 🔒 keep the first cards of the day: rebuilt versions won less
   GEN = SRC.map((s) => DATA[s.key] && DATA[s.key].generatedAt).filter(Boolean).sort().pop();
 }

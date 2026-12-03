@@ -62,6 +62,23 @@ async function saveSent(env, sent) {
   try { await caches.default.put(CACHE_KEY, new Response(JSON.stringify(sent), { headers: { "Cache-Control": "max-age=259200" } })); } catch (e) { /* no cache */ }
   try { await env.STATUS.put("alerts-sent", JSON.stringify(sent)); return true; } catch (e) { return false; }
 }
+// eSoccer 🔥 by day (11 am - midnight, the user's time) lost -11% over Nov 18 - Dec 2 (night: +0 to +5%). No rule wins by day,
+// so day alerts carry a mark (paper only, the rules do not change): ⚠️ for the groups that lost the most, 👀 for the few that won.
+var DAY_BAD_PICK = ["bony", "eder", "rooney"], DAY_BAD_OPP = ["endrick", "fede"], DAY_GOOD = ["mavi", "nyvex", "millie"];
+function dayNote(p, g, ask, iso) {
+  var h = new Date(ms(iso) - 5 * 3600 * 1000).getUTCHours();
+  if (h < 11) return "";
+  var me = p.label.replace(/ wins$/, "").toLowerCase();
+  var players = (g.a && g.b ? [g.a, g.b] : String(p.game || "").split(" vs ")).map(function (x) { return String(x).trim().toLowerCase(); });
+  var opp = players.filter(function (x) { return x && x !== me; })[0] || "";
+  var why = [];
+  if (ask >= 0.60 && ask < 0.70) why.push("a 60-70¢ es lo que más pierde de día, -16%");
+  if (DAY_BAD_PICK.indexOf(me) >= 0) why.push(p.label.replace(/ wins$/, "") + " pierde de día (-23 a -29%)");
+  if (DAY_BAD_OPP.indexOf(opp) >= 0) why.push("contra " + opp.charAt(0).toUpperCase() + opp.slice(1) + " se pierde (-28 a -63%)");
+  if (why.length) return "\n⚠️ De día: mejor no entres (" + why.join(" · ") + ")";
+  var good = DAY_GOOD.indexOf(me) >= 0 || /valkyrie/i.test(g.tour || "");
+  return good ? "\n👀 De día: este tipo ganó en 2 semanas (+3 a +9%), monto pequeño" : "\n🌙 De día el 🔥 pierde (-11%); de noche rinde mejor. Monto pequeño o pasa";
+}
 function userDay(t) { return new Date(t - 5 * 3600 * 1000).toISOString().slice(0, 10); }
 
 // Dec 2: the user asked for no notifications at all until KV can save again (its daily write limit resets at 00:00 UTC)
@@ -146,7 +163,8 @@ export async function checkAlerts(env, minute) {
         message: "Precio ahora: " + Math.round(ask * 100) + "¢ · entra hasta " + top + "¢. Si ya está más cara, no entres\n" +
           who + " · empieza " + localTime(p.start) + " (tu hora), " + when + "\n" +
           "Nuestro modelo: " + Math.round(p.p * 100) + "% · apuesta fija $5" + (R.sport === "esoccer" ? " · cancela tu orden al empezar" : "") +
-          (p.extra ? "\n(🔥 del modelo, no estaba en los picks del Analista)" : ""),
+          (p.extra ? "\n(🔥 del modelo, no estaba en los picks del Analista)" : "") +
+          (R.sport === "esoccer" ? dayNote(p, g, ask, p.start) : ""),
         // the pick's id is in the link, so the next run can see in ntfy that it was sent
         click: R.link && String(p.key).indexOf("KX") === 0 ? R.link + p.key.toLowerCase() + "?pick=" + pickId(p.key)
                                                            : BASE + "?pick=" + pickId(p.key) + (R.app ? R.app.slice(BASE.length) : "")

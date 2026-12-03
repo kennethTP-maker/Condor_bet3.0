@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Condor Bet</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Condor Bet">
+<meta name="theme-color" content="#0b1119">
+<meta name="description" content="Home of every Radar: where we have an edge right now, and a shortcut to each app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  .hero { padding: 18px 0 6px; }
+  .hero h1 { font-family: var(--f-display); font-size: 34px; letter-spacing: .5px; margin: 0; text-transform: uppercase; }
+  .hero p { margin: 4px 0 0; color: var(--fg-2); }
+  .now { border-radius: 16px; padding: 16px; margin: 14px 0; background: linear-gradient(135deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .now .big { font-family: var(--f-display); font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; }
+  .now ul { margin: 8px 0 0; padding-left: 18px; color: var(--fg-2); }
+  .now li { margin: 3px 0; }
+  .sec { font-family: var(--f-display); font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-3); margin: 22px 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .tile { display: flex; gap: 12px; align-items: flex-start; text-decoration: none; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); transition: transform .12s, border-color .12s; }
+  .tile:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .tile .ic { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; }
+  .tile .t { font-weight: 700; font-size: 15px; }
+  .tile .d { color: var(--fg-2); font-size: 12.5px; margin-top: 2px; }
+  .tile .live { font-size: 12.5px; margin-top: 6px; font-weight: 600; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; letter-spacing: .3px; }
+  .b-edge { background: #0aac2322; color: var(--up); } .b-test { background: #7c3aed22; color: #a78bfa; } .b-info { background: #8b97a822; color: var(--fg-2); }
+  .edge-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .edge-t td { padding: 7px 4px; border-top: 1px solid var(--line-soft); vertical-align: top; }
+  .foot { color: var(--fg-3); font-size: 12px; margin: 24px 0 40px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main class="wrap" id="app">
+  <div class="hero"><h1>Condor Bet</h1><p id="hello">Loading…</p></div>
+  <div class="now" id="now"><div class="big">Checking the markets…</div></div>
+  <div id="tiles"></div>
+  <div class="foot">Prices from Kalshi; picks from the Analyst models. Every number here is a past result, not a promise: stake small and the same every time.
+    <br><button class="theme-btn" id="theme-btn" type="button" style="margin-top:8px">Theme</button></div>
+</main>
+<script src="home.js"></script>
+</body>
+</html>
