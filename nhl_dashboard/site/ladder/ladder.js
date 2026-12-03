@@ -1,0 +1,104 @@
+/* Ladder Challenge: $5 → $100, the whole bank on one safe pick at a time. Data from ladder.py (replays every settled pick). */
+"use strict";
+const VIEWS = ["ladder", "history", "how"];
+const LIVE = "https://radar-live.kenneth-tp.workers.dev/kalshi/";
+const ICON = { esoccer: "⚽", ebasketball: "🏀", cs2: "🔫" };
+const NAME = { esoccer: "eSoccer", ebasketball: "eBasketball", cs2: "CS2" };
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2);
+const ms = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").getTime();
+const tShort = (iso) => new Date(ms(iso)).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+const dShort = (iso) => new Date(ms(iso)).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+let D = null, LP = {};
+
+async function load() {
+  const r = await fetch("data/ladder.json?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("no data");
+  D = await r.json();
+  await live();
+}
+async function live() {   // Kalshi's live price for the next pick
+  const x = (D.next || [])[0];
+  if (!x || !x.link) return;
+  const ev = x.link.split("/").pop().toUpperCase();
+  try {
+    const j = await (await fetch(LIVE + "markets?event_ticker=" + encodeURIComponent(ev))).json();
+    const nm = x.label.replace(/ wins$/, "").toLowerCase();
+    const m = (j.markets || []).filter((m) => (m.yes_sub_title || "").toLowerCase().includes(nm));
+    if (m.length === 1) LP[x.label + x.start] = parseFloat(m[0].yes_ask_dollars);
+  } catch (e) { /* keep */ }
+}
+function bar(bank) {
+  const f = Math.max(0, Math.min(1, Math.log(Math.max(bank, D.start) / D.start) / Math.log(D.goal / D.start)));
+  return `<div style="height:12px;border-radius:6px;background:#8883;overflow:hidden"><div style="height:100%;width:${Math.round(f * 100)}%;background:#15803d"></div></div>
+    <div class="dim" style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px"><span>${usd(D.start)}</span><span>${usd(D.goal)}</span></div>`;
+}
+const stepRow = (s, i) => `<tr style="cursor:default"><td class="l">${s.won === true ? "✅" : s.won === false ? "❌" : "⏳"} <b>Step ${i + 1}: ${ICON[s.sport]} ${esc(s.label)}</b><br><span class="dim">${esc(NAME[s.sport])} · ${esc(s.game)} · ${tShort(s.start)}</span></td>
+  <td>${Math.round(s.ask * 100)}¢</td><td><b>${usd(s.before)}</b>${s.after != null ? `<br><span class="${s.won ? "pos" : "neg"}">→ ${usd(s.after)}</span>` : ""}</td></tr>`;
+const steps = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Price</th><th>Bank</th></tr></thead><tbody>${v.map(stepRow).join("")}</tbody></table></div>`;
+
+function viewLadder(app) {
+  const C = D.current, S = D.summary, n = C.steps.length, nx = (D.next || [])[0];
+  let next = "";
+  if (C.pending) next = `<p style="font-size:14px">⏳ <b>Playing now:</b> ${ICON[C.pending.sport]} ${esc(C.pending.label)} (${esc(C.pending.game)}) with ${usd(C.pending.before)}. Wait for the result before the next step.</p>`;
+  else if (nx) {
+    const lp = LP[nx.label + nx.start], c = lp ? Math.round(lp * 100) : null;
+    const st = c == null ? `<span class="dim">Live price: tap the price to check Kalshi</span>` : c <= nx.top ? `<span class="pos"><b>✅ Live ${c}¢: enter</b></span>` : `<span class="neg"><b>⏳ Live ${c}¢: too expensive, wait (or skip to the next)</b></span>`;
+    next = `<article class="pickc"><div class="nm">Step ${n + 1}: bet the whole ${usd(C.bank)}</div>
+      <div style="font-size:16px;margin:6px 0">${ICON[nx.sport]} <b>${esc(nx.label)}</b></div>
+      <div class="dim" style="font-size:12.5px">${esc(NAME[nx.sport])} · ${esc(nx.game)} · ${tShort(nx.start)} · our model ${Math.round(nx.p * 100)}%</div>
+      <div style="font-size:13.5px;margin-top:6px">Enter up to <a href="${esc(nx.link || "#")}" target="_blank" rel="noopener"><b>${nx.top}¢</b></a> · ${st}</div></article>
+      ${D.next.length > 1 ? `<div class="dim" style="font-size:12.5px;margin-top:8px">After it: ${D.next.slice(1).map((x) => `${ICON[x.sport]} ${esc(x.label)} (${tShort(x.start)}, up to ${x.top}¢)`).join(" · ")}</div>` : ""}`;
+  } else next = `<div class="empty">No ladder pick coming up yet: they appear as the Radars find 🔥 eSoccer / eBasketball picks at 60–80¢ or CS2 picks at 55–65¢.</div>`;
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-h"><h2>🪜 Current ladder: ${usd(C.bank)}</h2><span class="sub">${n ? `${n} win${n > 1 ? "s" : ""} in a row since the last restart` : "Starting from " + usd(D.start)} · goal ${usd(D.goal)}</span></div>
+      <div class="panel-b" style="display:grid;gap:10px">${bar(C.bank)}${next}${n ? steps(C.steps) : ""}</div></section>
+    <section class="panel"><div class="panel-h"><h2>How far it got (simulated since ${dShort(D.since)})</h2><span class="sub">Every settled pick replayed at the price the Analyst saw</span></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><tbody>
+        <tr><td class="l">Ladders started</td><td><b>${S.attempts + 1}</b> <span class="dim">(${S.attempts} finished + this one)</span></td></tr>
+        <tr><td class="l">Reached ${usd(D.goal)}</td><td class="pos"><b>${S.goal}</b></td></tr>
+        <tr><td class="l">Highest bank</td><td><b>${usd(S.best)}</b> <span class="dim">· ${S.bestWins} wins in a row</span></td></tr>
+        <tr><td class="l">Average before losing</td><td>${S.avgWins} wins</td></tr>
+        <tr><td class="l">Money in → out</td><td>${usd(S.spent)} → <b class="${S.won >= S.spent ? "pos" : "neg"}">${usd(S.won)}</b> <span class="dim">(${S.attempts} × ${usd(D.start)} started; cashing out at ${usd(D.goal)})</span></td></tr>
+      </tbody></table></div>
+      <p class="dim" style="font-size:12px">Only ${Math.round((Date.now() - ms(D.since)) / 864e5)} days of data: a short lucky streak (Mavi in eSoccer) carries most of it. Expect most ladders to end after 1–4 wins.</p></div></section></div>`;
+}
+function viewHistory(app) {
+  app.innerHTML = `<div class="view">${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
+    <div class="panel-b">${steps(r.steps)}</div></section>`).join("") || `<div class="panel"><div class="empty">No finished ladder yet.</div></div>`}</div>`;
+}
+function viewHow(app) {
+  const R = D.rules;
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>The ladder rules</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
+    <p>🪜 Start with <b>${usd(D.start)}</b>. Bet the <b>whole bank</b> on one pick. If it wins, the next step bets everything again. Stop when the bank reaches <b>${usd(D.goal)}</b> (cash out) or at the first loss (start again with ${usd(D.start)}).</p>
+    <p><b>Only the safest picks:</b> ⚽ eSoccer and 🏀 eBasketball 🔥 picks at ${R.esoccer[0] * 100}–${R.esoccer[1] * 100}¢, and 🔫 CS2 picks at ${R.cs2[0] * 100}–${R.cs2[1] * 100}¢. Cheaper picks pay more but lose too often for a ladder.</p>
+    <p><b>One at a time:</b> the next step is the first ladder pick that starts after the last game is over (about ${D.dur.esoccer} min for eSoccer, ${D.dur.ebasketball} for eBasketball, ${D.dur.cs2 / 60} h for CS2).</p>
+    <p><b>Enter up to</b> = our probability − Kalshi's fee − 3 points. If the live price is higher, wait or skip to the next pick.</p>
+    <p><b>Be realistic:</b> a ladder needs many wins in a row, so most end early. Only put in what you'd be fine losing, and cash out at the goal.</p></div></section></div>`;
+}
+function route() {
+  let v = (location.hash || "#ladder").slice(1); if (!VIEWS.includes(v)) v = "ladder";
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  ({ ladder: viewLadder, history: viewHistory, how: viewHow })[v]($("#app"));
+}
+const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
+async function checkCodeVersion() {
+  if (!CODE_V) return;
+  try { const html = await (await fetch(location.pathname + "?cv=" + Date.now(), { cache: "no-store" })).text(); const v = (html.match(/ladder\.js\?v=([A-Za-z0-9]+)/) || [])[1]; if (v && v !== CODE_V) location.reload(); } catch (e) { /* offline */ }
+}
+async function boot() {
+  try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the ladder.</div></div>`; return; }
+  $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button>
+    <span><span class="live-dot" aria-hidden="true"></span>Updated <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
+    <span><a class="nhl-link" href="../alerts/">📲 Alert Picks ↗</a></span><span><a class="nhl-link" href="../best/">Best Bets ↗</a></span>
+    <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
+  $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} });
+  $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); route(); } catch (e) { /* keep */ } });
+  window.addEventListener("hashchange", route);
+  route(); checkCodeVersion();
+  setInterval(async () => { if (!document.hidden) { try { await load(); route(); } catch (e) { /* keep */ } } }, 3 * 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkCodeVersion(); load().then(route).catch(() => {}); } });
+}
+try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+boot();
