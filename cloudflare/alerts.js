@@ -131,7 +131,8 @@ export async function checkAlerts(env, minute) {
       var mins = Math.round((ms(p.start) - now) / 60000);
       var when = mins >= 90 ? "en " + Math.floor(mins / 60) + " h " + (mins % 60) + " min" : "en " + mins + " min";
       var msg = {
-        topic: String(env.NTFY_TOPIC).trim(), priority: 4, tags: ["moneybag"],
+        topic: String(env.NTFY_TOPIC).trim(), priority: 5,   // urgent: long vibration, iOS "time sensitive" (passes Focus / silent if allowed)
+        tags: ["moneybag"],
         title: R.icon + " " + R.name + ": " + p.label,
         message: "Precio ahora: " + Math.round(ask * 100) + "¢ · entra hasta " + top + "¢. Si ya está más cara, no entres\n" +
           who + " · empieza " + localTime(p.start) + " (tu hora), " + when + "\n" +
