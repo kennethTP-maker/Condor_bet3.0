@@ -242,12 +242,19 @@ function cap(c) { return c ? c.charAt(0).toUpperCase() + c.slice(1) : "N/A"; }
 export async function checkBets(env) {
   if (!env.KALSHI_KEY_ID || !env.KALSHI_PRIVATE_KEY || !env.STATUS) return "not configured";
   if (!env.DISCORD_WEBHOOK) return connectionCheck(env);
-  // pause switch: KV key "bets-paused" = "1" stops every Discord message (delete the key to resume)
+  // pause switch: KV key "bets-paused" (any value) stops every Discord message. To resume: set "bets-resume-from"
+  // to the current unix time, then delete "bets-paused", so the bets made while paused are never posted
   if (await env.STATUS.get("bets-paused")) return "paused";
   if (Date.now() < START_AFTER) return "waiting for " + new Date(START_AFTER).toISOString();
   var raw = await env.STATUS.get("bets-state");
   var st = raw ? JSON.parse(raw) : null;
   var nowS = Math.floor(Date.now() / 1000);
+  // resume without replay: KV "bets-resume-from" = unix seconds; buys before it are skipped (set it when deleting "bets-paused")
+  var rf = parseInt((await env.STATUS.get("bets-resume-from")) || "0", 10);
+  if (st && rf && st.cursor < rf) {
+    st.cursor = rf;
+    Object.keys(st.pending).forEach(function (t) { if (st.pending[t].at < rf) delete st.pending[t]; });
+  }
   if (st && st.cursor < RESUME_FROM) {   // paused before: skip what was bought meanwhile, forget the old open bets
     st.cursor = RESUME_FROM;
     Object.keys(st.pending).forEach(function (t) { if (st.pending[t].at < RESUME_FROM) delete st.pending[t]; });
