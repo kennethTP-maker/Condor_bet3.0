@@ -35,7 +35,7 @@ function bar(bank) {
     <div class="dim" style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px"><span>${usd(D.start)}</span><span>${usd(D.goal)}</span></div>`;
 }
 const stepRow = (s, i) => `<tr style="cursor:default"><td class="l">${s.won === true ? "✅" : s.won === false ? "❌" : "⏳"} <b>Step ${i + 1}: ${ICON[s.sport]} ${esc(s.label)}</b><br><span class="dim">${esc(NAME[s.sport])} · ${esc(s.game)} · ${tShort(s.start)}</span></td>
-  <td>${Math.round(s.ask * 100)}¢<br><span class="dim" style="font-size:11px">${s.live === false ? "no trade · Analyst's price" : s.live ? "real · limit " + s.top + "¢" : ""}</span></td><td><b>${usd(s.before)}</b>${s.after != null ? `<br><span class="${s.won ? "pos" : "neg"}">→ ${usd(s.after)}</span>` : ""}</td></tr>`;
+  <td>${Math.round(s.ask * 100)}¢<br><span class="dim" style="font-size:11px">${s.live === false ? "Analyst's price" : s.live ? "live price" : ""}</span></td><td><b>${usd(s.before)}</b>${s.after != null ? `<br><span class="${s.won ? "pos" : "neg"}">→ ${usd(s.after)}</span>` : ""}</td></tr>`;
 const steps = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Entered</th><th>Bank</th></tr></thead><tbody>${v.map(stepRow).join("")}</tbody></table></div>`;
 
 function viewLadder(app) {
@@ -54,7 +54,7 @@ function viewLadder(app) {
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>🪜 Current ladder: ${usd(C.bank)}</h2><span class="sub">${n ? `${n} win${n > 1 ? "s" : ""} in a row since the last restart` : "Starting from " + usd(D.start)} · goal ${usd(D.goal)}</span></div>
       <div class="panel-b" style="display:grid;gap:10px">${bar(C.bank)}${next}${n ? steps(C.steps) : ""}</div></section>
-    <section class="panel"><div class="panel-h"><h2>How far it got (simulated since ${dShort(D.since)})</h2><span class="sub">Every settled pick replayed at Kalshi's real price when the alert would have gone out</span></div>
+    <section class="panel"><div class="panel-h"><h2>How far it got (simulated since ${dShort(D.since)})</h2><span class="sub">Every settled pick replayed at Kalshi's live price when the app showed it</span></div>
       <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><tbody>
         <tr><td class="l">Ladders started</td><td><b>${S.attempts + 1}</b> <span class="dim">(${S.attempts} finished + this one)</span></td></tr>
         <tr><td class="l">Reached ${usd(D.goal)}</td><td class="pos"><b>${S.goal}</b></td></tr>
@@ -63,7 +63,7 @@ function viewLadder(app) {
         <tr><td class="l">Average before losing</td><td>${S.avgWins} wins</td></tr>
         <tr><td class="l">Money in → out</td><td>${usd(S.spent)} → <b class="${S.won >= S.spent ? "pos" : "neg"}">${usd(S.won)}</b> <span class="dim">(${S.attempts} × ${usd(D.start)} started; cashing out at ${usd(D.goal)})</span></td></tr>
       </tbody></table></div>
-      <p class="dim" style="font-size:12px">Only ${Math.round((Date.now() - ms(D.since)) / 864e5)} days of data. Each step uses the first real Kalshi trade at or under "enter up to" in the alert window (like the phone alert); picks that only traded above it are skipped. Expect most ladders to end after 1–4 wins.</p></div></section></div>`;
+      <p class="dim" style="font-size:12px">Only ${Math.round((Date.now() - ms(D.since)) / 864e5)} days of data. Each step uses Kalshi's live price when the app showed it as the next step (you buy right away and never skip one). Expect most ladders to end after 1–4 wins.</p></div></section></div>`;
 }
 function viewHistory(app) {
   app.innerHTML = `<div class="view">${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
@@ -76,7 +76,7 @@ function viewHow(app) {
     <p><b>Only the safest picks:</b> ⚽ eSoccer and 🏀 eBasketball 🔥 picks at ${R.esoccer[0] * 100}–${R.esoccer[1] * 100}¢, and 🔫 CS2 picks at ${R.cs2[0] * 100}–${R.cs2[1] * 100}¢. Cheaper picks pay more but lose too often for a ladder.</p>
     <p><b>One at a time:</b> the next step is the first ladder pick that starts after the last game is over (about ${D.dur.esoccer} min for eSoccer, ${D.dur.ebasketball} for eBasketball, ${D.dur.cs2 / 60} h for CS2).</p>
     <p><b>Enter up to</b> = our probability − Kalshi's fee − 3 points. If the live price is higher, wait or skip to the next pick.</p>
-    <p><b>Prices in the history:</b> each step shows the real price you could have entered at (the first Kalshi trade at or under "enter up to" in the alert window), not the price the Analyst saw hours earlier. A pick that only traded above the limit is skipped, as you would have. If a thin eSoccer market had no trade at all, the Analyst's price is used and the step says so.</p>
+    <p><b>Prices in the history:</b> each step shows the live Kalshi price when the app showed it as the next step (the first trade from that moment), not the price the Analyst saw when the pick was made. If nothing traded before the start, the Analyst's price is used and the step says so.</p>
     <p><b>Be realistic:</b> a ladder needs many wins in a row, so most end early. Only put in what you'd be fine losing, and cash out at the goal.</p></div></section></div>`;
 }
 function route() {
