@@ -10,6 +10,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import time
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,6 +27,14 @@ BAND = {"esoccer": (0.60, 0.80), "ebasketball": (0.60, 0.80), "cs2": (0.55, 0.65
 NAME = {"esoccer": "eSoccer", "ebasketball": "eBasketball", "cs2": "CS2"}
 SLUG = {"esoccer": "kxesoccergame/esoccer-game", "ebasketball": "kxebasketballgame/ebasketball-game", "cs2": "kxcs2game/counter-strike-2-game"}
 MIN_EDGE = 0.03
+# Dec 4: each step is priced at Kalshi's real price just before the start (the last trade up to the bot's entry window, +1¢;
+# thin eSoccer markets often have no trade then: the Analyst's price is used and the step says so),
+# not at the price the Analyst saw when the pick was made (often hours earlier: e.g. Elmatador seen at 69¢, traded ~45-55¢).
+# A step only counts if that price was at or under "enter up to"; if it was more expensive, the ladder skips the pick.
+WIN = {"esoccer": (3, 35), "ebasketball": (15, 180), "cs2": (30, 1440)}   # minutes before the start, as the alerts
+ENTRY = CACHE / "ladder_entry.json"
+API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
+HDR = json.loads(os.environ.get("KALSHI_HDR", "{}"))
 
 
 def load(p):
@@ -70,9 +82,69 @@ def picks():
     return [p for p in out if ok(p) and p["start"][:16] >= SINCE]
 
 
-def step(p, bank_before):
-    return dict(sport=p["sp"], label=p["label"], game=p.get("game", ""), start=p["start"], ask=p["ask"], p=round(p["p"], 4),
-                won=p.get("won"), before=round(bank_before, 2))
+def kget(path, **q):
+    for i in range(3):
+        try:
+            req = urllib.request.Request(f"{API}/{path}?{urllib.parse.urlencode(q)}", headers={"User-Agent": "ladder/1.0", "Accept": "application/json", **HDR})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode())
+        except Exception:  # noqa: BLE001
+            time.sleep(1.5 * (i + 1))
+    return None
+
+
+def entry_prices(ps, now):
+    """Real entry price of every started pick, as the phone alert would have given it: the first Kalshi trade in the
+    alert window at or under "enter up to" (+1¢ for the spread). "x" = traded, but always above the limit (no entry);
+    missing = no trade at all before the start. Cached in cache/ladder_entry.json."""
+    try:
+        E = json.loads(ENTRY.read_text())
+    except Exception:  # noqa: BLE001
+        E = {}
+    calls = 0
+    for p in ps:
+        k = f'{p["key"]}|{p["label"]}'
+        st = T(p["start"])
+        if k in E or st > now or calls >= 400:
+            continue
+        ev = str(p["key"])
+        if not ev.startswith("KX"):
+            E[k] = None
+            continue
+        mk = kget("markets", event_ticker=ev)
+        calls += 1
+        if mk is None:
+            continue
+        name = p["label"].replace(" wins", "").lower()
+        ms = [m for m in mk.get("markets", []) if name in (m.get("yes_sub_title") or "").lower()]
+        if len(ms) != 1:
+            E[k] = None
+            continue
+        lo, hi = WIN[p["sp"]]
+        tr = kget("markets/trades", ticker=ms[0]["ticker"], max_ts=int(st.timestamp()), min_ts=int(st.timestamp()) - hi * 60, limit=1000)
+        calls += 1
+        if tr is None:
+            continue
+        top = max_price(p["p"], BAND[p["sp"]][1])
+        prices = [round(float(t["yes_price_dollars"]) + 0.01, 2) for t in sorted(tr.get("trades") or [], key=lambda t: t["created_time"])]
+        ok_ = [q for q in prices if round(q * 100) <= top]
+        E[k] = ok_[0] if ok_ else ("x" if prices else None)
+        time.sleep(0.15)
+    ENTRY.write_text(json.dumps(E, separators=(",", ":")))
+    print(f"ladder: {calls} Kalshi calls for entry prices, {sum(1 for v in E.values() if isinstance(v, float))} entered, {sum(1 for v in E.values() if v == 'x')} too expensive")
+    return E
+
+
+def step(p, bank_before, entry=None):
+    entry = entry if isinstance(entry, float) else None
+    q = entry if entry is not None else p["ask"]
+    return dict(sport=p["sp"], label=p["label"], game=p.get("game", ""), start=p["start"], ask=q, seen=p["ask"], live=entry is not None,
+                top=max_price(p["p"], BAND[p["sp"]][1]), p=round(p["p"], 4), won=p.get("won"), before=round(bank_before, 2))
+
+
+def gain(q, won):
+    c = q + fee(q)
+    return (1 / c - 1) if won else -1.0
 
 
 def main():
@@ -80,15 +152,21 @@ def main():
     ps = picks()
     runs, cur, bank, free = [], [], START, T(SINCE)
     pending = None
+    E = entry_prices(ps, now)
+    skipped = 0
     for p in ps:
         if p.get("status") != "settled" or p.get("won") is None:
             continue
         s = T(p["start"])
         if s < free:
             continue
+        q = E.get(f'{p["key"]}|{p["label"]}')
+        if q == "x":   # it traded, but never at or under "enter up to": no bet, the ladder waits for the next pick
+            skipped += 1
+            continue
         free = s + timedelta(minutes=DUR[p["sp"]])
-        st = step(p, bank)
-        bank = bank * (1 + p["pnl"]) if p["won"] else 0.0
+        st = step(p, bank, q)          # no trade before the start (thin eSoccer markets): the Analyst's price
+        bank = bank * (1 + gain(st["ask"], p["won"])) if p["won"] else 0.0
         st["after"] = round(bank, 2)
         cur.append(st)
         if not p["won"] or bank >= GOAL:
@@ -100,7 +178,10 @@ def main():
         if p.get("status") == "settled" or T(p["start"]) < free:
             continue
         if T(p["start"]) <= now:
-            pending = step(p, bank)
+            q = E.get(f'{p["key"]}|{p["label"]}')
+            if q == "x":
+                continue   # not entered (too expensive): look at the next one
+            pending = step(p, bank, q)
             free = T(p["start"]) + timedelta(minutes=DUR[p["sp"]])
         break
     nxt = []
@@ -115,7 +196,7 @@ def main():
     done = len(runs)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(
-        generatedAt=now.isoformat(timespec="seconds"), start=START, goal=GOAL, since=SINCE,
+        generatedAt=now.isoformat(timespec="seconds"), start=START, goal=GOAL, since=SINCE, skipped=skipped, priced="live",
         rules={k: list(v) for k, v in BAND.items()}, dur=DUR,
         summary=dict(attempts=done, goal=sum(1 for r in runs if r["goal"]), spent=round(done * START, 2),
                      won=round(sum(r["best"] for r in runs if r["goal"]), 2),
