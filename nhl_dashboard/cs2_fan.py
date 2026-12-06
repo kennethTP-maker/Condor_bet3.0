@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""🧪 CS2 "fan" rules (paper test, Dec 6): each team's own profile from its results and Kalshi's map-by-map results,
-and four rules that beat Kalshi's prices in the Nov 21 - Dec 5 study (both weeks):
+"""🧪 CS2 "fan" rules (paper test, Dec 6): each team's own profile from its results and Kalshi's map-by-map results.
+Found on Nov 21 - Dec 5, then checked on Oct 1 - Nov 20 (never used to find them), same code, Kalshi's last
+pre-match trade + 1c:
 
-  1. map-1 starter   35-65c, the team wins map 1 at least 20 pts more often than its opponent      (59 bets, +21%)
-  2. hot underdog    under 45c, the team won its last 3+ series                                      (47 bets, +54%)
-  3. rested favourite  the opponent is an underdog (under 45c) that already played a series today,
-                       and this team did not                                                         (15 bets, +16%)
-  4. vs decider king 35-65c, the opponent won 70%+ of its map-3 deciders (they don't repeat: fade it) (53 bets, +14%)
+  MAIN  map-1 starter   35-55c, the team wins map 1 at least 20 pts more often than its opponent
+                        Oct 1 - Nov 20: 99 bets, 59% won, +22% (positive in all 4 half-months)
+  plus  rested favourite  the opponent is an underdog (under 45c) that already played a series today, this team did not
+        vs decider king   35-65c, the opponent won 70%+ of its map-3 deciders (luck that Kalshi pays for)
+        alone they only break even (Oct 1 - Nov 20: +1%), so they are a 👀 watch list; with the map-1 rule they
+        make a ⭐ pick (+22% Oct 1 - Nov 20, positive in all 4 half-months, 42 bets)
+  dropped  hot underdog (3+ wins in a row): +54% where it was found, -35% on Oct 1 - Nov 20
 
 When rules point at both teams of a match, the match is skipped. Not in Best Bets or the phone alerts: only the
 CS2 app's "Fan rules" tab, with its own record, until the live record confirms it.
@@ -26,18 +29,10 @@ API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v
 HDR = dict(json.loads(os.environ.get("KALSHI_HDR", "{}")), **{"User-Agent": "radar-bot/1.0"})
 RULES = {
     "m1": "🗺️ Map-1 starter",
-    "dog": "🔥 Hot underdog",
     "rest": "😴 Rested vs tired",
     "dec": "🎲 Vs decider king",
 }
-BACKTEST = {   # Nov 21 - Dec 5 study at Kalshi's last pre-match trade + 1c (the rules were found here)
-    "m1": dict(n=59, won=37, roi=0.21, w1=0.28, w2=0.14),
-    "dog": dict(n=47, won=25, roi=0.54, w1=0.03, w2=0.88),
-    "rest": dict(n=15, won=13, roi=0.16, w1=0.13, w2=0.18),
-    "dec": dict(n=53, won=32, roi=0.14, w1=0.13, w2=0.15),
-    "all": dict(n=136, won=81, roi=0.29, w1=0.15, w2=0.39),
-    "agree": dict(n=20, won=16, roi=0.60),
-}
+M1_HI = 0.55   # map-1 rule price cap: 35-55c held on Oct 1 - Nov 20 (+22%); 55-65c lost (-6%)
 fee = lambda p: math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100
 
 
@@ -136,10 +131,8 @@ def sameday(all_m, team, start):
 def rules_for(T, t, o, q, oq, sd_t, sd_o):
     hits = []
     m1, om1 = T.rate(T.T[t]["m1"]), T.rate(T.T[o]["m1"])
-    if 0.35 <= q < 0.65 and m1 is not None and om1 is not None and m1 - om1 >= 0.2:
+    if 0.35 <= q < M1_HI and m1 is not None and om1 is not None and m1 - om1 >= 0.2:
         hits.append("m1")
-    if q < 0.45 and T.streak(t) >= 3:
-        hits.append("dog")
     if oq < 0.45 and sd_o >= 1 and sd_t == 0:
         hits.append("rest")
     od = T.rate(T.T[o]["dec"])
@@ -176,7 +169,8 @@ def main():
         if not (ha or hb):
             continue
         t, o, q, hits, side = (x["a"], x["b"], qa, ha, "A") if ha else (x["b"], x["a"], qb, hb, "B")
-        pick = dict(id=x["id"], start=x["start"], tour=x.get("tour"), team=t, opp=o, side=side, ask=q, rules=hits,
+        tier = "star" if "m1" in hits and len(hits) >= 2 else "main" if "m1" in hits else "watch"
+        pick = dict(tier=tier, id=x["id"], start=x["start"], tour=x.get("tour"), team=t, opp=o, side=side, ask=q, rules=hits,
                     mult=round(1 / (q + fee(q)), 2), elo=round(T.R[t]), oelo=round(T.R[o]), streak=T.streak(t), ostreak=T.streak(o),
                     m1=T.T[t]["m1"], om1=T.T[o]["m1"], odec=T.T[o]["dec"], sd=sa if side == "A" else sb, osd=sb if side == "A" else sa,
                     at=now.isoformat(timespec="minutes"), status="open", won=None)
@@ -197,19 +191,21 @@ def main():
         return dict(n=len(s), won=sum(1 for r in s if r["won"]), pnl=round(sum(r["pnl"] for r in s), 3), open=sum(1 for r in rs if r["status"] == "open"))
     rows = list(store.values())
     record = {k: agg([r for r in rows if k in r["rules"]]) for k in RULES}
-    record["all"] = agg(rows)
-    record["agree"] = agg([r for r in rows if len(r["rules"]) >= 2])
+    record["main"] = agg([r for r in rows if "m1" in r["rules"]])
+    record["star"] = agg([r for r in rows if "m1" in r["rules"] and len(r["rules"]) >= 2])
+    record["watch"] = agg([r for r in rows if "m1" not in r["rules"]])
     recent = sorted([r for r in rows if r["status"] != "open"], key=lambda r: r["start"], reverse=True)[:60]
     # replayed history (Oct 1 - Dec 5, same code, Kalshi's last pre-match trade + 1c): cache/cs2_fan_replay.json
     RP = HERE / "cache" / "cs2_fan_replay.json"
     rep = json.loads(RP.read_text()) if RP.exists() else []
     replay = {k: agg([r for r in rep if k in r["rules"]]) for k in RULES}
-    replay["all"] = agg(rep)
-    replay["agree"] = agg([r for r in rep if len(r["rules"]) >= 2])
-    by_month = {}
-    for r in rep:
-        by_month.setdefault(r["start"][:7], []).append(r)
-    replay["months"] = {m: agg(v) for m, v in sorted(by_month.items())}
+    replay["main"] = agg([r for r in rep if "m1" in r["rules"]])
+    replay["star"] = agg([r for r in rep if "m1" in r["rules"] and len(r["rules"]) >= 2])
+    replay["watch"] = agg([r for r in rep if "m1" not in r["rules"]])
+    halves = [("Oct 1-15", "2026-10-01", "2026-10-16"), ("Oct 16-31", "2026-10-16", "2026-11-01"), ("Nov 1-20", "2026-11-01", "2026-11-21"), ("Nov 21 - Dec 5 (found here)", "2026-11-21", "2026-12-06")]
+    replay["periods"] = [dict(name=n, main=agg([r for r in rep if "m1" in r["rules"] and a <= r["start"] < b]),
+                              star=agg([r for r in rep if "m1" in r["rules"] and len(r["rules"]) >= 2 and a <= r["start"] < b]),
+                              watch=agg([r for r in rep if "m1" not in r["rules"] and a <= r["start"] < b])) for n, a, b in halves]
     replay_recent = sorted(rep, key=lambda r: r["start"], reverse=True)[:80]
 
     # team profiles for the tab (teams with 8+ series)
@@ -232,9 +228,9 @@ def main():
         dec=sorted([p for p in active if p["dec"][0] >= 3 and p["dec"][1] / p["dec"][0] >= 0.7], key=lambda p: -p["dec"][1] / p["dec"][0])[:10],
     )
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), rules=RULES, backtest=BACKTEST, open=sorted(open_, key=lambda p: p["start"]),
+    OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), rules=RULES, open=sorted(open_, key=lambda p: p["start"]),
                                    record=record, recent=recent, replay=replay, replayRecent=replay_recent, teams=lists, mapSeries=len(mp)), separators=(",", ":")))
-    print(f"OK {OUT} open={len(open_)} record={record['all']}", file=sys.stderr)
+    print(f"OK {OUT} open={len(open_)} main={record['main']}", file=sys.stderr)
 
 
 if __name__ == "__main__":

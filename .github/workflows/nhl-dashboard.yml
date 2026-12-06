@@ -43,6 +43,10 @@ jobs:
       - name: Datos de Counter-Strike 2 (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py --sport cs2 --days 150
 
+      - name: Analista de CS2 (fan rules)
+        continue-on-error: true
+        run: python nhl_dashboard/cs2_fan.py
+
       - name: Datos de la NBA (ESPN + Kalshi player props)
         run: python nhl_dashboard/fetch_nba.py
 
