@@ -268,14 +268,15 @@ async function viewFan(app) {
     if (!["fan", "analyst"].includes((location.hash || "").slice(1))) return;
   }
   const F = FAN, RN = F.rules || {}, RP = F.replay || {}, LV = F.record || {};
-  const badge = (k) => `<span class="fan-badge${k === "m1" ? "" : " b2"}">${esc(RN[k] || k)}</span>`;
+  const badge = (k) => `<span class="fan-badge${k === "m1" ? "" : " b2"}">${esc(k === "m1" ? "🗺️ Fast starter" : RN[k] || k)}</span>`;
+  const ofN = (x) => (x && x[0] ? `${x[1]} of ${x[0]}` : "–");
   const rec = (m) => (m && m[0] ? `${m[1]}/${m[0]}` : "–");
   const pp = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + "%");
   const roi = (r) => (r && r.n ? r.pnl / r.n : null);
   const usd5 = (r) => (r && r.n ? (r.pnl >= 0 ? "+" : "−") + "$" + Math.abs(r.pnl * 5).toFixed(0) : "–");
-  const why = (p) => p.rules.map((k) => k === "m1" ? `wins map 1 ${rec(p.m1)} vs ${esc(p.opp)} ${rec(p.om1)}` : k === "rest" ? `${esc(p.opp)} already played today, ${esc(p.team)} is rested` : `${esc(p.opp)} won ${rec(p.odec)} map-3 deciders: luck Kalshi pays for`).join(" · ");
+  const why = (p) => p.rules.map((k) => k === "m1" ? `${esc(p.team)} won map 1 in ${ofN(p.m1)} series, ${esc(p.opp)} in ${ofN(p.om1)}` : k === "rest" ? `${esc(p.opp)} already played today, ${esc(p.team)} is rested` : `${esc(p.opp)} won ${rec(p.odec)} map-3 deciders: luck Kalshi pays for`).join(" · ");
   const link = (p) => `https://kalshi.com/markets/${SP.series.toLowerCase()}/${SP.kslug}/${String(p.id).toLowerCase()}`;
-  const pickRow = (p) => `<tr style="cursor:default"><td class="l">${p.tier === "star" ? '<span class="fan-star">⭐</span> ' : ""}<b class="fan-vs">${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)}</span><br><span class="dim">${esc(p.tour || "")} · ${dtShort(p.start)}</span><br>${p.rules.map(badge).join("")}<br><span class="dim" style="font-size:12px">${why(p)}</span></td>
+  const pickRow = (p) => `<tr style="cursor:default"><td class="l">${p.tier === "star" ? '<span class="fan-star">⭐</span> ' : ""}<b class="fan-vs">${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)}</span><br><span class="dim">${esc(p.tour || "")} · ${dtShort(p.start)}</span><br>${p.rules.map(badge).join("")}<br><span style="font-size:12px">Bet: <b>${esc(p.team)} wins the series</b></span><br><span class="dim" style="font-size:12px">${why(p)}</span></td>
     <td><a href="${link(p)}" target="_blank" rel="noopener"><b>${cents(p.ask)}</b></a><br><span class="dim">${p.mult}x</span></td></tr>`;
   const tbl = (rows, h) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">${h}</th><th>Kalshi</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   const main = (F.open || []).filter((p) => p.tier !== "watch"), watch = (F.open || []).filter((p) => p.tier === "watch");
@@ -291,7 +292,7 @@ async function viewFan(app) {
     <section class="panel"><div class="panel-h"><h2>CS2 analyst · fan rules</h2><span class="sub">🧪 Paper test since Dec 6 · not in Best Bets or the phone alerts yet</span></div>
       <div class="panel-b" style="display:grid;gap:12px">
         <div class="fan-kpis">
-          <div class="fan-kpi"><b>${m.n ? Math.round((100 * m.won) / m.n) : "–"}%</b><span>🗺️ picks won · ${m.won}/${m.n}</span></div>
+          <div class="fan-kpi"><b>${m.n ? Math.round((100 * m.won) / m.n) : "–"}%</b><span>🗺️ fast-starter picks won · ${m.won}/${m.n}</span></div>
           <div class="fan-kpi"><b>${pp(roi(m))}</b><span>per bet · ${usd5(m)} at $5</span></div>
           <div class="fan-kpi"><b>${pp(roi(st_))}</b><span>⭐ picks · ${st_.won}/${st_.n}</span></div>
           <div class="fan-kpi"><b>${pp(roi(wt))}</b><span>👀 watch list · ${wt.won}/${wt.n}</span></div>
@@ -299,18 +300,18 @@ async function viewFan(app) {
         <div class="dim" style="font-size:12px">Replayed Oct 1 – Dec 5 with the bot's own code, at Kalshi's last trade before each match + 1¢. The rules were found on Nov 21 – Dec 5 and then checked on Oct 1 – Nov 20, which was never used to find them.</div>
       </div></section>
     <section class="panel"><div class="panel-h"><h2>Picks now</h2><span class="sub">Next 36 h · price at the last update · each pick counts as it stood at kick-off</span></div>
-      <div class="panel-b" style="display:grid;gap:10px">${main.length ? tbl(main.map(pickRow).join(""), "🗺️ Pick") : '<div class="empty">No map-1 pick in the next 36 hours.</div>'}
+      <div class="panel-b" style="display:grid;gap:10px">${main.length ? tbl(main.map(pickRow).join(""), "🗺️ Pick · series winner") : '<div class="empty">No fast-starter pick in the next 36 hours.</div>'}
         ${watch.length ? `<details><summary style="cursor:pointer;font-size:13px">👀 Watch list (${watch.length}) · these rules alone only break even</summary><div style="margin-top:8px">${tbl(watch.map(pickRow).join(""), "Watch")}</div></details>` : ""}</div></section>
     <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6;display:grid;gap:6px">
-      <div>${badge("m1")} <b>The main rule.</b> In a best-of-3 the first map decides the momentum. Teams that win map 1 far more often than their opponent (20+ pts, from Kalshi's map-by-map results) win more than Kalshi expects. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
+      <div>${badge("m1")} <b>The main rule.</b> A fast starter is a team that usually wins the first map of its series (20+ pts more often than its opponent, from Kalshi's map-by-map results). <b>The bet is on the series winner, not on map 1.</b> In a best-of-3 the team that takes map 1 needs only one more map, so fast starters win the series more often than Kalshi expects. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
       <div>${badge("rest")} the favourite when the underdog already played a series earlier today and the favourite did not.</div>
       <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, but Kalshi pays for that reputation.</div>
-      <div class="dim">⭐ = the map-1 rule plus one of these two. Alone, those two only break even (👀 watch list). If rules point at both teams, the match is skipped.</div>
+      <div class="dim">⭐ = a fast starter plus one of these two. Alone, those two only break even (👀 watch list). If rules point at both teams, the match is skipped.</div>
     </div></section>
     <section class="panel"><div class="panel-h"><h2>History</h2><span class="sub">Replayed, $1 per pick · every period on its own</span></div>
-      <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Period</th><th>🗺️ Main</th><th>⭐ Star</th><th>👀 Watch</th></tr></thead><tbody>${(RP.periods || []).map(prow).join("")}</tbody></table></div>
-        <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Live record (since Dec 6)</th><th>Won</th><th>Profit</th></tr></thead><tbody>${lrow("main", "🗺️ Main picks")}${lrow("star", "⭐ Star picks")}${lrow("watch", "👀 Watch list")}</tbody></table></div>
-        ${hist ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Latest map-1 picks</th><th>Price</th><th>$1 →</th></tr></thead><tbody>${hist}</tbody></table></div>` : ""}</div></section>
+      <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Period</th><th>🗺️ Fast starter</th><th>⭐ Star</th><th>👀 Watch</th></tr></thead><tbody>${(RP.periods || []).map(prow).join("")}</tbody></table></div>
+        <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Live record (since Dec 6)</th><th>Won</th><th>Profit</th></tr></thead><tbody>${lrow("main", "🗺️ Fast-starter picks")}${lrow("star", "⭐ Star picks")}${lrow("watch", "👀 Watch list")}</tbody></table></div>
+        ${hist ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Latest fast-starter picks</th><th>Price</th><th>$1 →</th></tr></thead><tbody>${hist}</tbody></table></div>` : ""}</div></section>
     <section class="panel"><div class="panel-h"><h2>Team profiles</h2><span class="sub">Teams active in the last 3 weeks · results since September and Kalshi's map-by-map results (${F.mapSeries || 0} series)</span></div>
       <div class="panel-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;font-size:13px;line-height:1.6">
         <div><h3 style="font-size:13px;margin:0 0 4px">🗺️ Strong starters (map 1)</h3>${tl(T.m1, (p) => r2(p.m1))}</div>
