@@ -17,7 +17,7 @@ const KIND = {
   test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["safe2", "starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10"];   // Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
+const SHOW = ["starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10"];   // Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
@@ -32,6 +32,10 @@ const SIM = {
   rebpra5: "New (Dec 2): rarely built on past days (players already used in the 2x cards); measured live from today.",
   safe10: "Past days (Nov 20–29): won about 33%, paying ~11.7x (7–9 legs).",
 };
+// 🚫 set aside (Dec 6): Safe 2x and the safe / starters / rebounds cards of these players: shown apart, not in the main cards
+const ASIDE_KINDS = ["safe2"], SAFE_KINDS = ["safe", "starter", "rebpra"];
+const asidePlayers = () => (D && D.aside && D.aside.players) || [];
+const isAside = (c) => ASIDE_KINDS.includes(c.kind + c.target) || (SAFE_KINDS.includes(c.kind) && c.legs.some((l) => asidePlayers().some((n) => String(l.label || l).startsWith(n + " "))));
 const UNIT = 5;   // stake per bet / per card, in dollars
 const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
 const payout = (mult) => usd(UNIT * mult);
@@ -74,24 +78,40 @@ function singlesBlock(cs, k) {
     ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)} ${lockTag(c)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
   </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Bet ${usd(UNIT)} on each (fee included in the payout). Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
 }
-function startedPanel() {
-  const S = (D.started || []).filter((c) => KIND[c.kind + c.target]);
+function startedPanel(aside) {
+  const S = (D.started || []).filter((c) => KIND[c.kind + c.target] && !!aside === isAside(c));
   if (!S.length) return "";
   const mark = (r) => (r === true ? '<span class="pos"><b>✓</b></span>' : r === false ? '<span class="neg"><b>✗</b></span>' : r === "void" ? '<span class="dim">void</span>' : '<span class="dim">⏳</span>');
   const state = (c) => (c.status === "settled" ? (c.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>') : c.status === "void" ? '<span class="dim">void</span>' : '<span class="kal-live">● playing</span>');
-  return `<section class="panel"><div class="panel-h"><h2>Already started: how they're going</h2><span class="sub">The cards saved in the record (first 3 of each type per day) · they stay here until the night's games are over</span></div>
+  return `<section class="panel"><div class="panel-h"><h2>${aside ? "🚫 Set aside · already started" : "Already started: how they're going"}</h2><span class="sub">The cards saved in the record (first 3 of each type per day) · they stay here until the night's games are over</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Now</th></tr></thead><tbody>
     ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)}${luTag(l)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td><td class="l">${state(c)}</td></tr>`).join("")}
     </tbody></table></div></div></section>`;
 }
 function viewCards(app) {
   const by = {}; SHOW.forEach((k) => (by[k] = []));
-  D.cards.forEach((c) => { const k = c.kind + c.target; if (by[k]) by[k].push(c); });
+  D.cards.forEach((c) => { const k = c.kind + c.target; if (by[k] && !isAside(c)) by[k].push(c); });
   Object.values(by).forEach((cs) => cs.sort((a, b) => (b.lock ? 1 : 0) - (a.lock ? 1 : 0)));
   app.innerHTML = `<div class="view">${startedPanel()}
     ${Object.entries(by).map(([k, cs]) => `<section class="panel"><div class="panel-h"><h2>${KIND[k].name}</h2><span class="sub">${KIND[k].hint}</span></div>
       <div class="panel-b">${k === "single1" || k === "solo1" ? singlesBlock(cs, k) : `<div class="ana-top">${cs.map(card).join("") || `<div class="empty">${k === "test5" ? "No pattern legs right now." : "Not enough qualifying legs right now. Kalshi opens NBA player props on game day; this fills in as markets open (updates every 20 min)."}</div>`}</div>`}</div></section>`).join("")}
-    <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p></div>`;
+    <p class="dim" style="font-size:12px">${D.legsAvailable} qualifying legs right now · only markets Kalshi allows in combos (${D.eligibleEvents} events) · prices are a snapshot: check Kalshi before placing.</p>
+    ${asidePanel()}</div>`;
+}
+// 🚫 kept far from the main cards: Safe 2x and the blocked players' legs, still tracked to see if they come back
+function asidePanel() {
+  const cs = D.cards.filter(isAside), A = D.aside || { players: [], legs: [] }, C = D.trackClean || {};
+  const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
+  const ar = C.aside;
+  return `<div style="margin-top:40px;padding-top:18px;border-top:3px dashed var(--line, #8886)">
+    <section class="panel" style="opacity:.85"><div class="panel-h"><h2>🚫 Set aside · do not bet</h2><span class="sub">Kept apart since Dec 6 because they kept losing. Still tracked, so they can come back if they start winning${ar && ar.settled ? ` · so far: ${ar.won} of ${ar.settled} won, ${money(ar.pnl)}` : ""}</span></div>
+    <div class="panel-b" style="display:grid;gap:12px">
+      <div style="font-size:13px"><b>🎯 Safe 2x:</b> won 5 of 15 (−$16.50), while 🟢 Starters 2x and 🧱 Reb/PRA 2x, built from the same kind of legs, broke even or won.</div>
+      <div style="font-size:13px"><b>Players blocked</b> from the safe, starters and rebounds cards: ${A.players.map(esc).join(", ")} <span class="dim">(Dec 2–5: George 0/3, Zion 0/3, Champagnie 0/3, Vassell 2/6 legs)</span>.</div>
+      ${A.legs && A.legs.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Blocked leg today</th><th>Ours</th><th>Kalshi</th></tr></thead><tbody>
+        ${A.legs.map((l) => `<tr style="cursor:default"><td class="l">🏀 <b>${esc(l.label)}</b><br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""}</span></td><td>${pct(l.p)}</td><td>${cents(l.q)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="dim" style="font-size:12.5px">No blocked player has a qualifying leg right now.</div>'}
+      <div class="ana-top">${cs.map(card).join("") || '<div class="empty">No Safe 2x card right now.</div>'}</div>
+    </div></section>${startedPanel(true)}</div>`;
 }
 // every card the app showed (rebuilt every 20 min as prices move), with its result: find the one you bet
 function viewSeen(app) {
@@ -120,7 +140,13 @@ function viewSeen(app) {
 function viewRecord(app) {
   const T = D.track, money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
   const row = (k, name) => { const r = T[k]; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.cards}</td><td><b>${r.won}</b>/${r.settled}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td></tr>`; };
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
+  const C = D.trackClean;
+  const crow = (k, name) => { const r = C[k], o = T[k]; if (!r || !o) return ""; return `<tr style="cursor:default"><td class="l">${name}</td><td><b>${r.won}</b>/${r.settled}</td><td class="${r.pnl >= 0 ? "pos" : "neg"}">${r.settled ? money(r.pnl) : "–"}</td><td class="dim">${o.settled ? money(o.pnl) : "–"}</td></tr>`; };
+  const cleanPanel = C ? `<section class="panel"><div class="panel-h"><h2>✂️ Without the set-aside bets</h2><span class="sub">The same record without 🎯 Safe 2x and without the safe / starters / rebounds cards that had ${asidePlayers().map(esc).join(", ")} · what it would have been</span></div>
+    <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Won</th><th>Profit</th><th>With them</th></tr></thead><tbody>
+      ${["starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => crow(k, KIND[k].name)).join("")}${crow("all", "<b>All real cards</b>")}</tbody></table></div>
+      <div style="font-size:13px">${C.aside && C.aside.settled ? `Removed: <b>${C.aside.settled}</b> settled cards, ${C.aside.won} won, <span class="${C.aside.pnl >= 0 ? "pos" : "neg"}"><b>${money(C.aside.pnl)}</b></span>. ` : ""}All real cards: <b class="${C.all.pnl >= 0 ? "pos" : "neg"}">${money(C.all.pnl)}</b> without them vs <b>${money(T.all.pnl)}</b> with them.</div></div></section>` : "";
+  app.innerHTML = `<div class="view">${cleanPanel}<section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">The first 3 cards of each type per day, saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
     <div class="panel-b" style="display:grid;gap:12px">${(() => { const a = T.all; return `<div style="font-size:13px" title="Closing line value: the Kalshi price just before the start minus the price when the pick was made. Beating the close consistently is the pros' main sign of a real edge, long before profits show it."><b>Beat the close:</b> ${a.clvBeat == null ? "measuring (needs started cards)" : `${Math.round(a.clvBeat * 100)}% of ${a.clvN} cards`} <span class="dim">· the closing price vs the pick's price</span></div>`; })()}<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
       ${["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
@@ -170,6 +196,7 @@ function viewMethod(app) {
     <p>🪑 <b>Lineup check (NBA):</b> players who went in and out of the starting five (1–4 starts in their last 5) are left out of the cards until ESPN confirms them as starters around tip-off; confirmed bench players are always left out. In 303 games, mixed-role players came off the bench 41–78% of the time, and a 9/10 prop hit ~85% when the player started vs ~79% off the bench. Tags on legs: ✅ Starter, 🪑 Bench, 🔄 Role? (not confirmed yet).</p>
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
     <p>🔒 <b>First of the day:</b> the first cards of each type built each day stay fixed. The bot rebuilds the cards every 20 min as prices move, and on Nov 30 – Dec 2 those later versions won clearly less (value 2 of 23 vs 6 of 23, singles 2 of 10 vs 5 of 10): a price that falls during the day usually means the market knows something. Later versions still show, marked 🔄 Updated.</p>
+    <p>🚫 <b>Set aside since Dec 6:</b> Safe 2x (5 of 15 won) and the safe / starters / rebounds legs of ${asidePlayers().map(esc).join(", ")}. They are shown at the very bottom of the Parlays tab, apart from the main cards, and the Record shows the result without them.</p>
     <p>🗑️ <b>Hidden since Dec 3:</b> Safe 5x (1 of 9 won), Safe 10x (0 of 2), Solo 1x (6 of 17, the same picks as Single 1x, which wins) and the paper tests (0 of 15). The bot still tracks them in the Record, so they can come back if they start winning.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
     <p>${SHOW.map((k) => esc(KIND[k].name + ": " + SIM[k])).join("<br>")}</p></div></section></div>`;

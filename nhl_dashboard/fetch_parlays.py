@@ -246,6 +246,24 @@ def build(legs, kind, target, n_cards=3, max_legs=12):
     return cards
 
 
+# 🚫 set aside (Dec 6): Safe 2x lost (5 of 15) while Starter 2x / Reb-PRA 2x with the same legs broke even or won, and these
+# players sank most safe cards (Dec 2-5: George 0/3, Zion 0/3, Champagnie 0/3, Vassell 2/6). They are kept out of the main
+# safe / starters / rebounds cards and shown apart; the Record also shows how it would have gone without them.
+ASIDE_KINDS = {"safe2"}
+ASIDE_PLAYERS = ["Devin Vassell", "Paul George", "Zion Williamson", "Julian Champagnie"]
+SAFE_KINDS = ("safe", "starter", "rebpra")
+
+
+def blocked_leg(label):
+    return any(label.startswith(n + " ") for n in ASIDE_PLAYERS)
+
+
+def is_aside(c):
+    """Safe 2x, or a safe / starters / rebounds card with a blocked player's leg."""
+    labels = [l["label"] if isinstance(l, dict) else l for l in c["legs"]]
+    return f'{c["kind"]}{c["target"]}' in ASIDE_KINDS or (c["kind"] in SAFE_KINDS and any(blocked_leg(x) for x in labels))
+
+
 MAX_CARDS_PER_PLAYER = 2   # across all safe / starters cards of a run: one bad leg can't sink every card (Dec 1: Oso in 7 of 8)
 
 
@@ -370,8 +388,11 @@ def main():
                 pair_src.append(l)
                 seen_p.add(l["player"])
     cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build(combo_legs, "test", 5)
+    # 🚫 Safe 2x is built as before (all legs, own player limit) but shown apart; the main safe cards skip the blocked players
+    cards += build_safe(combo_legs, 2, expo={})
+    combo_legs = [l for l in combo_legs if not (l["kind"] == "safe" and blocked_leg(l["label"]))]
     expo = {}   # cards per player across the safe and starters cards
-    cards += build_safe(combo_legs, 2, expo=expo) + build_safe(combo_legs, 5, expo=expo) + build_safe(combo_legs, 10, min_edge=0.02, expo=expo)
+    cards += build_safe(combo_legs, 5, expo=expo) + build_safe(combo_legs, 10, min_edge=0.02, expo=expo)
     # 🟢 starters-only safe cards: the same safe legs, only players who started all of their last 5 games
     # (303 games: 9/10 props hit ~85% for steady starters vs ~80% for steady bench players)
     starters = [l for l in combo_legs if l["sport"] == "NBA" and l.get("role") == "start"]
@@ -505,6 +526,11 @@ def main():
     rows = list(store.values())
     track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe2", "safe5", "safe10", "starter2", "starter5", "rebpra2", "rebpra5", "single1", "solo1", "value5", "value10", "test5")}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
+    # 🚫 the same record without Safe 2x and the safe cards of the blocked players (what it would have been)
+    clean = [r for r in rows if r["kind"] != "test" and not is_aside(r)]
+    track_clean = {k: agg([r for r in clean if f'{r["kind"]}{r["target"]}' == k]) for k in track if k not in ("all", "test5")}
+    track_clean["all"] = agg(clean)
+    track_clean["aside"] = agg([r for r in rows if r["kind"] != "test" and is_aside(r)])
     recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
     recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
     # cards of the record whose games already started: they stay on the Parlays tab, with each leg's result,
@@ -517,7 +543,9 @@ def main():
     roles = {m["pid"]: m["st5"] for m in nba_d.get("markets", []) if m.get("role") == "mixed"}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, lineup=lineup, roles=roles, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
-                                   eligibleEvents=len(elig), track=track,
+                                   eligibleEvents=len(elig), track=track, trackClean=track_clean,
+                                   aside=dict(kinds=sorted(ASIDE_KINDS), players=ASIDE_PLAYERS,
+                                              legs=[{k: l.get(k) for k in ("label", "game", "start", "p", "q", "url", "l10")} for l in legs if l["kind"] == "safe" and blocked_leg(l["label"])]),
                                    recent=[{k: r.get(k) for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first", "day")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent],
                                    seen=[{k: r.get(k) for k in ("kind", "target", "mult", "status", "won", "at", "last", "first", "day", "lr")} | {"legs": [l["label"] for l in r["legs"]]} for r in seen_out],
                                    started=[{k: r.get(k) for k in ("kind", "target", "mult", "price", "prob", "status", "won", "first", "lr")} | {"legs": r["legs"]} for r in started]),
