@@ -3,12 +3,13 @@
 Found on Nov 21 - Dec 5, then checked on Oct 1 - Nov 20 (never used to find them), same code, Kalshi's last
 pre-match trade + 1c:
 
-  MAIN  map-1 starter   35-55c, the team wins map 1 at least 20 pts more often than its opponent
-                        Oct 1 - Nov 20: 99 bets, 59% won, +22% (positive in all 4 half-months)
+  MAIN  fast starter    35-55c, the team wins map 1 at least 15 pts more often than its opponent (bet: series winner)
+                        Oct 1 - Nov 20: 131 bets, 60% won, +24% (positive in all 4 half-months). Dec 6: lowered
+                        from 20 pts (the 15-20 pts band: 24/41, +20%); 10-15 pts only +4%, not used.
+  STAR  gap of 30+ pts  Oct 1 - Dec 5: 60/92, 65% won, +37% (positive in all 4 half-months)
   plus  rested favourite  the opponent is an underdog (under 45c) that already played a series today, this team did not
         vs decider king   35-65c, the opponent won 70%+ of its map-3 deciders (luck that Kalshi pays for)
-        alone they only break even (Oct 1 - Nov 20: +1%), so they are a 👀 watch list; with the map-1 rule they
-        make a ⭐ pick (+22% Oct 1 - Nov 20, positive in all 4 half-months, 42 bets)
+        alone they only break even (Oct 1 - Nov 20: +1%), so they are a 👀 watch list
   dropped  hot underdog (3+ wins in a row): +54% where it was found, -35% on Oct 1 - Nov 20
 
 When rules point at both teams of a match, the match is skipped. Not in Best Bets or the phone alerts: only the
@@ -33,6 +34,17 @@ RULES = {
     "dec": "🎲 Vs decider king",
 }
 M1_HI = 0.55   # map-1 rule price cap: 35-55c held on Oct 1 - Nov 20 (+22%); 55-65c lost (-6%)
+M1_D = 0.15    # map-1 win-rate gap (Dec 6: 20 -> 15 pts; the 15-20 band held +20%, 10-15 only +4%)
+STAR_D = 0.30  # ⭐ when the gap is 30+ pts (Oct 1 - Dec 5: 60/92, +37%)
+
+
+def gap(a, b):
+    return a[1] / a[0] - b[1] / b[0] if a and b and a[0] and b[0] else None
+
+
+def is_star(r):
+    g = gap(r.get("m1"), r.get("om1"))
+    return "m1" in r["rules"] and g is not None and g >= STAR_D
 fee = lambda p: math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100
 
 
@@ -131,7 +143,7 @@ def sameday(all_m, team, start):
 def rules_for(T, t, o, q, oq, sd_t, sd_o):
     hits = []
     m1, om1 = T.rate(T.T[t]["m1"]), T.rate(T.T[o]["m1"])
-    if 0.35 <= q < M1_HI and m1 is not None and om1 is not None and m1 - om1 >= 0.2:
+    if 0.35 <= q < M1_HI and m1 is not None and om1 is not None and m1 - om1 >= M1_D:
         hits.append("m1")
     if oq < 0.45 and sd_o >= 1 and sd_t == 0:
         hits.append("rest")
@@ -169,7 +181,7 @@ def main():
         if not (ha or hb):
             continue
         t, o, q, hits, side = (x["a"], x["b"], qa, ha, "A") if ha else (x["b"], x["a"], qb, hb, "B")
-        tier = "star" if "m1" in hits and len(hits) >= 2 else "main" if "m1" in hits else "watch"
+        tier = "star" if "m1" in hits and gap(T.T[t]["m1"], T.T[o]["m1"]) >= STAR_D else "main" if "m1" in hits else "watch"
         pick = dict(tier=tier, id=x["id"], start=x["start"], tour=x.get("tour"), team=t, opp=o, side=side, ask=q, rules=hits,
                     mult=round(1 / (q + fee(q)), 2), elo=round(T.R[t]), oelo=round(T.R[o]), streak=T.streak(t), ostreak=T.streak(o),
                     m1=T.T[t]["m1"], om1=T.T[o]["m1"], odec=T.T[o]["dec"], sd=sa if side == "A" else sb, osd=sb if side == "A" else sa,
@@ -192,7 +204,7 @@ def main():
     rows = list(store.values())
     record = {k: agg([r for r in rows if k in r["rules"]]) for k in RULES}
     record["main"] = agg([r for r in rows if "m1" in r["rules"]])
-    record["star"] = agg([r for r in rows if "m1" in r["rules"] and len(r["rules"]) >= 2])
+    record["star"] = agg([r for r in rows if is_star(r)])
     record["watch"] = agg([r for r in rows if "m1" not in r["rules"]])
     recent = sorted([r for r in rows if r["status"] != "open"], key=lambda r: r["start"], reverse=True)[:60]
     # replayed history (Oct 1 - Dec 5, same code, Kalshi's last pre-match trade + 1c): cache/cs2_fan_replay.json
@@ -200,11 +212,11 @@ def main():
     rep = json.loads(RP.read_text()) if RP.exists() else []
     replay = {k: agg([r for r in rep if k in r["rules"]]) for k in RULES}
     replay["main"] = agg([r for r in rep if "m1" in r["rules"]])
-    replay["star"] = agg([r for r in rep if "m1" in r["rules"] and len(r["rules"]) >= 2])
+    replay["star"] = agg([r for r in rep if is_star(r)])
     replay["watch"] = agg([r for r in rep if "m1" not in r["rules"]])
     halves = [("Oct 1-15", "2026-10-01", "2026-10-16"), ("Oct 16-31", "2026-10-16", "2026-11-01"), ("Nov 1-20", "2026-11-01", "2026-11-21"), ("Nov 21 - Dec 5 (found here)", "2026-11-21", "2026-12-06")]
     replay["periods"] = [dict(name=n, main=agg([r for r in rep if "m1" in r["rules"] and a <= r["start"] < b]),
-                              star=agg([r for r in rep if "m1" in r["rules"] and len(r["rules"]) >= 2 and a <= r["start"] < b]),
+                              star=agg([r for r in rep if is_star(r) and a <= r["start"] < b]),
                               watch=agg([r for r in rep if "m1" not in r["rules"] and a <= r["start"] < b])) for n, a, b in halves]
     replay_recent = sorted(rep, key=lambda r: r["start"], reverse=True)[:80]
 

@@ -310,6 +310,7 @@ async function viewFan(app) {
   }
   const F = FAN, RN = F.rules || {}, RP = F.replay || {}, LV = F.record || {};
   const badge = (k) => `<span class="fan-badge${k === "m1" ? "" : " b2"}">${esc(k === "m1" ? "🗺️ Fast starter" : RN[k] || k)}</span>`;
+  const isStar = (p) => p.rules.includes("m1") && p.m1 && p.om1 && p.m1[0] && p.om1[0] && p.m1[1] / p.m1[0] - p.om1[1] / p.om1[0] >= 0.3;
   const ofN = (x) => (x && x[0] ? `${x[1]} of ${x[0]}` : "–");
   const rec = (m) => (m && m[0] ? `${m[1]}/${m[0]}` : "–");
   const pp = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + "%");
@@ -327,7 +328,7 @@ async function viewFan(app) {
   const T = F.teams || {};
   const tl = (arr, fmt) => (arr && arr.length ? arr.map((p) => `<div><b>${esc(p.team)}</b> <span class="dim">${fmt(p)}</span></div>`).join("") : '<div class="dim">–</div>');
   const r2 = (x) => `${x[1]}/${x[0]} (${Math.round((100 * x[1]) / x[0])}%)`;
-  const hist = [...(F.recent || []), ...(F.replayRecent || [])].filter((p) => p.rules.includes("m1")).slice(0, 40).map((p) => `<tr style="cursor:default"><td class="l">${p.status === "void" ? "–" : p.won ? "✅" : "❌"} ${p.rules.length >= 2 ? "⭐ " : ""}<b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}${p.replay ? " · replay" : ""}</span></td><td>${cents(p.ask)}</td><td class="${p.won ? "pos" : "neg"}">${p.status === "settled" ? pp(p.pnl) : "void"}</td></tr>`).join("");
+  const hist = [...(F.recent || []), ...(F.replayRecent || [])].filter((p) => p.rules.includes("m1")).slice(0, 40).map((p) => `<tr style="cursor:default"><td class="l">${p.status === "void" ? "–" : p.won ? "✅" : "❌"} ${isStar(p) ? "⭐ " : ""}<b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}${p.replay ? " · replay" : ""}</span></td><td>${cents(p.ask)}</td><td class="${p.won ? "pos" : "neg"}">${p.status === "settled" ? pp(p.pnl) : "void"}</td></tr>`).join("");
   app.innerHTML = `<div class="view">
     <p class="tab-intro">${TAB_INTRO.fan}</p>
     ${aiCore(`Studying every CS2 team · ${F.mapSeries || 0} series of map-by-map results`)}
@@ -336,7 +337,7 @@ async function viewFan(app) {
         <div class="fan-kpis">
           <div class="fan-kpi"><b>${m.n ? Math.round((100 * m.won) / m.n) : "–"}%</b><span>🗺️ fast-starter picks won · ${m.won}/${m.n}</span></div>
           <div class="fan-kpi"><b>${pp(roi(m))}</b><span>per bet · ${usd5(m)} at $5</span></div>
-          <div class="fan-kpi"><b>${pp(roi(st_))}</b><span>⭐ picks · ${st_.won}/${st_.n}</span></div>
+          <div class="fan-kpi"><b>${pp(roi(st_))}</b><span>⭐ picks (30+ pts) · ${st_.won}/${st_.n}</span></div>
           <div class="fan-kpi"><b>${pp(roi(wt))}</b><span>👀 watch list · ${wt.won}/${wt.n}</span></div>
         </div>
         <div class="dim" style="font-size:12px">Replayed Oct 1 – Dec 5 with the bot's own code, at Kalshi's last trade before each match + 1¢. The rules were found on Nov 21 – Dec 5 and then checked on Oct 1 – Nov 20, which was never used to find them.</div>
@@ -345,10 +346,10 @@ async function viewFan(app) {
       <div class="panel-b" style="display:grid;gap:10px">${main.length ? tbl(main.map(pickRow).join(""), "🗺️ Pick · series winner") : '<div class="empty">No fast-starter pick in the next 36 hours.</div>'}
         ${watch.length ? `<details><summary style="cursor:pointer;font-size:13px">👀 Watch list (${watch.length}) · these rules alone only break even</summary><div style="margin-top:8px">${tbl(watch.map(pickRow).join(""), "Watch")}</div></details>` : ""}</div></section>
     <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6;display:grid;gap:6px">
-      <div>${badge("m1")} <b>The main rule.</b> A fast starter is a team that usually wins the first map of its series (20+ pts more often than its opponent, from Kalshi's map-by-map results). <b>The bet is on the series winner, not on map 1.</b> These teams win the series more often than Kalshi expects. On Kalshi's map-1 market the same picks lost (−20%): there the price is worse, and a good map-1 record does not predict the next map 1. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
+      <div>${badge("m1")} <b>The main rule.</b> A fast starter is a team that usually wins the first map of its series (15+ pts more often than its opponent, from Kalshi's map-by-map results). <b>The bet is on the series winner, not on map 1.</b> These teams win the series more often than Kalshi expects. On Kalshi's map-1 market the same picks lost (−20%): there the price is worse, and a good map-1 record does not predict the next map 1. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
       <div>${badge("rest")} the favourite when the underdog already played a series earlier today and the favourite did not.</div>
       <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, but Kalshi pays for that reputation.</div>
-      <div class="dim">⭐ = a fast starter plus one of these two. Alone, those two only break even (👀 watch list). If rules point at both teams, the match is skipped.</div>
+      <div class="dim">⭐ = a fast starter whose map-1 record is 30+ pts better than the opponent's (65% won, +37% since Oct 1). The two rules above only break even alone (👀 watch list). If rules point at both teams, the match is skipped.</div>
     </div></section>
     <section class="panel"><div class="panel-h"><h2>History</h2><span class="sub">Replayed, $1 per pick · every period on its own</span></div>
       <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Period</th><th>🗺️ Fast starter</th><th>⭐ Star</th><th>👀 Watch</th></tr></thead><tbody>${(RP.periods || []).map(prow).join("")}</tbody></table></div>
