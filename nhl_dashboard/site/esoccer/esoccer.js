@@ -241,6 +241,7 @@ function viewAnalyst(app) {
   const analyzed = ups.map((m) => ({ m, a: analyze(m) }));
   const withVal = analyzed.filter((x) => x.a.best).sort((x, y) => y.a.best.fire - x.a.best.fire || y.a.best.edge - x.a.best.edge);
   app.innerHTML = `<div class="view">
+    ${aiCore(`Watching ${ups.length} upcoming matches against Kalshi's prices`)}
     <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
       <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; ${SP.key === "esoccer" ? "winners only — draws went 0 for 11" : "draws need 6+"}; a 🔥 side goes first). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
       ${tourSeg("tour-seg")}
@@ -255,6 +256,46 @@ function viewAnalyst(app) {
     ${mapsAnalystPanel()}
   </div>`;
   bindTour("tour-seg");
+  const L = [`Scanning ${ups.length} upcoming ${SP.key === "esoccer" ? "eSoccer" : "eBasketball"} matches against Kalshi's prices.`];
+  withVal.slice(0, 4).forEach(({ m, a }) => L.push(`${m.a} vs ${m.b}: ${a.best.label} at ${cents(a.best.ask)}. Edge +${(a.best.edge * 100).toFixed(1)} pts after the fee · ${rating(a.best.edge)[0]}${a.best.fire ? " 🔥" : ""}.`));
+  L.push(withVal.length ? `${withVal.length} value ${withVal.length === 1 ? "pick" : "picks"} right now. I only show a pick when my odds beat Kalshi's price after the fee.` : "No value right now. I keep watching the prices and update every few minutes.");
+  startAi(app, L);
+}
+
+/* ---------------- 🤖 AI analyst core: animated "JARVIS" that narrates what the bot sees (rule-based lines from the data) */
+let AI_T = null;
+function aiCore(sub) {
+  return `<section class="panel ai-panel"><div class="panel-b ai-wrap">
+    <div class="ai-orb" aria-hidden="true"><svg viewBox="0 0 120 120">
+      <circle class="ai-r1" cx="60" cy="60" r="54" /><circle class="ai-r2" cx="60" cy="60" r="44" /><circle class="ai-r3" cx="60" cy="60" r="34" />
+      <path class="ai-scan" d="M60 6 A54 54 0 0 1 114 60" /><g class="ai-sat"><circle cx="60" cy="16" r="2.6" /></g><g class="ai-sat2"><circle cx="60" cy="26" r="2" /></g>
+      <circle class="ai-core" cx="60" cy="60" r="16" /><circle class="ai-core2" cx="60" cy="60" r="7" /></svg></div>
+    <div class="ai-txt"><div class="ai-h"><b>CONDOR · AI ANALYST</b><span class="ai-st"><i></i>online</span></div>
+      <div class="ai-sub">${sub}</div>
+      <div class="ai-say"><span class="ai-line"></span><span class="ai-cur">▍</span></div>
+      <div class="ai-eq" aria-hidden="true">${"<i></i>".repeat(14)}</div></div>
+  </div></section>`;
+}
+function startAi(app, lines) {
+  clearTimeout(AI_T);
+  const el = app.querySelector(".ai-line"), wrap = app.querySelector(".ai-wrap");
+  if (!el || !lines.length) return;
+  const still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let i = 0;
+  const say = () => {
+    if (!document.body.contains(el)) return;
+    const t = lines[i++ % lines.length];
+    if (still) { el.textContent = t; AI_T = setTimeout(say, 6000); return; }
+    let c = 0; wrap.classList.add("talk");
+    const type = () => {
+      if (!document.body.contains(el)) return;
+      el.textContent = t.slice(0, ++c);
+      if (c < t.length) AI_T = setTimeout(type, 18 + Math.random() * 22);
+      else { wrap.classList.remove("talk"); AI_T = setTimeout(say, 3200 + t.length * 25); }
+    };
+    type();
+  };
+  say();
 }
 
 /* ---------------- 🧪 CS2 fan rules (paper test, built by cs2_fan.py) */
@@ -289,6 +330,7 @@ async function viewFan(app) {
   const hist = [...(F.recent || []), ...(F.replayRecent || [])].filter((p) => p.rules.includes("m1")).slice(0, 40).map((p) => `<tr style="cursor:default"><td class="l">${p.status === "void" ? "–" : p.won ? "✅" : "❌"} ${p.rules.length >= 2 ? "⭐ " : ""}<b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}${p.replay ? " · replay" : ""}</span></td><td>${cents(p.ask)}</td><td class="${p.won ? "pos" : "neg"}">${p.status === "settled" ? pp(p.pnl) : "void"}</td></tr>`).join("");
   app.innerHTML = `<div class="view">
     <p class="tab-intro">${TAB_INTRO.fan}</p>
+    ${aiCore(`Studying every CS2 team · ${F.mapSeries || 0} series of map-by-map results`)}
     <section class="panel"><div class="panel-h"><h2>CS2 analyst · fan rules</h2><span class="sub">🧪 Paper test since Dec 6 · not in Best Bets or the phone alerts yet</span></div>
       <div class="panel-b" style="display:grid;gap:12px">
         <div class="fan-kpis">
@@ -303,7 +345,7 @@ async function viewFan(app) {
       <div class="panel-b" style="display:grid;gap:10px">${main.length ? tbl(main.map(pickRow).join(""), "🗺️ Pick · series winner") : '<div class="empty">No fast-starter pick in the next 36 hours.</div>'}
         ${watch.length ? `<details><summary style="cursor:pointer;font-size:13px">👀 Watch list (${watch.length}) · these rules alone only break even</summary><div style="margin-top:8px">${tbl(watch.map(pickRow).join(""), "Watch")}</div></details>` : ""}</div></section>
     <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6;display:grid;gap:6px">
-      <div>${badge("m1")} <b>The main rule.</b> A fast starter is a team that usually wins the first map of its series (20+ pts more often than its opponent, from Kalshi's map-by-map results). <b>The bet is on the series winner, not on map 1.</b> In a best-of-3 the team that takes map 1 needs only one more map, so fast starters win the series more often than Kalshi expects. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
+      <div>${badge("m1")} <b>The main rule.</b> A fast starter is a team that usually wins the first map of its series (20+ pts more often than its opponent, from Kalshi's map-by-map results). <b>The bet is on the series winner, not on map 1.</b> These teams win the series more often than Kalshi expects. On Kalshi's map-1 market the same picks lost (−20%): there the price is worse, and a good map-1 record does not predict the next map 1. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
       <div>${badge("rest")} the favourite when the underdog already played a series earlier today and the favourite did not.</div>
       <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, but Kalshi pays for that reputation.</div>
       <div class="dim">⭐ = a fast starter plus one of these two. Alone, those two only break even (👀 watch list). If rules point at both teams, the match is skipped.</div>
@@ -325,6 +367,13 @@ async function viewFan(app) {
     <section class="panel"><div class="panel-h"><h2>What did not work</h2></div><div class="panel-b" style="font-size:13px;line-height:1.55">
       Hot underdogs on a 3+ win streak (+54% where it was found, then −35% on Oct 1 – Nov 20), betting the "decider kings" (−34%), teams that come back after losing map 1, favourites on a winning streak, tired underdogs, the old Elo analyst (−20%, beat the closing price only 17%) and a model mixing everything (no better than Kalshi's price). Kalshi already prices most of what a fan knows.</div></section>
   </div>`;
+  const of2 = (x) => (x && x[0] ? `${x[1]} of ${x[0]}` : "?");
+  const L = [`I study every CS2 team like a fan: results since September and ${F.mapSeries || 0} series map by map.`];
+  main.forEach((p) => L.push(`${p.tier === "star" ? "⭐ " : ""}${p.team} vs ${p.opp}: bet ${p.team} to win the series at ${cents(p.ask)}. ${p.team} won map 1 in ${of2(p.m1)} series, ${p.opp} in ${of2(p.om1)}.`));
+  if (!main.length) L.push("No pick in the next 36 hours. I only bet a fast starter at 35–55¢.");
+  if (m.n) L.push(`Replay since Oct 1: ${m.won} of ${m.n} picks won, ${pp(roi(m))} per bet at Kalshi's real prices.`);
+  L.push("Kalshi's map-1 market is priced worse: the same picks lost 20% there. I only bet the series winner.");
+  startAi(app, L);
 }
 
 function dataRecordPanel() {
