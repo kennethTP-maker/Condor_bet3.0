@@ -12,13 +12,14 @@ const FORM = {
   down: { label: "Declining", icon: "▼",  cls: "f-down", v: "--down" },
   cold: { label: "Cold",      icon: "❄",  cls: "f-cold", v: "--cold" },
 };
-const VIEWS = ["summary", "analyst", "matches", "players", "h2h", "method"];
+const VIEWS = ["summary", "analyst", "fan", "matches", "players", "h2h", "method"];   // "fan": CS2 only (its tab is only in cs2/index.html)
 const TAB_INTRO = {
   summary: "Overview: top-rated players, who is hot or cold, the tournaments, and the next matches with the best value against Kalshi.",
   analyst: "For every upcoming match: our win/draw/loss probability, the Kalshi price, and the pick with the most value, with the reasons.",
   matches: "Every upcoming match compared side by side (who is stronger, head-to-head, form, scoring), the model vs Kalshi prices, and the latest results.",
   players: "Every player with record, Elo rating, form, streaks and last 10 results.",
   h2h: "Head-to-head records between players who meet often — in these leagues the same pairs play hundreds of times.",
+  fan: "🧪 Paper test: four rules from studying every team (results, map 1, deciders, streaks, rest) that beat Kalshi's prices on Nov 21 – Dec 5. Tracked live here before they are ever used for real.",
   method: "Where the data comes from, how the ratings and probabilities are calculated, and a backtest of their accuracy.",
 };
 
@@ -128,9 +129,10 @@ function route() {
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
   destroy(charts);
   const app = $("#app");
-  ({ summary: viewSummary, analyst: viewAnalyst, matches: viewMatches, players: viewPlayers, h2h: viewH2H, method: viewMethod })[v](app);
+  ({ summary: viewSummary, analyst: SP.key === "cs2" ? viewFan : viewAnalyst, fan: viewFan, matches: viewMatches, players: viewPlayers, h2h: viewH2H, method: viewMethod })[v](app);
   const view = app.querySelector(".view");
-  if (view && TAB_INTRO[v]) view.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${SP.draws ? TAB_INTRO[v] : TAB_INTRO[v].replace("win/draw/loss", "win/loss")}</p>`);
+  const iv = SP.key === "cs2" && v === "analyst" ? "fan" : v;
+  if (view && TAB_INTRO[iv]) view.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${SP.draws ? TAB_INTRO[iv] : TAB_INTRO[iv].replace("win/draw/loss", "win/loss")}</p>`);
   app.querySelectorAll("[data-pl]").forEach((el) => el.addEventListener("click", (e) => { if (e.target.closest("a")) return; openPlayer(el.dataset.pl); }));
 }
 
@@ -253,6 +255,62 @@ function viewAnalyst(app) {
     ${mapsAnalystPanel()}
   </div>`;
   bindTour("tour-seg");
+}
+
+/* ---------------- 🧪 CS2 fan rules (paper test, built by cs2_fan.py) */
+let FAN = null;
+async function viewFan(app) {
+  if (SP.key !== "cs2") { app.innerHTML = `<div class="view"><div class="empty">Fan rules are only for CS2.</div></div>`; return; }
+  if (!FAN) {
+    app.innerHTML = `<div class="view"><div class="loading">Loading fan rules…</div></div>`;
+    try { const r = await fetch(DATA_URL.replace("cs2.json", "fan.json") + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; FAN = await r.json(); }
+    catch (e) { app.innerHTML = `<div class="view"><div class="empty">Fan rules not built yet: they appear after the next bot run.</div></div>`; return; }
+    if (!["fan", "analyst"].includes((location.hash || "").slice(1))) return;
+  }
+  const F = FAN, RN = F.rules || {}, B = F.backtest || {};
+  const badge = (k) => `<span class="fan-badge${k === "dec" || k === "rest" ? " b2" : ""}">${esc(RN[k] || k)}</span>`;
+  const rec = (m) => (m && m[0] ? `${m[1]}/${m[0]}` : "–");
+  const pp = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + "%");
+  const why = (p) => p.rules.map((k) => k === "m1" ? `wins map 1 ${rec(p.m1)} vs ${rec(p.om1)}` : k === "dog" ? `${p.streak} wins in a row` : k === "rest" ? `${esc(p.opp)} already played today, ${esc(p.team)} rested` : `${esc(p.opp)} won ${rec(p.odec)} deciders (luck, it doesn't repeat)`).join(" · ");
+  const openRows = (F.open || []).map((p) => `<tr style="cursor:default"><td class="l">${p.rules.length >= 2 ? "⭐ " : ""}<b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)}</span><br><span class="dim">${esc(p.tour || "")} · ${dtShort(p.start)}</span><br>${p.rules.map(badge).join(" ")}<br><span class="dim" style="font-size:12px">${why(p)}</span></td>
+    <td><a href="https://kalshi.com/markets/${SP.series.toLowerCase()}/${SP.kslug}/${String(p.id).toLowerCase()}" target="_blank" rel="noopener"><b>${cents(p.ask)}</b></a><br><span class="dim">${p.mult}x</span></td></tr>`).join("");
+  const R = F.record || {};
+  const rrow = (k, name) => { const r = R[k] || {}, b = B[k] || {}; const roi = r.n ? r.pnl / r.n : null;
+    return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.n ? `<b>${r.won}</b>/${r.n}` : "–"}${r.open ? ` <span class="dim">(+${r.open} open)</span>` : ""}</td><td class="${roi == null ? "" : roi >= 0 ? "pos" : "neg"}">${pp(roi)}</td><td class="dim">${b.n ? `${b.won}/${b.n} · ${pp(b.roi)}` : "–"}</td></tr>`; };
+  const T = F.teams || {};
+  const tl = (arr, fmt) => (arr && arr.length ? arr.map((p) => `<div><b>${esc(p.team)}</b> <span class="dim">${fmt(p)}</span></div>`).join("") : '<div class="dim">–</div>');
+  const r2 = (m) => `${m[1]}/${m[0]} (${Math.round((100 * m[1]) / m[0])}%)`;
+  const rs = (F.recent || []).slice(0, 25).map((p) => `<tr style="cursor:default"><td class="l">${p.status === "void" ? "–" : p.won ? "✅" : "❌"} <b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}</span><br>${p.rules.map(badge).join(" ")}</td><td>${cents(p.ask)}</td><td class="${p.won ? "pos" : "neg"}">${p.status === "settled" ? pp(p.pnl) : "void"}</td></tr>`).join("");
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.55;display:grid;gap:6px">
+      <div><b>🧪 Paper test, do not bet yet.</b> We studied every CS2 team the way a fan would: results since September, who wins map 1, who wins deciders, streaks, upsets and who already played earlier the same day. Only these four rules beat Kalshi's prices in both weeks of Nov 21 – Dec 5:</div>
+      <div>${badge("m1")} the team wins map 1 at least 20 pts more often than its opponent (35–65¢)</div>
+      <div>${badge("dog")} an underdog (under 45¢) that won its last 3+ series: Kalshi underrates hot teams</div>
+      <div>${badge("rest")} the favourite, when the underdog already played a series today and the favourite did not (tired underdogs won 7 of 37)</div>
+      <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, and Kalshi pays for that reputation (35–65¢)</div>
+      <div class="dim">⭐ = 2+ rules agree (16 of 20 won in the study). If rules point at both teams, the match is skipped. Not in Best Bets or the phone alerts until the live record holds up.</div>
+    </div></section>
+    <section class="panel"><div class="panel-h"><h2>Open fan picks</h2><span class="sub">Next 36 h · price at the last update · the record keeps each pick as it stood at kick-off</span></div>
+      <div class="panel-b">${openRows ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Kalshi</th></tr></thead><tbody>${openRows}</tbody></table></div>` : '<div class="empty">No fan pick in the next 36 hours.</div>'}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Live record</h2><span class="sub">$1 per pick at the Kalshi price shown before kick-off · started Dec 6</span></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Rule</th><th>Won</th><th>Profit</th><th>Study (Nov 21–Dec 5)</th></tr></thead><tbody>
+        ${["m1", "dog", "rest", "dec"].map((k) => rrow(k, badge(k))).join("")}${rrow("agree", "⭐ 2+ rules agree")}${rrow("all", "<b>All fan picks</b>")}</tbody></table></div>
+        ${rs ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Settled</th><th>Price</th><th>$1 →</th></tr></thead><tbody>${rs}</tbody></table></div>` : ""}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Team profiles</h2><span class="sub">Teams active in the last 3 weeks · from results since September and Kalshi's map-by-map results (${F.mapSeries || 0} series)</span></div>
+      <div class="panel-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;font-size:13px;line-height:1.6">
+        <div><h3 style="font-size:13px;margin:0 0 4px">💪 Strongest (Elo)</h3>${tl(T.elo, (p) => `${p.elo} · ${Math.round(p.win * 100)}% of ${p.n}`)}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🔥 Hot streaks</h3>${tl(T.hot, (p) => `${p.streak} in a row`)}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">❄️ Cold streaks</h3>${tl(T.cold, (p) => `${-p.streak} losses in a row`)}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🗺️ Strong starters (map 1)</h3>${tl(T.m1, (p) => r2(p.m1))}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🐢 Slow starters (map 1)</h3>${tl(T.m1bad, (p) => r2(p.m1))}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">⚡ Beat stronger teams</h3>${tl(T.up, (p) => r2(p.up))}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🎲 "Decider kings" (fade them)</h3>${tl(T.dec, (p) => r2(p.dec))}</div>
+      </div></section>
+    <section class="panel"><div class="panel-h"><h2>What did not work</h2></div><div class="panel-b" style="font-size:13px;line-height:1.55">
+      Betting the "decider kings" (−34%), teams that come back after losing map 1 (−13%), favourites on a winning streak (−20%), tired underdogs (7 of 37, −43%), and a model mixing everything (no better than Kalshi's price). Kalshi already prices most of what a fan knows; these four rules are the gaps that held in both weeks.</div></section>
+  </div>`;
+  const vw = app.querySelector(".view");
+  if (vw && !vw.querySelector(".tab-intro")) vw.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${TAB_INTRO.fan}</p>`);
 }
 
 function dataRecordPanel() {

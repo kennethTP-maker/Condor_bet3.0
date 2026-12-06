@@ -97,7 +97,7 @@ jobs:
         run: |
           V=${GITHUB_SHA::8}
           cd nhl_dashboard/site
-          sed -i -E "s#(href=\"(\.\./)?styles\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|home)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html
+          sed -i -E "s#(href=\"(\.\./)?(styles|esports)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|home)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html
           grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html
 
       - uses: actions/configure-pages@v5
