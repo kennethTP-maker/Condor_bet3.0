@@ -58,3 +58,43 @@
 .fan-kpi b { display: block; font: 700 26px/1.1 var(--f-num); color: var(--accent); }
 .fan-kpi span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-3); }
 .fan-vs { font-family: var(--f-display); font-weight: 700; letter-spacing: .04em; }
+
+/* ---- AI analyst core (animated "JARVIS" orb + narration) */
+.ai-panel { overflow: hidden; }
+.ai-panel .panel-b { background: radial-gradient(circle at 70px 50%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%); }
+.ai-wrap { display: flex; align-items: center; gap: 16px; }
+.ai-orb { flex: 0 0 auto; width: 112px; height: 112px; filter: drop-shadow(0 0 14px var(--glow)); }
+.ai-orb svg { width: 100%; height: 100%; overflow: visible; }
+.ai-orb circle, .ai-orb path { fill: none; stroke: var(--accent); transform-origin: 60px 60px; }
+.ai-r1 { stroke-width: 1.2; stroke-dasharray: 3 6; opacity: .7; animation: ai-spin 18s linear infinite; }
+.ai-r2 { stroke-width: 2.4; stroke-dasharray: 46 18 8 18; opacity: .9; stroke: var(--accent-2) !important; animation: ai-spin 9s linear infinite reverse; }
+.ai-r3 { stroke-width: 1; stroke-dasharray: 1 4; opacity: .8; animation: ai-spin 6s linear infinite; }
+.ai-scan { stroke-width: 3; stroke-linecap: round; opacity: .95; animation: ai-spin 2.6s linear infinite; }
+.ai-sat circle, .ai-sat2 circle { fill: var(--accent) !important; stroke: none !important; }
+.ai-sat, .ai-sat2 { transform-origin: 60px 60px; }
+.ai-sat { animation: ai-spin 4s linear infinite; }
+.ai-sat2 { animation: ai-spin 7s linear infinite reverse; }
+.ai-sat2 circle { fill: var(--accent-2) !important; }
+.ai-core { fill: color-mix(in srgb, var(--accent) 30%, transparent) !important; stroke-width: 2; animation: ai-pulse 2.4s ease-in-out infinite; }
+.ai-core2 { fill: var(--accent) !important; stroke: none !important; animation: ai-pulse 2.4s ease-in-out infinite .3s; }
+.ai-wrap.talk .ai-core, .ai-wrap.talk .ai-core2 { animation-duration: .45s; }
+.ai-wrap.talk .ai-scan { animation-duration: 1s; }
+@keyframes ai-spin { to { transform: rotate(360deg); } }
+@keyframes ai-pulse { 0%, 100% { transform: scale(.88); opacity: .75; } 50% { transform: scale(1.08); opacity: 1; } }
+.ai-txt { min-width: 0; flex: 1; display: grid; gap: 6px; }
+.ai-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 700 15px/1.2 var(--f-display); letter-spacing: .14em; }
+.ai-h b { color: var(--accent); text-shadow: 0 0 12px var(--glow); }
+.ai-st { font: 700 11px/1 var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-3); display: inline-flex; align-items: center; gap: 5px; }
+.ai-st i { width: 7px; height: 7px; border-radius: 50%; background: #2bd96b; box-shadow: 0 0 8px #2bd96b; animation: ai-pulse 1.6s ease-in-out infinite; }
+.ai-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-3); }
+.ai-say { font: 500 15px/1.45 var(--f-num); color: var(--fg); min-height: 4.4em; }
+.ai-cur { color: var(--accent); animation: ai-blink 1s steps(1) infinite; }
+@keyframes ai-blink { 50% { opacity: 0; } }
+.ai-eq { display: flex; align-items: flex-end; gap: 3px; height: 16px; }
+.ai-eq i { width: 4px; height: 3px; background: var(--accent); opacity: .5; transition: height .2s; }
+.ai-wrap.talk .ai-eq i { animation: ai-eq .5s ease-in-out infinite alternate; opacity: .9; }
+.ai-wrap.talk .ai-eq i:nth-child(3n) { animation-duration: .38s; }
+.ai-wrap.talk .ai-eq i:nth-child(4n+1) { animation-duration: .62s; background: var(--accent-2); }
+.ai-wrap.talk .ai-eq i:nth-child(5n+2) { animation-duration: .44s; }
+@keyframes ai-eq { from { height: 3px; } to { height: 16px; } }
+@media (max-width: 520px) { .ai-orb { width: 84px; height: 84px; } .ai-wrap { gap: 12px; align-items: flex-start; } .ai-say { font-size: 14px; min-height: 5.8em; } }
