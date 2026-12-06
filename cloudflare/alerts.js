@@ -6,7 +6,7 @@
 //   eSoccer 🔥 picks + 🔥 matches of the Matches tab, 3-35 min before (books only get real size ~10-30 min before): +13%
 //   eBasketball 🔥 picks, 15 min - 3 h before: 74% won, +23% / +7% by half (the rest of eBasketball lost)
 //   CS2 picks at 45-65c, up to 24 h before: +13%
-//   NHL goal picks under 35c, 30 min - 6 h before, max 3 a day (Dec 6: goals only; since Nov 27 goals +8.5%, assists -4%, points -21%)
+//   NHL Strong goal picks under 35c, 30 min - 6 h before, max 3 a day (Dec 6: Nov 27 - Dec 6 16 of 56, +30%; other goals -4%, assists -4%, points -21%)
 // Secret NTFY_TOPIC (the phone's ntfy topic); KV STATUS keeps the picks already sent ("alerts-sent").
 var BASE = "https://kennethtp-maker.github.io/Condor_bet3.0/";
 var KAPI = "https://api.elections.kalshi.com/trade-api/v2/markets";
@@ -18,7 +18,7 @@ var RULES = [
     link: "https://kalshi.com/markets/kxebasketballgame/ebasketball-game/", every: 2 },
   { sport: "cs2", name: "CS2", icon: "🔫", data: "cs2/data/cs2.json", win: [30, 1440], lo: 0.45, hi: 0.65, fire: false,
     link: "https://kalshi.com/markets/kxcs2game/counter-strike-2-game/", every: 10 },
-  { sport: "nhl", name: "NHL", icon: "🏒", data: "data/nhl.json", win: [30, 360], lo: 0.0, hi: 0.35, fire: false, cap: 3, market: "goal",
+  { sport: "nhl", name: "NHL", icon: "🏒", data: "data/nhl.json", win: [30, 360], lo: 0.0, hi: 0.35, fire: false, cap: 3, market: "goal", rating: "Strong",
     link: null, app: BASE + "#analyst", every: 6 }
 ];
 var MAX_KALSHI = 22;   // Kalshi calls per run (50 subrequests per run, shared with the Discord bets check)
@@ -110,7 +110,7 @@ export async function checkAlerts(env, minute) {
     var d = await r.json();
     var inWin = function (start) { var m = (ms(start) - now) / 60000; return m >= R.win[0] && m <= R.win[1]; };
     var picks = (((d.picks || {}).recent) || []).filter(function (p) {
-      return p.status === "open" && p.key && p.start && p.ask && p.p && inWin(p.start) && (!R.fire || p.fire) && (!R.market || p.market === R.market) &&
+      return p.status === "open" && p.key && p.start && p.ask && p.p && inWin(p.start) && (!R.fire || p.fire) && (!R.market || p.market === R.market) && (!R.rating || p.rating === R.rating) &&
              p.ask >= R.lo && p.ask <= R.hi && !isSent(p.key);
     });
     var games = {};

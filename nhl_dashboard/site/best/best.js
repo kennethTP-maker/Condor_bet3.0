@@ -26,7 +26,7 @@ function botRule(x) {
   const k = x.src.key, a = x.r.ask;
   if (k === "esoccer" || k === "ebasketball") return !!x.r.fire && a >= 0.40 && a <= 0.80;
   if (k === "cs2") return a >= 0.45 && a <= 0.65;
-  if (k === "nhl") return a <= 0.35 && x.r.market === "goal";   // Dec 6: goals only (since Nov 27 +8.5%; assists -4%, points -21%)
+  if (k === "nhl") return a <= 0.35 && x.r.market === "goal" && x.r.rating === "Strong";   // Dec 6: Strong goals only (Nov 27 - Dec 6: 16 of 56, +30%, + in both halves; other goals -4%, assists -4%, points -21%)
   return false;
 }
 const REC = { safe: "safe", starter: "starter", rebpra: "rebpra" };
@@ -117,7 +117,7 @@ function viewBets(app) {
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays</h2><span class="sub">From Parlay Radar · NBA legs that cleared their line 9+ of the last 10 · so far they win less than they look (real record under each card): small stakes</span></div>
       <div class="panel-b"><div class="ana-top">${CARDS.map(cardBlock).join("") || `<div class="empty">No safe parlay right now: they fill in as Kalshi opens game-day NBA props.</div>`}</div></div></section>
-    <section class="panel"><div class="panel-h"><h2>⭐ Top picks</h2><span class="sub">📲 The alert bot's rules: eSoccer / eBasketball 🔥 at 40–80¢ · CS2 at 45–65¢ · NHL goals under 35¢ · bet ${usd(UNIT)} each · <a class="nhl-link" href="../alerts/">live entry prices in Alert Picks ↗</a></span></div>
+    <section class="panel"><div class="panel-h"><h2>⭐ Top picks</h2><span class="sub">📲 The alert bot's rules: eSoccer / eBasketball 🔥 at 40–80¢ · CS2 at 45–65¢ · NHL Strong goals under 35¢ · bet ${usd(UNIT)} each · <a class="nhl-link" href="../alerts/">live entry prices in Alert Picks ↗</a></span></div>
       <div class="panel-b">${top.length ? table(top) : `<div class="empty">No top pick open right now.</div>`}</div></section>
     <section class="panel"><div class="panel-h"><h2>Other Analyst picks</h2><span class="sub">The model sees an edge, but this kind of pick lost money or broke even in the live records: look, do not bet</span></div>
       <div class="panel-b">${rest.length ? table(rest) : `<div class="empty">None right now.</div>`}</div></section>
@@ -136,7 +136,7 @@ function viewHow(app) {
     <p><b>NBA Analyst:</b> in paper mode since Dec 1 (−30% and it beat the closing price only 37% of the time), so its single picks are not listed here. The NBA legs of the safe parlays use a different rule and stay.</p>
     <p><b>🎯 Safe parlays</b> come from Parlay Radar: NBA legs that cleared their line in 9+ of the last 10 games, until the card pays 2x or 5x. Each card shows its real record: so far the safe and starters cards lose; the 🧱 Rebounds / PRA ones won 56% in the blind test.</p>
     <p><b>🚫 Set aside (Dec 6):</b> 🎯 Safe 2x (5 of 15 won) and the safe cards with Vassell, Paul George, Zion Williamson or Champagnie are no longer in the main list; they sit at the bottom, and the results and records are counted without them.</p>
-    <p><b>⭐ Top picks</b> use the same rules as the phone-alert bot, the ones that made money with real Kalshi prices (Nov 27 – Dec 2): eSoccer 🔥 (69% won, +13%), eBasketball 🔥 (74% won), CS2 at 45–65¢ (+13%), NHL under 35¢ (+16%; since Dec 6 only goals: they made +8.5% while assists and points lost). eSoccer only shows 🔥 picks.</p>
+    <p><b>⭐ Top picks</b> use the same rules as the phone-alert bot, the ones that made money with real Kalshi prices (Nov 27 – Dec 2): eSoccer 🔥 (69% won, +13%), eBasketball 🔥 (74% won), CS2 at 45–65¢ (+13%), NHL under 35¢ (+16%; since Dec 6 only Strong goals: 16 of 56 won, +30%, while other goals, assists and points lost). eSoccer only shows 🔥 picks.</p>
     <p><b>Why not "🎯 8+" anymore:</b> a big edge on its own (8–15 pts) lost about 12% in NHL, CS2 and NBA. When our model and Kalshi disagree a lot, Kalshi is often the one that is right. It only helps together with 🔥 or the right price band.</p>
     <p><b>Rules that hold everywhere:</b> the same stake every time (${usd(UNIT)}), bet 30+ minutes before the start (later the price has usually adjusted, ⏰), and judge it by weeks, not days.</p></div></section></div>`;
 }
