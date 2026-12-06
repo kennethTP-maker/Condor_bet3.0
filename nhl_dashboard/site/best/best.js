@@ -19,7 +19,7 @@ const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
 const usd = (x) => "$" + (Math.round(x * 100) / 100).toFixed(2).replace(/\.00$/, "");
 const tShort = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const minsTo = (iso) => (new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").getTime() - Date.now()) / 60000;
-let DATA = {}, ITEMS = [], CARDS = [], DONE = [], DONE_CARDS = [], GEN = null, ONLY_WON = false;
+let DATA = {}, ITEMS = [], CARDS = [], DONE = [], DONE_CARDS = [], ASIDE = [], ASIDE_DONE = [], GEN = null, ONLY_WON = false;
 // ⭐ Top = the same rules as the phone-alert bot (cloudflare/alerts.js), the ones that made money in the live records:
 // eSoccer / eBasketball 🔥 at 40–80¢, CS2 at 45–65¢, NHL under 35¢. A big edge alone (🎯 8+) lost money in NHL, CS2 and NBA.
 function botRule(x) {
@@ -75,8 +75,12 @@ async function load() {
   ITEMS.sort((a, b) => a.r.start.localeCompare(b.r.start));
   const P = DATA.parlays;
   DONE_CARDS = P ? (P.recent || []).filter((c) => ["safe", "starter", "rebpra"].includes(c.kind) && (c.target === 2 || c.target === 5) && c.status === "settled" && c.won != null).sort((a, b) => String(b.first).localeCompare(String(a.first))) : [];
-  if (P) CARDS = (P.cards || []).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || (c.target === 5 && c.kind !== "safe")) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
+  if (P) CARDS = (P.cards || []).filter((c) => !isAside(c)).filter((c) => (c.kind === "safe" || c.kind === "starter" || c.kind === "rebpra") && (c.target === 2 || (c.target === 5 && c.kind !== "safe")) && minsTo(c.first) > 0).sort((a, b) => a.target - b.target);
   CARDS = CARDS.filter((c) => !c.upd);   // 🔒 keep the first cards of the day: rebuilt versions won less
+  // 🚫 set aside in Parlay Radar (Dec 6): Safe 2x and the safe cards of the blocked players, shown apart at the bottom
+  ASIDE = P ? (P.cards || []).filter((c) => isAside(c) && !c.upd && (c.target === 2 || c.target === 5) && minsTo(c.first) > 0) : [];
+  ASIDE_DONE = DONE_CARDS.filter(isAside);
+  DONE_CARDS = DONE_CARDS.filter((c) => !isAside(c));
   GEN = SRC.map((s) => DATA[s.key] && DATA[s.key].generatedAt).filter(Boolean).sort().pop();
 }
 function itemRow(x) {
@@ -89,8 +93,13 @@ function itemRow(x) {
   return `<tr style="cursor:default"><td class="l">${x.src.icon} <b>${esc(r.label)}</b> ${tags.join(" ")}<br><span class="dim">${esc(x.src.name)} · ${esc(r.game || "")} · ${tShort(r.start)}${m < 120 ? ` (in ${Math.round(m)} min)` : ""}</span></td>
     <td><b>${pct(r.p)}</b></td><td><a href="${esc(x.link)}" target="_blank" rel="noopener">${cents(r.ask)}</a></td><td><b>${usd(UNIT * x.mult)}</b></td></tr>`;
 }
+function isAside(c) {
+  const A = (DATA.parlays || {}).aside, names = (A && A.players) || [];
+  if (!A) return false;
+  return (A.kinds || []).includes(c.kind + c.target) || (["safe", "starter", "rebpra"].includes(c.kind) && (c.legs || []).some((l) => names.some((n) => String(l.label || l).startsWith(n + " "))));
+}
 function recText(c) {
-  const t = ((DATA.parlays || {}).track || {})[REC[c.kind] + c.target];
+  const P = DATA.parlays || {}, t = ((isAside(c) ? P.track : P.trackClean || P.track) || {})[REC[c.kind] + c.target];
   if (c.kind === "rebpra" && (!t || t.settled < 5)) return "Blind test Nov 6 – Dec 1: the 2x won 10 of 18 (56%). Few real cards yet.";
   if (!t || !t.settled) return "No settled cards yet.";
   return `Real record: won ${t.won} of ${t.settled} (${Math.round((100 * t.won) / t.settled)}%), ${t.pnl >= 0 ? "+" : "−"}${usd(Math.abs(t.pnl))} per $1 card.`;
@@ -112,13 +121,21 @@ function viewBets(app) {
       <div class="panel-b">${top.length ? table(top) : `<div class="empty">No top pick open right now.</div>`}</div></section>
     <section class="panel"><div class="panel-h"><h2>Other Analyst picks</h2><span class="sub">The model sees an edge, but this kind of pick lost money or broke even in the live records: look, do not bet</span></div>
       <div class="panel-b">${rest.length ? table(rest) : `<div class="empty">None right now.</div>`}</div></section>
+    ${asidePanel()}
     <p class="dim" style="font-size:12px">${ITEMS.length} open picks from ${Object.keys(DATA).length - (DATA.parlays ? 1 : 0)} apps · prices are a snapshot: tap the price to see Kalshi's live one before betting.</p></div>`;
+}
+function asidePanel() {
+  const A = (DATA.parlays || {}).aside, C = ((DATA.parlays || {}).trackClean || {}).aside;
+  if (!A) return "";
+  return `<div style="margin-top:36px;padding-top:16px;border-top:3px dashed var(--line, #8886)"><section class="panel" style="opacity:.85"><div class="panel-h"><h2>🚫 Set aside · do not bet</h2><span class="sub">🎯 Safe 2x and the safe cards with ${(A.players || []).map(esc).join(", ")}: they kept losing, so they are kept apart (still tracked)${C && C.settled ? ` · ${C.won} of ${C.settled} won, ${C.pnl >= 0 ? "+" : "−"}${usd(Math.abs(C.pnl * UNIT))}` : ""}</span></div>
+    <div class="panel-b"><div class="ana-top">${ASIDE.map(cardBlock).join("") || '<div class="empty">Nothing set aside right now.</div>'}</div></div></section></div>`;
 }
 function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How this list is made</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
     <p>It doesn't pick anything new: it gathers the picks each Radar's Analyst has open right now, after that app's own filters (red-flag alerts and timing in eSoccer, injury report in NBA and NHL, edge bands, unreliable players, dead Kalshi markets).</p>
     <p><b>NBA Analyst:</b> in paper mode since Dec 1 (−30% and it beat the closing price only 37% of the time), so its single picks are not listed here. The NBA legs of the safe parlays use a different rule and stay.</p>
     <p><b>🎯 Safe parlays</b> come from Parlay Radar: NBA legs that cleared their line in 9+ of the last 10 games, until the card pays 2x or 5x. Each card shows its real record: so far the safe and starters cards lose; the 🧱 Rebounds / PRA ones won 56% in the blind test.</p>
+    <p><b>🚫 Set aside (Dec 6):</b> 🎯 Safe 2x (5 of 15 won) and the safe cards with Vassell, Paul George, Zion Williamson or Champagnie are no longer in the main list; they sit at the bottom, and the results and records are counted without them.</p>
     <p><b>⭐ Top picks</b> use the same rules as the phone-alert bot, the ones that made money with real Kalshi prices (Nov 27 – Dec 2): eSoccer 🔥 (69% won, +13%), eBasketball 🔥 (74% won), CS2 at 45–65¢ (+13%), NHL under 35¢ (+16%). eSoccer only shows 🔥 picks.</p>
     <p><b>Why not "🎯 8+" anymore:</b> a big edge on its own (8–15 pts) lost about 12% in NHL, CS2 and NBA. When our model and Kalshi disagree a lot, Kalshi is often the one that is right. It only helps together with 🔥 or the right price band.</p>
     <p><b>Rules that hold everywhere:</b> the same stake every time (${usd(UNIT)}), bet 30+ minutes before the start (later the price has usually adjusted, ⏰), and judge it by weeks, not days.</p></div></section></div>`;
@@ -140,7 +157,7 @@ function viewResults(app) {
         <label style="font-size:13px;display:inline-flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" id="only-won" ${ONLY_WON ? "checked" : ""}> Only show ✅</label>
         ${byDay.length ? byDay.map((g) => `<h3 style="font-size:13px;margin:12px 0 4px">${esc(g.d)} · ${g.v.filter((x) => x.r.won).length}/${g.v.length} ✅</h3><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Price</th><th>${usd(UNIT)} →</th></tr></thead><tbody>${g.v.map(row).join("")}</tbody></table></div>`).join("") : `<div class="empty">No settled picks yet.</div>`}
       </div></section>
-    <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays results</h2><span class="sub">${cw} of ${DONE_CARDS.length} cards won</span></div>
+    <section class="panel"><div class="panel-h"><h2>🎯 Safe parlays results</h2><span class="sub">${cw} of ${DONE_CARDS.length} cards won · without the 🚫 set-aside cards${ASIDE_DONE.length ? ` (those: ${ASIDE_DONE.filter((c) => c.won).length} of ${ASIDE_DONE.length} won)` : ""}</span></div>
       <div class="panel-b" style="font-size:13px;line-height:1.6">${cards.length ? cards.map((c) => `<div style="margin-bottom:8px">${c.won ? "✅" : "❌"} <b>${c.kind === "starter" ? "🟢 Starters-only" : c.kind === "rebpra" ? "🧱 Rebounds / PRA" : "🎯 Safe"} · ${c.target}x</b> <span class="dim">(${c.mult}x · ${esc(c.day || "")})</span><br><span class="dim">${(c.legs || []).map((l) => esc(typeof l === "string" ? l : l.label)).join(" · ")}</span></div>`).join("") : `<div class="empty">No settled cards yet.</div>`}</div></section>
     <p class="dim" style="font-size:12px">Each app keeps its last ~60 picks, so this covers the last few days. eSoccer plays all day, so its list is the shortest.</p></div>`;
   const cb = $("#only-won"); if (cb) cb.addEventListener("change", () => { ONLY_WON = cb.checked; viewResults(app); });
