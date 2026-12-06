@@ -28,7 +28,7 @@ OUT = HERE / "site" / "cs2" / "data" / "fan.json"
 API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 HDR = dict(json.loads(os.environ.get("KALSHI_HDR", "{}")), **{"User-Agent": "radar-bot/1.0"})
 RULES = {
-    "m1": "🗺️ Map-1 starter",
+    "m1": "🗺️ Fast starter",
     "rest": "😴 Rested vs tired",
     "dec": "🎲 Vs decider king",
 }
