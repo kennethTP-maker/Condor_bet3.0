@@ -523,19 +523,32 @@ def main():
                     clvN=sum(1 for r in rows if r.get("clv") is not None),
                     clvBeat=(round(sum(1 for r in rows if (r.get("clv") or 0) > 0) / max(1, sum(1 for r in rows if r.get("clv") is not None)), 3)
                              if any(r.get("clv") is not None for r in rows) else None))   # singles: mult already includes the fee
-    rows = list(store.values())
-    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in ("safe2", "safe5", "safe10", "starter2", "starter5", "rebpra2", "rebpra5", "single1", "solo1", "value5", "value10", "test5")}
+    rows_all = list(store.values())
+    # 🔒 the record counts only the first cards of each type per day (the run that first built them: the locked ones you
+    # see and bet); the later rebuilt versions are tracked apart for comparison (Dec 6: value firsts 6/15 vs rebuilt 4/30)
+    g_first = {}
+    for r in rows_all:
+        g = (r["kind"], r["target"], r.get("day") or us_day(r["first"]))
+        g_first[g] = min(g_first.get(g, r["at"]), r["at"])
+    for r in rows_all:
+        r["isFirst"] = r["at"] == g_first[(r["kind"], r["target"], r.get("day") or us_day(r["first"]))]
+    rows = [r for r in rows_all if r["isFirst"]]
+    later = [r for r in rows_all if not r["isFirst"]]
+    kinds = ("safe2", "safe5", "safe10", "starter2", "starter5", "rebpra2", "rebpra5", "single1", "solo1", "value5", "value10", "test5")
+    track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in kinds}
     track["all"] = agg([r for r in rows if r["kind"] != "test"])
+    track_later = {k: agg([r for r in later if f'{r["kind"]}{r["target"]}' == k]) for k in kinds}
+    track_later["all"] = agg([r for r in later if r["kind"] != "test" and not is_aside(r)])
     # 🚫 the same record without Safe 2x and the safe cards of the blocked players (what it would have been)
     clean = [r for r in rows if r["kind"] != "test" and not is_aside(r)]
     track_clean = {k: agg([r for r in clean if f'{r["kind"]}{r["target"]}' == k]) for k in track if k not in ("all", "test5")}
     track_clean["all"] = agg(clean)
     track_clean["aside"] = agg([r for r in rows if r["kind"] != "test" and is_aside(r)])
-    recent = sorted([r for r in rows if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
-    recent += sorted([r for r in rows if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
+    recent = sorted([r for r in rows_all if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
+    recent += sorted([r for r in rows_all if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
     # cards of the record whose games already started: they stay on the Parlays tab, with each leg's result,
     # until ~14 h after their last leg's start (finished games of the night)
-    started = sorted([r for r in rows if r["first"][:16] <= now.isoformat()[:16] and max(l["start"] for l in r["legs"])[:16] >= recent_cut],
+    started = sorted([r for r in rows_all if r["first"][:16] <= now.isoformat()[:16] and max(l["start"] for l in r["legs"])[:16] >= recent_cut],
                      key=lambda r: (r["kind"] == "test", r["first"]))
     # ESPN's confirmed lineups (around tip-off) and each player's recent role, to warn on legs already bought
     nba_d = load(SITE / "nba" / "data" / "nba.json") or {}
@@ -543,10 +556,10 @@ def main():
     roles = {m["pid"]: m["st5"] for m in nba_d.get("markets", []) if m.get("role") == "mixed"}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), cards=cards, lineup=lineup, roles=roles, legsAvailable=sum(1 for l in legs if l["kind"] != "test"),
-                                   eligibleEvents=len(elig), track=track, trackClean=track_clean,
+                                   eligibleEvents=len(elig), track=track, trackClean=track_clean, trackLater=track_later,
                                    aside=dict(kinds=sorted(ASIDE_KINDS), players=ASIDE_PLAYERS,
                                               legs=[{k: l.get(k) for k in ("label", "game", "start", "p", "q", "url", "l10")} for l in legs if l["kind"] == "safe" and blocked_leg(l["label"])]),
-                                   recent=[{k: r.get(k) for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first", "day")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent],
+                                   recent=[{k: r.get(k) for k in ("kind", "target", "mult", "prob", "status", "won", "at", "first", "day", "isFirst")} | {"legs": [l["label"] for l in r["legs"]]} for r in recent],
                                    seen=[{k: r.get(k) for k in ("kind", "target", "mult", "status", "won", "at", "last", "first", "day", "lr")} | {"legs": [l["label"] for l in r["legs"]]} for r in seen_out],
                                    started=[{k: r.get(k) for k in ("kind", "target", "mult", "price", "prob", "status", "won", "first", "lr")} | {"legs": r["legs"]} for r in started]),
                               separators=(",", ":")))
