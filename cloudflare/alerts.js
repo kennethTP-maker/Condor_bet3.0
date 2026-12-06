@@ -5,7 +5,7 @@
 // Rules (live records, Dec 1-2 reviews with real Kalshi trades):
 //   eSoccer 🔥 picks + 🔥 matches of the Matches tab, 3-35 min before (books only get real size ~10-30 min before): +13%
 //   eBasketball 🔥 picks, 15 min - 3 h before: 74% won, +23% / +7% by half (the rest of eBasketball lost)
-//   CS2 picks at 45-65c, up to 24 h before: +13%
+//   CS2: removed Dec 6 (it lost: 19 of 46, -20%)
 //   NHL Strong goal picks under 35c, 30 min - 6 h before, max 3 a day (Dec 6: Nov 27 - Dec 6 16 of 56, +30%; other goals -4%, assists -4%, points -21%)
 // Secret NTFY_TOPIC (the phone's ntfy topic); KV STATUS keeps the picks already sent ("alerts-sent").
 var BASE = "https://kennethtp-maker.github.io/Condor_bet3.0/";
@@ -16,8 +16,7 @@ var RULES = [
     link: "https://kalshi.com/markets/kxesoccergame/esoccer-game/", every: 2 },
   { sport: "ebasketball", name: "eBasketball", icon: "🏀", data: "ebasketball/data/ebasketball.json", win: [15, 180], lo: 0.40, hi: 0.80, fire: true,
     link: "https://kalshi.com/markets/kxebasketballgame/ebasketball-game/", every: 2 },
-  { sport: "cs2", name: "CS2", icon: "🔫", data: "cs2/data/cs2.json", win: [30, 1440], lo: 0.45, hi: 0.65, fire: false,
-    link: "https://kalshi.com/markets/kxcs2game/counter-strike-2-game/", every: 10 },
+  // Dec 6: CS2 removed (Nov 30 - Dec 5: 19 of 46 at 45-65c, -20%; beat the close only 17%)
   { sport: "nhl", name: "NHL", icon: "🏒", data: "data/nhl.json", win: [30, 360], lo: 0.0, hi: 0.35, fire: false, cap: 3, market: "goal", rating: "Strong",
     link: null, app: BASE + "#analyst", every: 6 }
 ];
