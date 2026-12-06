@@ -1,0 +1,60 @@
+/* Esports skins (Dec 6): a gamer look per game on top of styles.css. <html data-sport="cs2|esoccer|ebasketball">.
+   CS2: tactical HUD (black, CT-blue / T-orange, clipped corners). eSoccer: night stadium (neon pitch green).
+   eBasketball: arena (court orange + purple). Light mode keeps the same accents on light panels. */
+:root[data-sport] {
+  --f-display: "Rajdhani", "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-num: "Rajdhani", "Barlow", system-ui, sans-serif;
+  --cut: 10px;
+}
+/* ---- palettes (dark) */
+:root[data-sport="cs2"] { --bg: #0a0c0f; --panel: #11151b; --panel-2: #171d25; --line: #2a333f; --line-soft: #1c232d; --fg: #eef2f6; --fg-2: #a6b2c0; --fg-3: #6f7b8a; --accent: #ffa31a; --accent-ink: #1a0f00; --accent-2: #5aa9ff; --glow: rgba(255, 163, 26, .35); }
+:root[data-sport="esoccer"] { --bg: #070d0a; --panel: #0e1712; --panel-2: #132019; --line: #21352a; --line-soft: #172820; --fg: #ecf6ef; --fg-2: #9fbcaa; --fg-3: #6a8a76; --accent: #2bff88; --accent-ink: #00230f; --accent-2: #e6ff3d; --glow: rgba(43, 255, 136, .3); }
+:root[data-sport="ebasketball"] { --bg: #0d0a12; --panel: #16111d; --panel-2: #1d1726; --line: #342a43; --line-soft: #241d30; --fg: #f3eef8; --fg-2: #b8a9c9; --fg-3: #7f7092; --accent: #ff7a1a; --accent-ink: #210c00; --accent-2: #a970ff; --glow: rgba(255, 122, 26, .32); }
+/* ---- light mode: same accents, light panels */
+@media (prefers-color-scheme: light) {
+  :root[data-sport]:not([data-theme="dark"]) { --bg: #eef1f5; --panel: #ffffff; --panel-2: #f4f6f9; --line: #d4dbe4; --line-soft: #e5eaf0; --fg: #0f1620; --fg-2: #46546a; --fg-3: #6f7c8f; --glow: transparent; }
+  :root[data-sport="cs2"]:not([data-theme="dark"]) { --accent: #c96f00; --accent-ink: #fff; --accent-2: #1f6fd1; }
+  :root[data-sport="esoccer"]:not([data-theme="dark"]) { --accent: #0a8f45; --accent-ink: #fff; --accent-2: #6a7d00; }
+  :root[data-sport="ebasketball"]:not([data-theme="dark"]) { --accent: #d35a00; --accent-ink: #fff; --accent-2: #7b3fe0; }
+}
+:root[data-sport][data-theme="light"] { --bg: #eef1f5; --panel: #ffffff; --panel-2: #f4f6f9; --line: #d4dbe4; --line-soft: #e5eaf0; --fg: #0f1620; --fg-2: #46546a; --fg-3: #6f7c8f; --glow: transparent; }
+:root[data-sport="cs2"][data-theme="light"] { --accent: #c96f00; --accent-ink: #fff; --accent-2: #1f6fd1; }
+:root[data-sport="esoccer"][data-theme="light"] { --accent: #0a8f45; --accent-ink: #fff; --accent-2: #6a7d00; }
+:root[data-sport="ebasketball"][data-theme="light"] { --accent: #d35a00; --accent-ink: #fff; --accent-2: #7b3fe0; }
+
+/* ---- background texture per game (dark only) */
+:root[data-sport="cs2"]:not([data-theme="light"]) body { background-image: linear-gradient(rgba(255, 255, 255, .025) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .025) 1px, transparent 1px); background-size: 28px 28px; background-attachment: fixed; }
+:root[data-sport="esoccer"]:not([data-theme="light"]) body { background-image: repeating-linear-gradient(90deg, rgba(43, 255, 136, .025) 0 60px, transparent 60px 120px); background-attachment: fixed; }
+:root[data-sport="ebasketball"]:not([data-theme="light"]) body { background-image: radial-gradient(circle at 50% -20%, rgba(169, 112, 255, .12), transparent 55%); background-attachment: fixed; }
+@media (prefers-color-scheme: light) { :root[data-sport]:not([data-theme="dark"]) body { background-image: none; } }
+
+/* ---- HUD header */
+:root[data-sport] .top { border-bottom: 1px solid var(--line); box-shadow: 0 1px 0 var(--glow); }
+:root[data-sport] .brand-mark { border-radius: 0; clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); box-shadow: 0 0 18px var(--glow); font-family: var(--f-display); }
+:root[data-sport] .brand h1 { font-weight: 700; letter-spacing: .08em; }
+:root[data-sport] .brand small { color: var(--accent); opacity: .85; }
+:root[data-sport] .tab { text-transform: uppercase; letter-spacing: .08em; font-family: var(--f-display); font-size: 14px; font-weight: 700; }
+:root[data-sport] .tab[aria-current="page"] { color: var(--accent); border-bottom-width: 3px; text-shadow: 0 0 12px var(--glow); }
+
+/* ---- panels: clipped corners + accent edge */
+:root[data-sport] .panel { border-radius: 0; border-color: var(--line); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); position: relative; }
+:root[data-sport] .panel::before { content: ""; position: absolute; left: 0; top: 0; width: 46px; height: 3px; background: var(--accent); box-shadow: 0 0 10px var(--glow); }
+:root[data-sport] .panel-h h2, :root[data-sport] .panel-h h3 { letter-spacing: .08em; font-weight: 700; }
+:root[data-sport] .panel-h h2::before { content: "// "; color: var(--accent); }
+:root[data-sport] .tbl-wrap { border-radius: 0; }
+:root[data-sport] .tbl th { letter-spacing: .1em; color: var(--accent); opacity: .85; font-family: var(--f-display); font-size: 12px; }
+:root[data-sport] .tbl td { font-size: 14px; }
+:root[data-sport] .pickc { border-radius: 0; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); border-left: 3px solid var(--accent); }
+:root[data-sport] .rt { border-radius: 2px; text-transform: uppercase; letter-spacing: .06em; font-family: var(--f-display); font-weight: 700; }
+:root[data-sport] .theme-btn { border-radius: 0; text-transform: uppercase; letter-spacing: .08em; font-family: var(--f-display); font-weight: 700; }
+:root[data-sport] .live-dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 10px var(--glow); }
+
+/* ---- fan rules (CS2 analyst) */
+.fan-badge { display: inline-block; padding: 2px 7px; margin: 2px 2px 0 0; font: 700 12px/1.4 var(--f-display); letter-spacing: .05em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); white-space: nowrap; }
+.fan-badge.b2 { background: var(--accent-2); color: #fff; }
+.fan-star { color: var(--accent); text-shadow: 0 0 10px var(--glow); }
+.fan-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.fan-kpi { background: var(--panel-2); border: 1px solid var(--line); padding: 10px 12px; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); }
+.fan-kpi b { display: block; font: 700 26px/1.1 var(--f-num); color: var(--accent); }
+.fan-kpi span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-3); }
+.fan-vs { font-family: var(--f-display); font-weight: 700; letter-spacing: .04em; }

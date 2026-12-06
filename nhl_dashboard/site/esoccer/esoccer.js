@@ -12,13 +12,14 @@ const FORM = {
   down: { label: "Declining", icon: "▼",  cls: "f-down", v: "--down" },
   cold: { label: "Cold",      icon: "❄",  cls: "f-cold", v: "--cold" },
 };
-const VIEWS = ["summary", "analyst", "matches", "players", "h2h", "method"];
+const VIEWS = ["summary", "analyst", "fan", "matches", "players", "h2h", "method"];   // "fan": CS2 only (its tab is only in cs2/index.html)
 const TAB_INTRO = {
   summary: "Overview: top-rated players, who is hot or cold, the tournaments, and the next matches with the best value against Kalshi.",
   analyst: "For every upcoming match: our win/draw/loss probability, the Kalshi price, and the pick with the most value, with the reasons.",
   matches: "Every upcoming match compared side by side (who is stronger, head-to-head, form, scoring), the model vs Kalshi prices, and the latest results.",
   players: "Every player with record, Elo rating, form, streaks and last 10 results.",
   h2h: "Head-to-head records between players who meet often — in these leagues the same pairs play hundreds of times.",
+  fan: "The analyst studies every team like a fan (results since September, map 1, deciders, streaks, rest) and only picks what beat Kalshi's prices in a test on matches it had never seen.",
   method: "Where the data comes from, how the ratings and probabilities are calculated, and a backtest of their accuracy.",
 };
 
@@ -128,9 +129,10 @@ function route() {
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
   destroy(charts);
   const app = $("#app");
-  ({ summary: viewSummary, analyst: viewAnalyst, matches: viewMatches, players: viewPlayers, h2h: viewH2H, method: viewMethod })[v](app);
+  ({ summary: viewSummary, analyst: SP.key === "cs2" ? viewFan : viewAnalyst, fan: viewFan, matches: viewMatches, players: viewPlayers, h2h: viewH2H, method: viewMethod })[v](app);
   const view = app.querySelector(".view");
-  if (view && TAB_INTRO[v]) view.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${SP.draws ? TAB_INTRO[v] : TAB_INTRO[v].replace("win/draw/loss", "win/loss")}</p>`);
+  const iv = SP.key === "cs2" && v === "analyst" ? "fan" : v;
+  if (view && TAB_INTRO[iv] && iv !== "fan") view.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${SP.draws ? TAB_INTRO[iv] : TAB_INTRO[iv].replace("win/draw/loss", "win/loss")}</p>`);
   app.querySelectorAll("[data-pl]").forEach((el) => el.addEventListener("click", (e) => { if (e.target.closest("a")) return; openPlayer(el.dataset.pl); }));
 }
 
@@ -253,6 +255,75 @@ function viewAnalyst(app) {
     ${mapsAnalystPanel()}
   </div>`;
   bindTour("tour-seg");
+}
+
+/* ---------------- 🧪 CS2 fan rules (paper test, built by cs2_fan.py) */
+let FAN = null;
+async function viewFan(app) {
+  if (SP.key !== "cs2") { app.innerHTML = `<div class="view"><div class="empty">Fan rules are only for CS2.</div></div>`; return; }
+  if (!FAN) {
+    app.innerHTML = `<div class="view"><div class="loading">Loading the analyst…</div></div>`;
+    try { const r = await fetch(DATA_URL.replace("cs2.json", "fan.json") + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; FAN = await r.json(); }
+    catch (e) { app.innerHTML = `<div class="view"><div class="empty">The new analyst is not built yet: it appears after the next bot run.</div></div>`; return; }
+    if (!["fan", "analyst"].includes((location.hash || "").slice(1))) return;
+  }
+  const F = FAN, RN = F.rules || {}, RP = F.replay || {}, LV = F.record || {};
+  const badge = (k) => `<span class="fan-badge${k === "m1" ? "" : " b2"}">${esc(RN[k] || k)}</span>`;
+  const rec = (m) => (m && m[0] ? `${m[1]}/${m[0]}` : "–");
+  const pp = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.round(Math.abs(x) * 100) + "%");
+  const roi = (r) => (r && r.n ? r.pnl / r.n : null);
+  const usd5 = (r) => (r && r.n ? (r.pnl >= 0 ? "+" : "−") + "$" + Math.abs(r.pnl * 5).toFixed(0) : "–");
+  const why = (p) => p.rules.map((k) => k === "m1" ? `wins map 1 ${rec(p.m1)} vs ${esc(p.opp)} ${rec(p.om1)}` : k === "rest" ? `${esc(p.opp)} already played today, ${esc(p.team)} is rested` : `${esc(p.opp)} won ${rec(p.odec)} map-3 deciders: luck Kalshi pays for`).join(" · ");
+  const link = (p) => `https://kalshi.com/markets/${SP.series.toLowerCase()}/${SP.kslug}/${String(p.id).toLowerCase()}`;
+  const pickRow = (p) => `<tr style="cursor:default"><td class="l">${p.tier === "star" ? '<span class="fan-star">⭐</span> ' : ""}<b class="fan-vs">${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)}</span><br><span class="dim">${esc(p.tour || "")} · ${dtShort(p.start)}</span><br>${p.rules.map(badge).join("")}<br><span class="dim" style="font-size:12px">${why(p)}</span></td>
+    <td><a href="${link(p)}" target="_blank" rel="noopener"><b>${cents(p.ask)}</b></a><br><span class="dim">${p.mult}x</span></td></tr>`;
+  const tbl = (rows, h) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">${h}</th><th>Kalshi</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const main = (F.open || []).filter((p) => p.tier !== "watch"), watch = (F.open || []).filter((p) => p.tier === "watch");
+  const m = RP.main || {}, st_ = RP.star || {}, wt = RP.watch || {};
+  const prow = (x) => { const c = (r) => (r && r.n ? `<b>${r.won}</b>/${r.n} <span class="${r.pnl >= 0 ? "pos" : "neg"}">${pp(roi(r))}</span>` : "–"); return `<tr style="cursor:default"><td class="l">${esc(x.name)}</td><td>${c(x.main)}</td><td>${c(x.star)}</td><td>${c(x.watch)}</td></tr>`; };
+  const lrow = (k, name) => { const r = LV[k] || {}; return `<tr style="cursor:default"><td class="l">${name}</td><td>${r.n ? `<b>${r.won}</b>/${r.n}` : "–"}${r.open ? ` <span class="dim">(+${r.open} open)</span>` : ""}</td><td class="${roi(r) == null ? "" : roi(r) >= 0 ? "pos" : "neg"}">${pp(roi(r))}</td></tr>`; };
+  const T = F.teams || {};
+  const tl = (arr, fmt) => (arr && arr.length ? arr.map((p) => `<div><b>${esc(p.team)}</b> <span class="dim">${fmt(p)}</span></div>`).join("") : '<div class="dim">–</div>');
+  const r2 = (x) => `${x[1]}/${x[0]} (${Math.round((100 * x[1]) / x[0])}%)`;
+  const hist = [...(F.recent || []), ...(F.replayRecent || [])].filter((p) => p.rules.includes("m1")).slice(0, 40).map((p) => `<tr style="cursor:default"><td class="l">${p.status === "void" ? "–" : p.won ? "✅" : "❌"} ${p.rules.length >= 2 ? "⭐ " : ""}<b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}${p.replay ? " · replay" : ""}</span></td><td>${cents(p.ask)}</td><td class="${p.won ? "pos" : "neg"}">${p.status === "settled" ? pp(p.pnl) : "void"}</td></tr>`).join("");
+  app.innerHTML = `<div class="view">
+    <p class="tab-intro">${TAB_INTRO.fan}</p>
+    <section class="panel"><div class="panel-h"><h2>CS2 analyst · fan rules</h2><span class="sub">🧪 Paper test since Dec 6 · not in Best Bets or the phone alerts yet</span></div>
+      <div class="panel-b" style="display:grid;gap:12px">
+        <div class="fan-kpis">
+          <div class="fan-kpi"><b>${m.n ? Math.round((100 * m.won) / m.n) : "–"}%</b><span>🗺️ picks won · ${m.won}/${m.n}</span></div>
+          <div class="fan-kpi"><b>${pp(roi(m))}</b><span>per bet · ${usd5(m)} at $5</span></div>
+          <div class="fan-kpi"><b>${pp(roi(st_))}</b><span>⭐ picks · ${st_.won}/${st_.n}</span></div>
+          <div class="fan-kpi"><b>${pp(roi(wt))}</b><span>👀 watch list · ${wt.won}/${wt.n}</span></div>
+        </div>
+        <div class="dim" style="font-size:12px">Replayed Oct 1 – Dec 5 with the bot's own code, at Kalshi's last trade before each match + 1¢. The rules were found on Nov 21 – Dec 5 and then checked on Oct 1 – Nov 20, which was never used to find them.</div>
+      </div></section>
+    <section class="panel"><div class="panel-h"><h2>Picks now</h2><span class="sub">Next 36 h · price at the last update · each pick counts as it stood at kick-off</span></div>
+      <div class="panel-b" style="display:grid;gap:10px">${main.length ? tbl(main.map(pickRow).join(""), "🗺️ Pick") : '<div class="empty">No map-1 pick in the next 36 hours.</div>'}
+        ${watch.length ? `<details><summary style="cursor:pointer;font-size:13px">👀 Watch list (${watch.length}) · these rules alone only break even</summary><div style="margin-top:8px">${tbl(watch.map(pickRow).join(""), "Watch")}</div></details>` : ""}</div></section>
+    <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6;display:grid;gap:6px">
+      <div>${badge("m1")} <b>The main rule.</b> In a best-of-3 the first map decides the momentum. Teams that win map 1 far more often than their opponent (20+ pts, from Kalshi's map-by-map results) win more than Kalshi expects. Only at <b>35–55¢</b>: above 55¢ the price already includes it.</div>
+      <div>${badge("rest")} the favourite when the underdog already played a series earlier today and the favourite did not.</div>
+      <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, but Kalshi pays for that reputation.</div>
+      <div class="dim">⭐ = the map-1 rule plus one of these two. Alone, those two only break even (👀 watch list). If rules point at both teams, the match is skipped.</div>
+    </div></section>
+    <section class="panel"><div class="panel-h"><h2>History</h2><span class="sub">Replayed, $1 per pick · every period on its own</span></div>
+      <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Period</th><th>🗺️ Main</th><th>⭐ Star</th><th>👀 Watch</th></tr></thead><tbody>${(RP.periods || []).map(prow).join("")}</tbody></table></div>
+        <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Live record (since Dec 6)</th><th>Won</th><th>Profit</th></tr></thead><tbody>${lrow("main", "🗺️ Main picks")}${lrow("star", "⭐ Star picks")}${lrow("watch", "👀 Watch list")}</tbody></table></div>
+        ${hist ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Latest map-1 picks</th><th>Price</th><th>$1 →</th></tr></thead><tbody>${hist}</tbody></table></div>` : ""}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Team profiles</h2><span class="sub">Teams active in the last 3 weeks · results since September and Kalshi's map-by-map results (${F.mapSeries || 0} series)</span></div>
+      <div class="panel-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;font-size:13px;line-height:1.6">
+        <div><h3 style="font-size:13px;margin:0 0 4px">🗺️ Strong starters (map 1)</h3>${tl(T.m1, (p) => r2(p.m1))}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🐢 Slow starters (map 1)</h3>${tl(T.m1bad, (p) => r2(p.m1))}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">💪 Strongest (Elo)</h3>${tl(T.elo, (p) => `${p.elo} · ${Math.round(p.win * 100)}% of ${p.n}`)}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🔥 Hot streaks</h3>${tl(T.hot, (p) => `${p.streak} in a row`)}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">❄️ Cold streaks</h3>${tl(T.cold, (p) => `${-p.streak} losses in a row`)}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">⚡ Beat stronger teams</h3>${tl(T.up, (p) => r2(p.up))}</div>
+        <div><h3 style="font-size:13px;margin:0 0 4px">🎲 "Decider kings" (fade them)</h3>${tl(T.dec, (p) => r2(p.dec))}</div>
+      </div></section>
+    <section class="panel"><div class="panel-h"><h2>What did not work</h2></div><div class="panel-b" style="font-size:13px;line-height:1.55">
+      Hot underdogs on a 3+ win streak (+54% where it was found, then −35% on Oct 1 – Nov 20), betting the "decider kings" (−34%), teams that come back after losing map 1, favourites on a winning streak, tired underdogs, the old Elo analyst (−20%, beat the closing price only 17%) and a model mixing everything (no better than Kalshi's price). Kalshi already prices most of what a fan knows.</div></section>
+  </div>`;
 }
 
 function dataRecordPanel() {
