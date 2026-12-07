@@ -102,8 +102,20 @@ function viewCoach(app) {   // 🧠 what the coach learned + your bets vs the la
       : `<div class="empty">Starting: your next buys will be checked here.</div>`}</div></section>
   </div>`;
 }
+function totalBox() {   // 💰 the whole challenge so far: every $5 put in vs every cash-out at the goal
+  const S = D.summary, C = D.current, inC = C.steps.length || C.pending ? D.start : 0;
+  const put = S.spent + inC, net = S.won - S.spent;
+  const box = (title, big, sub, cls) => `<div style="flex:1;min-width:140px;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><div class="dim" style="font-size:12px">${title}</div>
+    <div class="${cls || ""}" style="font-size:24px;font-weight:800;line-height:1.2">${big}</div><div class="dim" style="font-size:12px">${sub}</div></div>`;
+  return `<section class="panel"><div class="panel-h"><h2>💰 Total so far</h2><span class="sub">Simulated since ${dShort(D.since)} · ${usd(D.start)} per ladder, cashing out at ${usd(D.goal)}</span></div>
+    <div class="panel-b" style="display:flex;flex-wrap:wrap;gap:10px">
+      ${box("Profit (finished ladders)", (net >= 0 ? "+" : "−") + usd(Math.abs(net)), `${usd(S.spent)} in → ${usd(S.won)} out · ${S.goal} of ${S.attempts} reached ${usd(D.goal)}`, net >= 0 ? "pos" : "neg")}
+      ${box("Ladder in progress", usd(C.bank), inC ? `started with ${usd(D.start)} · ${C.steps.length} win${C.steps.length === 1 ? "" : "s"} so far` : "not started yet")}
+      ${box("Money put in", usd(put), `${S.attempts + (inC ? 1 : 0)} ladders × ${usd(D.start)}`)}
+    </div></section>`;
+}
 function viewHistory(app) {
-  app.innerHTML = `<div class="view">${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
+  app.innerHTML = `<div class="view">${totalBox()}${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
     <div class="panel-b">${steps(r.steps)}</div></section>`).join("") || `<div class="panel"><div class="empty">No finished ladder yet.</div></div>`}</div>`;
 }
 function viewHow(app) {
