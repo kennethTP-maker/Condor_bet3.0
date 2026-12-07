@@ -1,5 +1,6 @@
 import { checkBets } from "./bets.js";
 import { checkAlerts } from "./alerts.js";
+import { checkCoach, coachSummary } from "./coach.js";
 // Radar live proxy (Cloudflare Worker). Read-only for visitors. No keys in the code.
 // Scheduled (cron trigger): asks GitHub to run the data workflow, because GitHub's own
 // schedule often skips hours. Needs the secret GH_TOKEN (fine-grained token, this repo only,
@@ -62,6 +63,10 @@ export default {
     if (event.cron === "*/2 * * * *") ctx.waitUntil(checkAlerts(env).catch(async function (e) {
       try { if (env.STATUS) await env.STATUS.put("alerts-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
     }));
+    // ladder coach: your real buys vs the ladder (coach.js), every 2 minutes, also while the bet messages are paused
+    if (event.cron === "*/2 * * * *") ctx.waitUntil(checkCoach(env).catch(async function (e) {
+      try { if (env.STATUS) await env.STATUS.put("coach-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
+    }));
     // Kalshi bets -> Discord every 2 minutes (the old 1-minute schedule is gone)
     if (event.cron === "*/2 * * * *") ctx.waitUntil(checkBets(env).catch(async function (e) {
       try { if (env.STATUS) await env.STATUS.put("last-bets-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
@@ -78,6 +83,11 @@ export default {
     var ttl = 10;
     var type = "application/json";
 
+    if (url.pathname === "/coach") {   // ladder coach summary: counts only, never the bets or amounts
+      var cs = await coachSummary(env);
+      var hc = cors(origin); hc["Content-Type"] = "application/json"; hc["Cache-Control"] = "no-store";
+      return new Response(JSON.stringify(cs), { status: 200, headers: hc });
+    }
     if (url.pathname === "/avatar.jpg") {  // profile picture for the Discord bets bot (stored in KV)
       var img = env.STATUS ? await env.STATUS.get("avatar", "arrayBuffer") : null;
       if (!img) return reply("Not found", 404, origin);

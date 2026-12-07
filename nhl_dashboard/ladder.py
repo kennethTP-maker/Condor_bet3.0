@@ -154,12 +154,65 @@ def gain(q, won):
     return (1 / c - 1) if won else -1.0
 
 
+def replay(ps, E, skip=None):
+    """The ladder over every settled pick. skip(p) -> reason: the coach's skipped picks are passed over."""
+    runs, cur, bank, free, skipped = [], [], START, T(SINCE), []
+    for p in ps:
+        if p.get("status") != "settled" or p.get("won") is None:
+            continue
+        s = T(p["start"])
+        if s < free:
+            continue
+        if skip and skip(p):
+            skipped.append(dict(label=p["label"], start=p["start"], won=p["won"], why=skip(p)))
+            continue
+        q = E.price(p, free)   # the live price when the app showed it as the next step
+        free = s + timedelta(minutes=DUR[p["sp"]])
+        st = step(p, bank, q)
+        bank = bank * (1 + gain(st["ask"], p["won"])) if p["won"] else 0.0
+        st["after"] = round(bank, 2)
+        cur.append(st)
+        if not p["won"] or bank >= GOAL:
+            runs.append(dict(steps=cur, goal=bank >= GOAL, wins=sum(1 for x in cur if x["won"]),
+                             best=round(max([START] + [x["after"] for x in cur]), 2), end=cur[-1]["start"]))
+            cur, bank = [], START
+    return runs, cur, bank, free, skipped
+
+
+def summ(runs, cur, bank):
+    done = len(runs)
+    steps = [x for r in runs for x in r["steps"]] + cur
+    return dict(attempts=done, goal=sum(1 for r in runs if r["goal"]), spent=round(done * START, 2),
+                won=round(sum(r["best"] for r in runs if r["goal"]), 2),
+                best=max([r["best"] for r in runs] + [round(bank, 2)]),
+                bestWins=max([r["wins"] for r in runs] + [sum(1 for x in cur if x["won"])]),
+                avgWins=round(sum(r["wins"] for r in runs) / done, 1) if done else 0,
+                steps=len(steps), stepsWon=sum(1 for x in steps if x["won"]))
+
+
 def main():
     now = datetime.now(timezone.utc)
     ps = picks()
     runs, cur, bank, free = [], [], START, T(SINCE)
     pending = None
     E = Entry()
+    # 🧠 the coach: rules learned from every favourite at 60-80¢ (ladder_coach.py). The replay learns day by day
+    # (only what was known before each day), the next steps use what it knows now.
+    import ladder_coach as LC
+    rows = LC.universe()
+    hist = {sp: LC.History(sp) for sp in NAME}
+    by_day = {}
+    def rules_for(start):
+        d = T(start).astimezone(LC.ET).replace(hour=0, minute=0, second=0, microsecond=0)
+        if d not in by_day:
+            by_day[d] = [x for x in LC.learn(rows, d.astimezone(timezone.utc)) if x["on"]]
+        return by_day[d]
+    def coach_skip(p, rules=None):
+        rs = rules if rules is not None else rules_for(p["start"])
+        return LC.skip_reason(rs, LC.pick_row(p, p["sp"], hist[p["sp"]])) if rs else None
+    c_runs, c_cur, c_bank, _, c_skipped = replay(ps, E, coach_skip)
+    rules_now = LC.learn(rows, now)
+    on_now = [x for x in rules_now if x["on"]]
     for p in ps:
         if p.get("status") != "settled" or p.get("won") is None:
             continue
@@ -190,9 +243,25 @@ def main():
             continue
         k = str(p.get("key") or "")
         link = f"https://kalshi.com/markets/{SLUG[p['sp']]}/{k.lower()}" if k.startswith("KX") else None
-        nxt.append(dict(step(p, bank), top=max_price(p["p"], BAND[p["sp"]][1]), link=link))
+        nxt.append(dict(step(p, bank), top=max_price(p["p"], BAND[p["sp"]][1]), link=link, coach=coach_skip(p, on_now)))
         if len(nxt) >= 5:
             break
+    # every candidate pick around now, with its market ticker: the Worker compares your real Kalshi buys with them
+    # (ladder coach, part 2). "step" = it was (or is) the ladder's step at that time.
+    step_ids = {(x["label"], x["start"]) for r in runs for x in r["steps"]} | {(x["label"], x["start"]) for x in cur}
+    if pending:
+        step_ids.add((pending["label"], pending["start"]))
+    first_ok = next((x for x in nxt if not x.get("coach")), None)
+    if first_ok:
+        step_ids.add((first_ok["label"], first_ok["start"]))
+    lo_c, hi_c = (now - timedelta(hours=48)).isoformat()[:16], (now + timedelta(hours=36)).isoformat()[:16]
+    cands = []
+    for p in ps:
+        if not (lo_c <= p["start"][:16] <= hi_c):
+            continue
+        tk = E.ticker(p) if str(p.get("key") or "").startswith("KX") else None
+        cands.append(dict(tk=tk, label=p["label"], start=p["start"], top=max_price(p["p"], BAND[p["sp"]][1]),
+                          step=(p["label"], p["start"]) in step_ids))
     E.save()
     done = len(runs)
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -204,7 +273,11 @@ def main():
                      best=max([r["best"] for r in runs] + [round(bank, 2)]),
                      bestWins=max([r["wins"] for r in runs] + [sum(1 for x in cur if x["won"])]),
                      avgWins=round(sum(r["wins"] for r in runs) / done, 1) if done else 0),
-        current=dict(bank=round(bank, 2), steps=cur, pending=pending), next=nxt, runs=runs[::-1],
+        current=dict(bank=round(bank, 2), steps=cur, pending=pending), next=nxt, runs=runs[::-1], cands=cands,
+        coach=dict(studied=len(rows), since=rows[0]["start"][:10] if rows else None, rules=LC.public(rules_now),
+                   findDays=LC.FIND_DAYS, minN=LC.MIN_N, findVs=LC.FIND_RES, checkVs=LC.CHECK_RES,
+                   replay=dict(plain=summ(runs, cur, bank), coach=summ(c_runs, c_cur, c_bank), skipped=c_skipped[-40:],
+                               daysWithRules=sum(1 for v in by_day.values() if v))),
     ), separators=(",", ":")))
     print(f"ladder: {done} attempts, {sum(1 for r in runs if r['goal'])} reached ${GOAL:.0f}, current ${bank:.2f} after {len(cur)} steps")
 
