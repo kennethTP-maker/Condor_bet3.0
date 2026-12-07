@@ -114,8 +114,21 @@ function totalBox() {   // 💰 the whole challenge so far: every $5 put in vs e
       ${box("Money put in", usd(put), `${S.attempts + (inC ? 1 : 0)} ladders × ${usd(D.start)}`)}
     </div></section>`;
 }
+function projBox() {   // 📈 30-day projection from ladder.py (simulated months at the current pace and win rate, and lower ones)
+  const P = D.projection;
+  if (!P) return "";
+  const pc = (x) => Math.round(x * 100) + "%";
+  const m = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toLocaleString("en-US");
+  const row = (r) => `<tr style="cursor:default${r.now ? ";font-weight:700" : ""}"><td class="l">${pc(r.win)}${r.now ? " <span class=\"dim\">(now)</span>" : ""}</td><td class="${r.median >= 0 ? "pos" : "neg"}">${m(r.median)}</td><td><span class="${r.bad >= 0 ? "pos" : "neg"}">${m(r.bad)}</span><br><span class="${r.good >= 0 ? "pos" : "neg"}">${m(r.good)}</span></td><td>${pc(r.pLoss)}</td></tr>`;
+  return `<section class="panel"><div class="panel-h"><h2>📈 Projection: next ${P.days} days</h2><span class="sub">Thousands of simulated months from the ladder's own ${P.steps} steps · recalculated every update</span></div>
+    <div class="panel-b" style="display:grid;gap:10px">
+      <div style="font-size:13.5px">At the current pace (<b>${P.perDay} steps a day</b>) and win rate (<b>${pc(P.win)}</b>, ${P.won}/${P.steps}): about <b class="${P.rows[0].median >= 0 ? "pos" : "neg"}">${m(P.rows[0].median)}</b> in a month, with ~${P.rows[0].goals} ladders reaching ${usd(D.goal)} (${usd(P.rows[0].put)} put in).</div>
+      <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Steps<br>won</th><th>Likely</th><th>Bad<br>good</th><th>Lose<br>money</th></tr></thead><tbody>${P.rows.map(row).join("")}</tbody></table></div>
+      <div class="dim" style="font-size:12px;line-height:1.5">⚖️ <b>Break-even: about ${pc(P.breakeven)} of the steps</b> (average price ${Math.round(P.avgAsk * 100)}¢ + Kalshi's fee). With only ${P.steps} steps, the real win rate could be anywhere from ${pc(P.ci[0])} to ${pc(P.ci[1])}, so the rows below "now" matter. Assumes you play every step as it appears, at that price. Bad / good month = 1 in 10.</div>
+    </div></section>`;
+}
 function viewHistory(app) {
-  app.innerHTML = `<div class="view">${totalBox()}${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
+  app.innerHTML = `<div class="view">${totalBox()}${projBox()}${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
     <div class="panel-b">${steps(r.steps)}</div></section>`).join("") || `<div class="panel"><div class="empty">No finished ladder yet.</div></div>`}</div>`;
 }
 function viewHow(app) {
