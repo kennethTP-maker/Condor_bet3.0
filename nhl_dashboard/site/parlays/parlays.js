@@ -146,12 +146,25 @@ function viewRecord(app) {
     <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Won</th><th>Profit</th><th>With them</th></tr></thead><tbody>
       ${["starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => crow(k, KIND[k].name)).join("")}${crow("all", "<b>All real cards</b>")}</tbody></table></div>
       <div style="font-size:13px">${C.aside && C.aside.settled ? `Removed: <b>${C.aside.settled}</b> settled cards, ${C.aside.won} won, <span class="${C.aside.pnl >= 0 ? "pos" : "neg"}"><b>${money(C.aside.pnl)}</b></span>. ` : ""}All real cards: <b class="${C.all.pnl >= 0 ? "pos" : "neg"}">${money(C.all.pnl)}</b> without them vs <b>${money(T.all.pnl)}</b> with them.</div></div></section>` : "";
-  app.innerHTML = `<div class="view">${cleanPanel}${laterPanel()}<section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">🔒 Only the first cards of each type per day (the locked ones you see and bet), saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
+  app.innerHTML = `<div class="view">${totalPanel()}${cleanPanel}${laterPanel()}<section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">🔒 Only the first cards of each type per day (the locked ones you see and bet), saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
     <div class="panel-b" style="display:grid;gap:12px">${(() => { const a = T.all; return `<div style="font-size:13px" title="Closing line value: the Kalshi price just before the start minus the price when the pick was made. Beating the close consistently is the pros' main sign of a real edge, long before profits show it."><b>Beat the close:</b> ${a.clvBeat == null ? "measuring (needs started cards)" : `${Math.round(a.clvBeat * 100)}% of ${a.clvN} cards`} <span class="dim">· the closing price vs the pick's price</span></div>`; })()}<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
       ${["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
       ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}${r.isFirst === false ? " · 🔁 updated, not counted" : ""}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${rbPanel()}${btPanel()}</div>`;
+}
+function totalPanel() {   // 💰 how much it is up in total: the locked first cards, the updated ones, and both together
+  const T = D.track && D.track.all, L = D.trackLater && D.trackLater.all;
+  if (!T) return "";
+  const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x * UNIT).toFixed(2);
+  const roi = (r) => (r && r.settled ? (r.pnl >= 0 ? "+" : "−") + Math.round(Math.abs(r.pnl / r.settled) * 100) + "% per card" : "");
+  const box = (title, r, big) => (r && r.settled ? `<div style="flex:1;min-width:140px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+    <div class="dim" style="font-size:12px">${title}</div>
+    <div class="${r.pnl >= 0 ? "pos" : "neg"}" style="font-size:${big ? 26 : 20}px;font-weight:800;line-height:1.2">${money(r.pnl)}</div>
+    <div class="dim" style="font-size:12px">${r.won}/${r.settled} won · ${usd(r.settled * UNIT)} bet · ${roi(r)}</div></div>` : "");
+  const B = L && L.settled ? { settled: T.settled + L.settled, won: T.won + L.won, pnl: T.pnl + L.pnl } : null;
+  return `<section class="panel"><div class="panel-h"><h2>💰 Total so far</h2><span class="sub">${usd(UNIT)} per card · settled cards only${T.open ? ` · ${T.open + ((L && L.open) || 0)} still open` : ""}</span></div>
+    <div class="panel-b" style="display:flex;flex-wrap:wrap;gap:10px">${box("🔒 First cards (the record)", T, true)}${box("🔁 Updated versions", L)}${box("Both together", B)}</div></section>`;
 }
 function laterPanel() {   // 🔁 the rebuilt versions of the day's cards (not counted above): compared with the first ones
   const L = D.trackLater, T = D.track;
