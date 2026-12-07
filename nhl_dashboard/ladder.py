@@ -190,6 +190,44 @@ def summ(runs, cur, bank):
                 steps=len(steps), stepsWon=sum(1 for x in steps if x["won"]))
 
 
+def project(steps, since, now, days=30, sims=4000):
+    """📈 30-day projection (Dec 7): many simulated months drawn from the ladder's own steps (their prices), at the
+    current step win rate and at lower ones. Assumes every step is played at that pace and price."""
+    import random
+    n = len(steps)
+    if n < 20:
+        return None
+    w = sum(1 for x in steps if x["won"])
+    span = max(1.0, (now - T(since)).total_seconds() / 86400)
+    spd, asks = n / span, [x["ask"] for x in steps]
+    p0 = w / n
+    z = 1.96
+    lo = (p0 + z * z / (2 * n) - z * math.sqrt(p0 * (1 - p0) / n + z * z / (4 * n * n))) / (1 + z * z / n)
+    hi = (p0 + z * z / (2 * n) + z * math.sqrt(p0 * (1 - p0) / n + z * z / (4 * n * n))) / (1 + z * z / n)
+    rnd = random.Random(7)
+    def month(pw):
+        cash, bank, put, goals = 0.0, START, START, 0
+        for _ in range(int(spd * days)):
+            q = rnd.choice(asks)
+            if rnd.random() < pw:
+                bank *= 1 / (q + fee(q))
+                if bank >= GOAL:
+                    cash += bank; goals += 1; bank, put = START, put + START
+            else:
+                bank, put = START, put + START
+        return cash - put, goals, put
+    rows = []
+    for pw in sorted({round(p0, 3), round(p0 - 0.02, 3), round(p0 - 0.04, 3), round(p0 - 0.07, 3), round(p0 - 0.10, 3)}, reverse=True):
+        R = [month(pw) for _ in range(sims)]
+        net = sorted(r[0] for r in R)
+        q = lambda f: round(net[min(len(net) - 1, int(f * len(net)))])
+        rows.append(dict(win=pw, now=pw == round(p0, 3), median=q(0.5), bad=q(0.1), good=q(0.9),
+                         pLoss=round(sum(1 for x in net if x < 0) / len(net), 3),
+                         goals=sorted(r[1] for r in R)[len(R) // 2], put=sorted(r[2] for r in R)[len(R) // 2]))
+    return dict(days=days, steps=n, won=w, win=round(p0, 3), ci=[round(lo, 3), round(hi, 3)], perDay=round(spd, 1),
+                avgAsk=round(sum(asks) / n, 3), breakeven=round(sum(q + fee(q) for q in asks) / n, 3), rows=rows)
+
+
 def main():
     now = datetime.now(timezone.utc)
     ps = picks()
@@ -273,6 +311,7 @@ def main():
                      best=max([r["best"] for r in runs] + [round(bank, 2)]),
                      bestWins=max([r["wins"] for r in runs] + [sum(1 for x in cur if x["won"])]),
                      avgWins=round(sum(r["wins"] for r in runs) / done, 1) if done else 0),
+        projection=project([x for r in runs for x in r["steps"]] + cur, SINCE, now),
         current=dict(bank=round(bank, 2), steps=cur, pending=pending), next=nxt, runs=runs[::-1], cands=cands,
         coach=dict(studied=len(rows), since=rows[0]["start"][:10] if rows else None, rules=LC.public(rules_now),
                    findDays=LC.FIND_DAYS, minN=LC.MIN_N, findVs=LC.FIND_RES, checkVs=LC.CHECK_RES,
