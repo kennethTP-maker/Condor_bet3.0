@@ -65,7 +65,7 @@ async function importKey(pem) {
   var rsa = new Uint8Array([48, 13, 6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 1, 5, 0]);
   return crypto.subtle.importKey("pkcs8", der(48, concat([version, rsa, der(4, body)])), algo, false, ["sign"]);
 }
-async function signer(env) {
+export async function signer(env) {
   var key = await importKey(String(env.KALSHI_PRIVATE_KEY));
   return async function (method, path) {
     var ts = String(Date.now());
@@ -76,7 +76,7 @@ async function signer(env) {
     return { "KALSHI-ACCESS-KEY": String(env.KALSHI_KEY_ID).trim(), "KALSHI-ACCESS-TIMESTAMP": ts, "KALSHI-ACCESS-SIGNATURE": btoa(s) };
   };
 }
-async function kalshi(sign, path, query) {
+export async function kalshi(sign, path, query) {
   var headers = await sign("GET", KBASE + path);
   headers["Accept"] = "application/json";
   var r = await fetch(KAPI + KBASE + path + (query ? "?" + query : ""), { headers: headers });
@@ -151,7 +151,7 @@ function betCard(d, price, conf) {
     fields: [{ name: "Confidence", value: cap(conf), inline: true }, { name: "Sport", value: String(d.sport).slice(0, 60), inline: true }]
   };
 }
-async function discord(env, content, embeds) {
+export async function discord(env, content, embeds) {
   if (env.STATUS && (await env.STATUS.get("bets-paused"))) return;   // paused: send nothing
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
@@ -183,7 +183,7 @@ async function connectionCheck(env) {
 }
 
 // entry price in cents for the side bought (Kalshi gives cents or dollars depending on the field)
-function priceCents(f) {
+export function priceCents(f) {
   var yes = f.yes_price != null ? Number(f.yes_price) : f.yes_price_dollars != null ? Number(f.yes_price_dollars) * 100 : null;
   var no = f.no_price != null ? Number(f.no_price) : f.no_price_dollars != null ? Number(f.no_price_dollars) * 100 : (yes != null ? 100 - yes : null);
   var v = f.side === "no" ? no : yes;

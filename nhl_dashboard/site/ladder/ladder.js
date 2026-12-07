@@ -1,6 +1,8 @@
 /* Ladder Challenge: $5 → $100, the whole bank on one safe pick at a time. Data from ladder.py (replays every settled pick). */
 "use strict";
-const VIEWS = ["ladder", "history", "how"];
+const VIEWS = ["ladder", "coach", "history", "how"];
+const COACH_API = "https://radar-live.kenneth-tp.workers.dev/coach";
+let CO = null;
 const LIVE = "https://radar-live.kenneth-tp.workers.dev/kalshi/";
 const ICON = { esoccer: "⚽", ebasketball: "🏀", cs2: "🔫" };
 const NAME = { esoccer: "eSoccer", ebasketball: "eBasketball", cs2: "CS2" };
@@ -16,7 +18,7 @@ async function load() {
   const r = await fetch("data/ladder.json?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("no data");
   D = await r.json();
-  await live();
+  await Promise.all([live(), loadCoach()]);
 }
 async function live() {   // Kalshi's live price for the next pick
   const x = (D.next || [])[0];
@@ -39,7 +41,8 @@ const stepRow = (s, i) => `<tr style="cursor:default"><td class="l">${s.won === 
 const steps = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Entered</th><th>Bank</th></tr></thead><tbody>${v.map(stepRow).join("")}</tbody></table></div>`;
 
 function viewLadder(app) {
-  const C = D.current, S = D.summary, n = C.steps.length, nx = (D.next || [])[0];
+  const C = D.current, S = D.summary, n = C.steps.length, nx = (D.next || []).find((x) => !x.coach);
+  const cs = (D.next || []).filter((x) => x.coach && (!nx || ms(x.start) < ms(nx.start)));
   let next = "";
   if (C.pending) next = `<p style="font-size:14px">⏳ <b>Playing now:</b> ${ICON[C.pending.sport]} ${esc(C.pending.label)} (${esc(C.pending.game)}) with ${usd(C.pending.before)}. Wait for the result before the next step.</p>`;
   else if (nx) {
@@ -49,7 +52,8 @@ function viewLadder(app) {
       <div style="font-size:16px;margin:6px 0">${ICON[nx.sport]} <b>${esc(nx.label)}</b></div>
       <div class="dim" style="font-size:12.5px">${esc(NAME[nx.sport])} · ${esc(nx.game)} · ${tShort(nx.start)} · our model ${Math.round(nx.p * 100)}%</div>
       <div style="font-size:13.5px;margin-top:6px">Enter up to <a href="${esc(nx.link || "#")}" target="_blank" rel="noopener"><b>${nx.top}¢</b></a> · ${st}</div></article>
-      ${D.next.length > 1 ? `<div class="dim" style="font-size:12.5px;margin-top:8px">After it: ${D.next.slice(1).map((x) => `${ICON[x.sport]} ${esc(x.label)} (${tShort(x.start)}, up to ${x.top}¢)`).join(" · ")}</div>` : ""}`;
+      ${cs.length ? `<div style="font-size:12.5px;margin-top:8px">🧠 <b>Coach skipped:</b> ${cs.map((x) => `${ICON[x.sport]} ${esc(x.label)} (${tShort(x.start)}): ${esc(x.coach)}`).join(" · ")}</div>` : ""}
+      ${D.next.length > 1 ? `<div class="dim" style="font-size:12.5px;margin-top:8px">After it: ${D.next.filter((x) => x !== nx && !x.coach && ms(x.start) > ms(nx.start)).map((x) => `${ICON[x.sport]} ${esc(x.label)} (${tShort(x.start)}, up to ${x.top}¢)`).join(" · ")}</div>` : ""}`;
   } else next = `<div class="empty">No ladder pick coming up yet: they appear as the Radars find 🔥 eSoccer / eBasketball picks at 60–80¢ or CS2 picks at 55–65¢.</div>`;
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>🪜 Current ladder: ${usd(C.bank)}</h2><span class="sub">${n ? `${n} win${n > 1 ? "s" : ""} in a row since the last restart` : "Starting from " + usd(D.start)} · goal ${usd(D.goal)}</span></div>
@@ -64,6 +68,39 @@ function viewLadder(app) {
         <tr><td class="l">Money in → out</td><td>${usd(S.spent)} → <b class="${S.won >= S.spent ? "pos" : "neg"}">${usd(S.won)}</b> <span class="dim">(${S.attempts} × ${usd(D.start)} started; cashing out at ${usd(D.goal)})</span></td></tr>
       </tbody></table></div>
       <p class="dim" style="font-size:12px">Only ${Math.round((Date.now() - ms(D.since)) / 864e5)} days of data. Each step uses Kalshi's live price when the app showed it as the next step (you buy right away and never skip one). Expect most ladders to end after 1–4 wins.</p></div></section></div>`;
+}
+async function loadCoach() {
+  try { const r = await fetch(COACH_API, { cache: "no-store" }); if (r.ok) CO = await r.json(); } catch (e) { /* keep */ }
+}
+function viewCoach(app) {   // 🧠 what the coach learned + your bets vs the ladder (counts only)
+  const K = D.coach;
+  if (!K) { app.innerHTML = `<div class="view"><div class="panel"><div class="empty">The coach appears after the next bot run.</div></div></div>`; return; }
+  const pts = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.abs(Math.round(x * 100)) + " pts");
+  const w = (s) => (s && s.n ? `${s.won}/${s.n} (${Math.round((100 * s.won) / s.n)}%)` : "–");
+  const on = K.rules.filter((r) => r.on), sus = K.rules.filter((r) => !r.on);
+  const rrow = (r) => `<tr style="cursor:default"><td class="l">${r.on ? "⛔" : "👀"} <b>${esc(r.text)}</b></td><td>${w(r.find)}<br><span class="neg">${pts(r.find.vs)}</span></td><td>${w(r.check)}<br><span class="${r.check.vs != null && r.check.vs <= K.checkVs ? "neg" : "dim"}">${pts(r.check.vs)}</span></td></tr>`;
+  const P = K.replay.plain, Q = K.replay.coach;
+  const cmp = (name, a, b) => `<tr style="cursor:default"><td class="l" style="white-space:normal">${name}</td><td>${a}</td><td><b>${b}</b></td></tr>`;
+  const Y = CO && CO.ready ? CO : null;
+  const yrow = (k, name) => `<tr style="cursor:default"><td class="l">${name}</td><td>${Y.week[k] || 0}</td><td>${Y.all[k] || 0}</td></tr>`;
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-h"><h2>🧠 What the coach learned</h2><span class="sub">${K.studied.toLocaleString("en-US")} favourites at 60–80¢ since ${dShort(K.since)}, each at Kalshi's price just before the start · relearned every 20 min</span></div>
+      <div class="panel-b" style="display:grid;gap:10px;font-size:13.5px">
+        <div>${on.length ? `⛔ <b>${on.length} skip rule${on.length > 1 ? "s" : ""} on:</b> the ladder passes over these picks.` : "✅ <b>No skip rule is on right now.</b> Nothing held on both the recent days and the older days, so the ladder takes every pick as before."}</div>
+        ${K.rules.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Rule (skip when…)</th><th>Last ${K.findDays} days</th><th>Older days</th></tr></thead><tbody>${on.map(rrow).join("")}${sus.map(rrow).join("")}</tbody></table></div>
+        <div class="dim" style="font-size:12px">pts = how much worse than the price those picks did, compared with the other picks. ⛔ on = ${pts(K.findVs)} or worse recently <b>and</b> ${pts(K.checkVs)} or worse on the older days (${K.minN}+ picks each). 👀 = looked bad recently but not before: probably luck, watched.</div>` : ""}
+      </div></section>
+    <section class="panel"><div class="panel-h"><h2>Would it have helped?</h2><span class="sub">The ladder replayed with the coach learning day by day (only what it knew before each day)</span></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l"></th><th>Without</th><th>With coach</th></tr></thead><tbody>
+        ${cmp("Steps won", `${P.stepsWon}/${P.steps}`, `${Q.stepsWon}/${Q.steps}`)}${cmp("Reached " + usd(D.goal), P.goal, Q.goal)}${cmp("Average before losing", P.avgWins + " wins", Q.avgWins + " wins")}${cmp("Money in → out", `${usd(P.spent)} →<br>${usd(P.won)}`, `${usd(Q.spent)} →<br>${usd(Q.won)}`)}
+      </tbody></table></div>
+      <p class="dim" style="font-size:12px">${K.replay.daysWithRules ? `The coach had rules on ${K.replay.daysWithRules} day(s) and skipped ${K.replay.skipped.length} step(s).` : "No rule was ever on, so both ladders are the same so far. Kalshi already prices most of what the coach can see; it keeps checking."}</p></div></section>
+    <section class="panel"><div class="panel-h"><h2>🎯 Your bets vs the ladder</h2><span class="sub">Your real eSoccer / eBasketball / CS2 buys on Kalshi, checked ~40 min after each one · counts only · the detail of each one goes to your Discord channel</span></div>
+      <div class="panel-b" style="display:grid;gap:10px">${Y ? `<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l"></th><th>7 days</th><th>All</th></tr></thead><tbody>
+        ${yrow("checked", "Buys checked")}${yrow("ok", "✅ Followed the ladder")}${yrow("offLadder", "Not a ladder pick")}${yrow("otherSide", "The other side of a ladder pick")}${yrow("late", "Bought after the start")}${yrow("overpaid", "Paid over \"enter up to\"")}${yrow("notStep", "Not the ladder's step at that time")}
+      </tbody></table></div><div class="dim" style="font-size:12px">Checking since ${dShort(Y.since)}${Y.waiting ? ` · ${Y.waiting} buy(s) waiting to be checked` : ""}. A buy can have more than one mistake.</div>`
+      : `<div class="empty">Starting: your next buys will be checked here.</div>`}</div></section>
+  </div>`;
 }
 function viewHistory(app) {
   app.innerHTML = `<div class="view">${(D.runs || []).map((r, i) => `<section class="panel"><div class="panel-h"><h2>${r.goal ? "🏆" : "❌"} Ladder #${D.runs.length - i} · ${r.goal ? "reached " + usd(r.best) : r.wins + " win" + (r.wins === 1 ? "" : "s") + ", top " + usd(r.best)}</h2><span class="sub">${dShort(r.steps[0].start)}${r.steps.length > 1 ? " → " + dShort(r.end) : ""} · ${r.steps.length} step${r.steps.length > 1 ? "s" : ""}</span></div>
@@ -82,7 +119,7 @@ function viewHow(app) {
 function route() {
   let v = (location.hash || "#ladder").slice(1); if (!VIEWS.includes(v)) v = "ladder";
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ ladder: viewLadder, history: viewHistory, how: viewHow })[v]($("#app"));
+  ({ ladder: viewLadder, coach: viewCoach, history: viewHistory, how: viewHow })[v]($("#app"));
 }
 const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
 async function checkCodeVersion() {
