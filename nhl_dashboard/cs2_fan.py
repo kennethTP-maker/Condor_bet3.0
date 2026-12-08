@@ -222,6 +222,49 @@ def paper_picks(T, all_m, now, mp):
                               m1u=dict(n=30, won=0.57, price=0.38, roi=0.43, halves=[0.41, 0.45])))
 
 
+def starters_today(T, all_m, now):
+    """🗓️ the next 36 h matches where at least one team is a fast starter (wins map 1 in 65%+ of 5+ series):
+    both teams' map-1 records, the series and map-1 prices, and whether a paper rule fits. Info only."""
+    now16 = now.isoformat()[:16]
+    sm = lambda p: (p[1] + 1) / (p[0] + 2)
+    out = []
+    for x in all_m:
+        if x.get("res") or x.get("status") != "open" or x["start"][:16] <= now16 or x["start"] > (now + timedelta(hours=36)).isoformat()[:16]:
+            continue
+        a, b = x["a"], x["b"]
+        ma, mb = list(T.T[a]["m1"]), list(T.T[b]["m1"])
+        strong = [t for t, m in ((a, ma), (b, mb)) if m[0] >= 5 and m[1] / m[0] >= 0.65]
+        if not strong:
+            continue
+        code = x["id"].split("-")[1]
+        m1 = {}
+        try:
+            for m in get_json(f"{API}/markets?" + urllib.parse.urlencode({"event_ticker": f"KXCS2MAP-{code}-1"})).get("markets", []):
+                try:
+                    q = float(m.get("yes_ask_dollars") or 0)
+                except ValueError:
+                    q = 0
+                m1[(m.get("yes_sub_title") or "").strip().lower()] = q if 0 < q < 1 else None
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.2)
+        qa, qb = (x.get("pa") or {}).get("ask"), (x.get("pb") or {}).get("ask")
+        fits = []
+        for t, o, mt, mo, q in ((a, b, ma, mb, qa), (b, a, mb, ma, qb)):
+            if mt[0] < 5 or mo[0] < 5:
+                continue
+            if q and 0.05 <= q <= 0.95 and mt[1] / mt[0] >= SS_RATE and gap(mt, mo) >= SS_GAP:
+                fits.append(dict(rule="ss", team=t))
+            q1 = m1.get(t.strip().lower())
+            if q1 and 0.05 <= q1 < M1U_CAP and sm(mt) - sm(mo) >= M1U_GAP:
+                fits.append(dict(rule="m1u", team=t))
+        out.append(dict(id=x["id"], start=x["start"], tour=x.get("tour"), a=a, b=b, ma=ma, mb=mb, qa=qa, qb=qb,
+                        m1a=m1.get(a.strip().lower()), m1b=m1.get(b.strip().lower()), strong=strong, fits=fits,
+                        url=f"https://kalshi.com/markets/kxcs2game/counter-strike-2-game/{x['id'].lower()}",
+                        url1=f"https://kalshi.com/markets/kxcs2map/counter-strike-2-map-winner/kxcs2map-{code.lower()}-1"))
+    return sorted(out, key=lambda r: r["start"])
+
+
 def main():
     now = datetime.now(timezone.utc)
     now16 = now.isoformat()[:16]
@@ -313,9 +356,14 @@ def main():
     except Exception as e:  # noqa: BLE001
         print("paper rules failed", e, file=sys.stderr)
         paper = None
+    try:
+        today = starters_today(T, all_m, now)
+    except Exception as e:  # noqa: BLE001
+        print("starters today failed", e, file=sys.stderr)
+        today = []
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=now.isoformat(timespec="seconds"), rules=RULES, open=sorted(open_, key=lambda p: p["start"]),
-                                   record=record, recent=recent, replay=replay, replayRecent=replay_recent, teams=lists, mapSeries=len(mp), paper=paper), separators=(",", ":")))
+                                   record=record, recent=recent, replay=replay, replayRecent=replay_recent, teams=lists, mapSeries=len(mp), paper=paper, today=today), separators=(",", ":")))
     print(f"OK {OUT} open={len(open_)} main={record['main']}", file=sys.stderr)
 
 
