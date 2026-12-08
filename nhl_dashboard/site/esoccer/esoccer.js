@@ -307,6 +307,21 @@ function startAi(app, lines) {
 
 /* ---------------- 🧪 CS2 fan rules (paper test, built by cs2_fan.py) */
 let FAN = null;
+/* 🗓️ matches today / tomorrow with a fast starter (65%+ map-1 wins, 5+ series): info only */
+function fanToday(F) {
+  const L = F.today; if (!L) return "";
+  const day = (iso) => new Date(iso).toLocaleDateString("en-CA"), td = day(new Date().toISOString());
+  const pc = (m) => (m[0] ? Math.round((m[1] / m[0]) * 100) + "%" : "–");
+  const side = (r, t, m, q, q1) => `<tr style="cursor:default"><td class="l" style="white-space:normal">${r.strong.includes(t) ? "🗺️ " : ""}<b>${esc(t)}</b>${r.fits.filter((f) => f.team === t).map((f) => ` <span class="pv-tag ok">${f.rule === "ss" ? "💪 series rule" : "🎯 map-1 rule"}</span>`).join("")}<br><span class="dim">map 1 won ${m[1]}/${m[0]} (${pc(m)})</span></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${q ? cents(q) : "–"}</a></td><td><a href="${esc(r.url1)}" target="_blank" rel="noopener">${q1 ? cents(q1) : "–"}</a></td></tr>`;
+  const block = (r) => `<div><div class="dim" style="font-size:12px;margin-bottom:4px"><b>${dtShort(r.start)}</b> · ${esc(r.tour || "")}</div><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%;table-layout:fixed"><thead><tr><th class="l" style="width:58%">Team</th><th>Series</th><th>Map 1</th></tr></thead><tbody>${side(r, r.a, r.ma, r.qa, r.m1a)}${side(r, r.b, r.mb, r.qb, r.m1b)}</tbody></table></div></div>`;
+  const today = L.filter((r) => day(r.start) === td), later = L.filter((r) => day(r.start) !== td);
+  return `<section class="panel"><div class="panel-h"><h2>🗓️ Fast starters playing</h2><span class="sub">Matches where a team wins map 1 in 65%+ of its series (5+ series) · prices at the last update · info, not picks</span></div>
+    <div class="panel-b" style="display:grid;gap:12px">
+      <div style="font-weight:700">Today (${today.length})</div>${today.map(block).join("") || `<div class="empty">No fast starter plays later today.</div>`}
+      ${later.length ? `<div style="font-weight:700">Tomorrow (${later.length})</div>${later.map(block).join("")}` : ""}
+      <div class="dim" style="font-size:12px">🗺️ = fast starter. A green tag means the match fits one of the new paper rules. Only those tags have a tested edge; the rest is the team's record, not a pick.</div>
+    </div></section>`;
+}
 /* 📝 Dec 8 paper rules: tracked live, not bet, until the Dec 29 review */
 function fanPaper(F) {
   const P = F.paper; if (!P) return "";
@@ -374,6 +389,7 @@ async function viewFan(app) {
       <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, but Kalshi pays for that reputation.</div>
       <div class="dim">⭐ = a fast starter whose map-1 record is 30+ pts better than the opponent's (65% won, +37% since Oct 1). The two rules above only break even alone (👀 watch list). If rules point at both teams, the match is skipped.</div>
     </div></section>
+    ${fanToday(F)}
     ${fanPaper(F)}
     <section class="panel"><div class="panel-h"><h2>History</h2><span class="sub">Replayed, $1 per pick · every period on its own</span></div>
       <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Period</th><th>🗺️ Fast starter</th><th>⭐ Star</th><th>👀 Watch</th></tr></thead><tbody>${(RP.periods || []).map(prow).join("")}</tbody></table></div>
