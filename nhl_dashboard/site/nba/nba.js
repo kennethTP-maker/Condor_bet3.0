@@ -108,7 +108,8 @@ function viewAnalyst(app) {
   const games = D.games.filter((g) => !started(g));
   const all = [];
   const blocks = games.map((g) => {
-    const a = teamPicks(g.id, g.away), h = teamPicks(g.id, g.home);
+    // Dec 8: only Strong picks are shown (Strong -1.5% vs Good 34% hit, negative); Good/Moderate are still recorded below
+    const a = teamPicks(g.id, g.away).filter((x) => x.e >= 0.06), h = teamPicks(g.id, g.home).filter((x) => x.e >= 0.06);
     all.push(...a, ...h);
     if (!a.length && !h.length) return "";
     return `<section class="panel"><div class="panel-h"><h2>${esc(g.away)} @ ${esc(g.home)}</h2><span class="sub">${tShort(g.start)}</span></div>
@@ -123,8 +124,8 @@ function viewAnalyst(app) {
       ${todays.map((r) => { const g = gameOf(r.gid), m = mOf(r); return `<tr style="cursor:default"><td class="l"><b class="pl-link" data-pid="${esc(r.pid)}">${esc(r.label)}</b><br><span class="dim">${g ? gameState(g) : esc(r.game)}</span></td><td>${pct(r.p)}</td><td>${cents(r.ask)}</td><td>${r.status === "settled" ? (r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`) : m ? resultCell(m, g) : '<span class="dim">–</span>'}</td></tr>`; }).join("")}
     </tbody></table></div></div></section>` : "";
   app.innerHTML = `<div class="view">
-    <div class="panel" style="padding:12px 14px;font-size:13px;border-left:4px solid #d9a400"><b>📝 Paper mode (not bets).</b> Since Dec 1 the NBA Analyst only keeps measuring itself: its record was −30% and it beat Kalshi's closing price only 37% of the time, a sign of no real edge. Its picks stay here to keep the record honest, but they are no longer in ⭐ Best Bets. Parlay Radar's Safe NBA legs use a different rule and are not affected.</div>
-    <section class="panel"><div class="panel-h"><h2>Top 5 of the day · paper</h2><span class="sub">${games.length} games still to start · points and PRA only · net edge 3–15 pts · price 35–65¢ · 8+ games · no recent absences</span></div>
+    <div class="panel" style="padding:12px 14px;font-size:13px;border-left:4px solid #d9a400"><b>📝 Paper mode (not bets).</b> Since Dec 1 the NBA Analyst only keeps measuring itself: its record was −30% and it beat Kalshi's closing price only 37% of the time, a sign of no real edge. Its picks stay here to keep the record honest, but they are no longer in ⭐ Best Bets. Parlay Radar's Safe NBA legs use a different rule and are not affected. <b>Since Dec 8 only Strong picks are shown</b> (Strong −1.5%; Good hit 34% and lost); the others are still recorded in the track record below.</div>
+    <section class="panel"><div class="panel-h"><h2>Top 5 of the day · paper</h2><span class="sub">${games.length} games still to start · Strong only · points and PRA only · net edge 6–15 pts · price 35–65¢ · 8+ games · no recent absences</span></div>
       <div class="panel-b"><div class="ana-top">${top.map(pickCard).join("") || `<div class="empty">No props with enough value right now. Kalshi opens player props on game day.</div>`}</div></div></section>
     ${todayPanel}${blocks}${trackPanel()}</div>`;
 }

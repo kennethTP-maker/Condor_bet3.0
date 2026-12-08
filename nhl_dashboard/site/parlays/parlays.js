@@ -4,7 +4,7 @@ const DATA_URL = "data/parlays.json";
 const VIEWS = ["cards", "record", "seen", "method"];
 let SEEN_Q = "", SEEN_ONLY = "";
 const KIND = {
-  solo1: { name: "🔓 Bet alone · strong picks", hint: "8+ pt edge, but Kalshi won't let you put them in a combo (mostly smaller CS2 matches)" },
+  solo1: { name: "🔓 Bet alone · strong picks", hint: "8+ pt edge, but Kalshi won't let you put them in a combo (NBA only since Dec 8)" },
   single1: { name: "⭐ Top 3 singles", hint: "Bet each one alone · the safest way: won about 6 in 10 on past days" },
   value5: { name: "💎 Value parlay · 5x", hint: "Optional · cheaper legs with an edge: pays more, wins less often" },
   value10: { name: "💎 Value parlay · 10x", hint: "Optional big payout · wins rarely (about 1 in 7)" },
@@ -14,7 +14,7 @@ const KIND = {
   rebpra2: { name: "🧱 Rebounds / PRA · 26+ min · 2x", hint: "New · only rebounds and pts+reb+ast safe legs of players with 26+ min a game (past days: 9 of 10 legs hit, 2x cards won 12 of 15)" },
   rebpra5: { name: "🧱 Rebounds / PRA · 26+ min · 5x", hint: "New · same legs, more of them · past days: 4 of 8 cards won · some days it can't be built" },
   starter5: { name: "🟢 Starters-only safe · 5x", hint: "New · same safe legs, only steady starters · fewer legs, so some days it can't be built" },
-  test5: { name: "🧪 Test parlay · 5x", hint: "Paper only, do not bet · tennis, UFC and soccer patterns being checked live" },
+  test5: { name: "🧪 Test parlay · 5x", hint: "Stopped Dec 8 after 0/11 · history kept" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
 const SHOW = ["starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10"];   // Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
@@ -200,13 +200,14 @@ function btPanel() {
 }
 function viewMethod(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How the Analyst builds parlays</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
-    <p><b>Parlays only use markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined, and in CS2 Kalshi only allows the big matches (often just a few a day), so most parlays end up being NBA. The Top 3 singles are bet alone, so they can use any CS2 match.</p>
+    <p><b>Parlays only use markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined, and in CS2 Kalshi only allows the big matches (often just a few a day), so most parlays end up being NBA. The Top 3 singles are bet alone.</p>
+    <p>🚫 <b>Dec 8: CS2 legs are off.</b> Live (Dec 3–7) the CS2 winner legs won 18 of 57 (31.6%) at 41.5¢ while our model said 54.6%: −28.7%, losing every day. The CS2 Radar picks went −18% and its underdogs −25%. Parlays are NBA only until a new CS2 rule proves itself live. The 🧪 test parlay was stopped too (0/11).</p>
     <p>⭐ <b>Top 3 singles:</b> the day's 3 best value legs to bet one by one (8–12 point edge first: in the backtest that band won 64%). Past days: won 63%, about +42% per dollar. The steadiest option; the record keeps the first top 3 of each day.</p>
     <p>🔓 <b>Bet alone · strong picks:</b> legs with an 8+ point edge that Kalshi won't let you combine (in CS2 it only allows the big matches). Up to 5, each bet on its own; tracked separately.</p>
-    <p>💎 <b>Value (main):</b> legs where our model beats Kalshi's price by 3+ points after the fee: NBA points/PRA at 35–65¢ and CS2 winners at 35–65¢ with 5+ edge.</p>
+    <p>💎 <b>Value (main):</b> legs where our model beats Kalshi's price by 3+ points after the fee: NBA points/PRA at 35–65¢ (CS2 winners were part of it until Dec 8).</p>
     <p>💎 <b>5x = pairs of the Top 3 singles:</b> the three best legs of the day combined two by two (up to 3 cards). Each leg is in 2 of the 3 cards, so one bad leg still leaves a card alive. On past days: 42% of cards won (+147% per card), in the green 11 of 15 days, vs 31% (+100%) building cards without repeating legs. We also tried keeping one fixed "anchor" leg in every card: similar profit but all cards fall together when the anchor loses; and a "safe" NBA favourite as anchor lost money (it pays too little, so more legs are needed).</p>
     <p>💎 <b>10x:</b> 3–4 value legs without repeats, about 1 in 5 won on past days.</p>
-    <p><b>CS2 legs</b> accept an edge of +8 to +25: in CS2 +15 to +25 still won (+16%, both halves); only over +25 lost. The three big winning cards of Nov 29–30 all had FlyQuest at +24.</p>
+    <p class="dim"><b>CS2 legs (off since Dec 8)</b> accepted an edge of +8 to +25: in CS2 +15 to +25 still won (+16%, both halves); only over +25 lost. The three big winning cards of Nov 29–30 all had FlyQuest at +24.</p>
     <p><b>Edge 8–15 pts only</b> (value legs, singles and parlays): in the backtest, legs with an 8–12 pt edge won 54% at 43¢ (+22%) while +3 to +8 lost a little and over +15 too (often news the model can't see). The cards that won all had every leg at +8 or more. On Nov 20–29 this kept the profit with fewer bets (+75% per bet vs +60%).</p>
     <p><b>NBA value legs</b> (points / PRA): starters (28+ min), priced 25–45¢, edge +5 to +12. We tried 95 NBA rules, picking on the first half of Nov 20–29 and checking on the second: this was the only one that held in both (+20% / +10%). In the 10x card NBA "star lines" (30+ points or 40+ PRA) are left out: they were the legs that sank most losing 10x cards. <b>Hot streaks out (Dec 2):</b> a leg is skipped when the player cleared the line 10+ points more often in his last 10 games than in his last 20; on Nov 20–29 those legs won 30% at 35¢ (−18% and −26% in the two halves) while the rest made +35% and +14%: Kalshi overprices a hot streak.</p>
     <p>🎯 <b>Safe 2x:</b> the same very likely legs, only until the card pays 2x (2–4 legs). The card that wins most often: about 60% on Nov 20–29. A 5x or 10x card can't win 70–80% of the time: a 10x price means Kalshi expects it to hit about 1 in 10, and the best edge we find is a few points per leg.</p>
