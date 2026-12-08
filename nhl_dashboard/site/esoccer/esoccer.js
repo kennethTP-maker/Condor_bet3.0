@@ -307,6 +307,22 @@ function startAi(app, lines) {
 
 /* ---------------- 🧪 CS2 fan rules (paper test, built by cs2_fan.py) */
 let FAN = null;
+/* 📝 Dec 8 paper rules: tracked live, not bet, until the Dec 29 review */
+function fanPaper(F) {
+  const P = F.paper; if (!P) return "";
+  const pp = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2), pc = (x) => Math.round(x * 100) + "%";
+  const rec = (k) => { const r = P.record[k] || { n: 0, won: 0, pnl: 0, open: 0 }; return r.n ? `${r.won}/${r.n} · <span class="${r.pnl >= 0 ? "pos" : "neg"}"><b>${pp(r.pnl)}</b></span>${r.open ? ` · ${r.open} open` : ""}` : `no results yet${r.open ? ` · ${r.open} open` : ""}`; };
+  const bt = (k) => { const b = P.backtest[k]; return `${b.n} bets, won ${pc(b.won)} at ${Math.round(b.price * 100)}¢, <b class="pos">+${pc(b.roi)}</b> (halves +${pc(b.halves[0])} / +${pc(b.halves[1])})`; };
+  const rows = P.open.map((p) => `<tr style="cursor:default"><td class="l">${p.rule === "ss" ? "💪" : "🎯"} <b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}</span><br><span class="dim">Bet: ${p.rule === "ss" ? `${esc(p.team)} wins the series` : `${esc(p.team)} wins map 1`} · map 1 won ${p.m1[1]}/${p.m1[0]} vs ${p.om1[1]}/${p.om1[0]}</span></td><td><a href="${esc(p.url)}" target="_blank" rel="noopener">${cents(p.ask)}</a></td></tr>`).join("");
+  const done = (P.recent || []).slice(0, 15).map((p) => `<tr style="cursor:default"><td class="l">${p.status === "void" ? "–" : p.won ? "✅" : "❌"} ${p.rule === "ss" ? "💪" : "🎯"} <b>${esc(p.team)}</b> <span class="dim">vs ${esc(p.opp)} · ${dtShort(p.start)}</span></td><td>${cents(p.ask)}</td></tr>`).join("");
+  return `<section class="panel" style="border-left:4px solid #d9a400"><div class="panel-h"><h2>📝 New rules · paper only</h2><span class="sub">Since Dec 8 · do not bet · live record reviewed on Dec 29</span></div>
+    <div class="panel-b" style="display:grid;gap:10px;font-size:13px;line-height:1.55">
+      <div>💪 <b>Stronger starter → series.</b> The team wins map 1 in 70%+ of its series (5+ series each) and 30+ pts more often than the rival. Bet: the series.<br><span class="dim">History (Oct 1 – Dec 5): ${bt("ss")}</span><br>Live: ${rec("ss")}</div>
+      <div>🎯 <b>Underrated starter → map 1.</b> The team wins map 1 20+ pts more often than the rival, but Kalshi prices its map 1 under 50¢. Bet: map 1 winner.<br><span class="dim">History: ${bt("m1u")} · few cases, so it needs the live check</span><br>Live: ${rec("m1u")}</div>
+      ${rows ? `<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Paper pick (next 36 h)</th><th>Price</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">No match fits the new rules right now.</div>`}
+      ${done ? `<details><summary style="cursor:pointer;font-weight:600">Paper results</summary><div class="tbl-wrap" style="margin-top:8px"><table class="tbl" style="min-width:0;width:100%"><tbody>${done}</tbody></table></div></details>` : ""}
+    </div></section>`;
+}
 async function viewFan(app) {
   if (SP.key !== "cs2") { app.innerHTML = `<div class="view"><div class="empty">Fan rules are only for CS2.</div></div>`; return; }
   if (!FAN) {
@@ -358,6 +374,7 @@ async function viewFan(app) {
       <div>${badge("dec")} against a team that won 70%+ of its map-3 deciders: deciders are mostly luck, but Kalshi pays for that reputation.</div>
       <div class="dim">⭐ = a fast starter whose map-1 record is 30+ pts better than the opponent's (65% won, +37% since Oct 1). The two rules above only break even alone (👀 watch list). If rules point at both teams, the match is skipped.</div>
     </div></section>
+    ${fanPaper(F)}
     <section class="panel"><div class="panel-h"><h2>History</h2><span class="sub">Replayed, $1 per pick · every period on its own</span></div>
       <div class="panel-b" style="display:grid;gap:10px"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Period</th><th>🗺️ Fast starter</th><th>⭐ Star</th><th>👀 Watch</th></tr></thead><tbody>${(RP.periods || []).map(prow).join("")}</tbody></table></div>
         <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Live record (since Dec 6)</th><th>Won</th><th>Profit</th></tr></thead><tbody>${lrow("main", "🗺️ Fast-starter picks")}${lrow("star", "⭐ Star picks")}${lrow("watch", "👀 Watch list")}</tbody></table></div>
