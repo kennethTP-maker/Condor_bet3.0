@@ -54,6 +54,13 @@ def get_json(url, tries=5):
             time.sleep(2 * (i + 1))
 
 
+# Dec 8: CS2 winner legs off. Live Dec 3-7 they won 18/57 (31.6%) at 41.5c (model said 54.6%), -28.7% as singles,
+# losing all 5 days; the CS2 Radar picks went -18% / dogs -25%. Turn back on only after a new CS2 rule proves itself live.
+CS2_LEGS = False
+# Dec 8: the soccer/tennis/UFC test parlay went 0/11; no longer built (its history stays in the record).
+TEST_CARDS = False
+
+
 def fee(p):
     return math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100
 
@@ -126,7 +133,7 @@ def legs_now(now, elig):
             if (pl.get("mpg") or 0) >= 28 and 0.25 <= q <= 0.45 and m["s"] in ("pts", "pra") and 0.05 <= e < 0.12 and not hot:
                 out.append(dict(base, kind="value", star=star))
     # ---- CS2 winners (CS2 Analyst rule)
-    if cs2:
+    if cs2 and CS2_LEGS:
         for m in cs2["upcoming"]:
             if m["start"] <= now_iso or min(m.get("na", 0), m.get("nb", 0)) < 6:
                 continue
@@ -354,7 +361,7 @@ def main():
         elig = set()
     legs = legs_now(now, elig)
     try:
-        legs += test_legs(now, elig)
+        legs += test_legs(now, elig) if TEST_CARDS else []
     except Exception as e:  # noqa: BLE001
         print(f"test legs failed: {e}", file=sys.stderr)
     # top 3 single legs of the day (bet alone): value legs, the 8-12 pt edge band first (best in the backtest)
@@ -387,7 +394,7 @@ def main():
             if l["player"] not in seen_p:
                 pair_src.append(l)
                 seen_p.add(l["player"])
-    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + build(combo_legs, "test", 5)
+    cards += build_pairs(pair_src) + build([l for l in combo_legs if l["sport"] != "NBA" or not l.get("star")], "value", 10) + (build(combo_legs, "test", 5) if TEST_CARDS else [])
     # 🚫 Safe 2x is built as before (all legs, own player limit) but shown apart; the main safe cards skip the blocked players
     cards += build_safe(combo_legs, 2, expo={})
     combo_legs = [l for l in combo_legs if not (l["kind"] == "safe" and blocked_leg(l["label"]))]
@@ -407,6 +414,8 @@ def main():
     # Later versions are still shown, marked "updated".
     lock = load(LOCK) or {}
     lock = {k: v for k, v in lock.items() if v["first"][:16] >= (now - timedelta(days=3)).isoformat()[:16]}
+    if not CS2_LEGS:   # Dec 8: drop the not-started locked cards that still carry a CS2 leg
+        lock = {k: v for k, v in lock.items() if not (v["first"][:16] > now.isoformat()[:16] and any(l["sport"] == "CS2" for l in v["legs"]))}
     locked_groups = {(v["kind"], v["target"], v["day"]) for v in lock.values()}
     new_groups = {}
     for c in cards:

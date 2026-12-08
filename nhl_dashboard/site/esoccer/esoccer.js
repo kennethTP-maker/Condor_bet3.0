@@ -136,6 +136,13 @@ function route() {
   app.querySelectorAll("[data-pl]").forEach((el) => el.addEventListener("click", (e) => { if (e.target.closest("a")) return; openPlayer(el.dataset.pl); }));
 }
 
+/* Dec 8: the CS2 Elo model's value picks and underdogs lose live: shown as a warning, numbers from the live record */
+function cs2Warn() {
+  if (SP.key !== "cs2") return "";
+  const r = (T) => (T && T.all && T.all.settled ? `${T.all.wins}/${T.all.settled} (${T.all.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(T.all.roi * 100))}%)` : "–");
+  return `<div class="panel" style="padding:10px 12px;font-size:12.5px;border-left:4px solid #e05252"><b>⚠️ Don't bet these value picks.</b> The CS2 model's value picks went ${r(D.picks)} and its underdogs ${r(D.dogs)} live since Nov 30: Kalshi's price was right more often than our model. They stay here only as a reference. For CS2 bets use the 🧠 Analyst tab (fast-starter rule, its own record).</div>`;
+}
+
 /* ---------------- analyst core */
 const MIN_NET = 0.03, MIN_NET_DRAW = 0.06;
 const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
@@ -222,7 +229,7 @@ function viewSummary(app) {
           <span style="min-width:0"><div class="nm"><span class="rank">${i + 1}</span>${esc(p.name)}</div><div class="sub">${p.tours.map(tourShort).join(", ")} · ${p.w}-${p.d}-${p.l}</div><div class="sub" style="margin-top:3px">${chip(p.form)} ${resStrip(p.l10)}</div></span>
           <span class="score"><b class="num">${Math.round(p.elo)}</b><small>Elo</small></span></button>`).join("")}</div></div></section>
       <section class="panel"><div class="panel-h"><h2>Best value now</h2><a class="right" href="#analyst" style="font-size:12px">All matches →</a></div>
-        <div class="panel-b" style="display:grid;gap:10px">${val.length ? val.map((x) => matchCard(x.m, false)).join("") : `<div class="empty">No upcoming match with value at the last update.</div>`}</div></section>
+        <div class="panel-b" style="display:grid;gap:10px">${cs2Warn()}${val.length ? val.map((x) => matchCard(x.m, false)).join("") : `<div class="empty">No upcoming match with value at the last update.</div>`}</div></section>
     </div>
     <div class="grid g2">${lists.map(([f, arr]) => `<section class="panel top-${f}"><div class="panel-h trend-head"><h3>${chip(f)}</h3></div><div class="panel-b"><div class="tlist">
       ${arr.map((p) => `<button class="trow" data-pl="${esc(p.name)}" type="button">${av(p.name)}<span><div class="nm">${esc(p.name)}</div><div class="sub">${p.tours.map(tourShort).join(", ")} · Elo ${Math.round(p.elo)} · streak ${p.streak}</div></span>${resStrip(p.l10)}<span class="delta ${p.elo7 >= 0 ? "pos" : "neg"}">${sgn(p.elo7)}</span></button>`).join("") || `<div class="empty">Nobody right now.</div>`}</div></div></section>`).join("")}</div>
