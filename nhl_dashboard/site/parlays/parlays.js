@@ -60,13 +60,22 @@ const SPORT = { NBA: "🏀", NHL: "🏒", CS2: "🔫" };
 const tmS = (iso) => (iso ? new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "");
 const lockTag = (c) => c.lock ? `<span class="rt rt-strong" title="The first card of this type today, kept fixed: first versions won clearly more">🔒 First of the day · ${tmS(c.lockedAt)}</span>`
   : c.upd ? '<span class="pv-tag ko" title="Rebuilt later as prices moved: later versions won less (Nov 30 – Dec 2)">🔄 Updated · weaker</span>' : "";
+/* 🪜 Dec 9: the leg's neighbouring Kalshi lines (same player and stat): our chance, the price, the edge after the fee */
+function altLine(l) {
+  const A = l.alt; if (!A || A.length < 2) return "";
+  const cur = A.find((x) => x.cur) || {};
+  const better = A.filter((x) => !x.cur && x.ok.includes(l.kind) && x.e > (cur.e ?? -1) + 0.01).sort((a, b) => b.e - a.e)[0];
+  const st = (l.label.match(/\+ (.*)$/) || [, ""])[1];
+  const chip = (x) => `<a href="${esc(x.url || l.url)}" target="_blank" rel="noopener" style="text-decoration:none;white-space:nowrap;${x.cur ? "font-weight:700" : ""}" class="${x.ok.length && x.e >= 0.03 ? "pos" : ""}">${x.line}+ ${pct(x.p)}·${cents(x.q)} (${x.e >= 0 ? "+" : ""}${Math.round(x.e * 100)})${x.ok.length ? "✓" : ""}</a>`;
+  return `<br><span class="dim" style="font-size:11.5px;white-space:normal;line-height:1.7">🪜 ${A.map(chip).join(" · ")}</span>${better ? `<br><span class="pv-tag ok" style="white-space:normal">💡 More value at ${better.line}+ ${esc(st)}: ours ${pct(better.p)} vs ${cents(better.q)} (+${Math.round(better.e * 100)})</span>` : ""}`;
+}
 function card(c) {
   const k = c.kind + c.target;
   return `<article class="pickc"><div class="pickc-h"><div style="min-width:0"><div class="nm">${KIND[k].name} ${lockTag(c)}</div>
       <div class="dim" style="font-size:12px">${c.legs.length} legs · first game ${tShort(c.first)}</div></div></div>
     <div class="pickc-m"><span class="pickc-p num">${c.mult}x</span><span style="font-size:13px"><b>Bet ${usd(UNIT)} → pays ${payout(c.mult)}</b></span><span class="dim" style="font-size:12.5px">combo price <b>${cents(c.price)}</b> · our model ${pct(c.prob)} vs price ${pct(c.price)}</span></div>
     <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>${c.kind === "test" ? "Pattern" : "Ours"}</th><th>Kalshi</th></tr></thead><tbody>
-      ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
+      ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""}</span>${altLine(l)}</td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
     </tbody></table></div>
     ${c.kind === "test" ? `<div class="neg" style="font-size:12px"><b>Test card: do not bet.</b> These legs come from price patterns, not from our models, and are being checked live first.</div>` : ""}
     <div class="dim" style="font-size:12px">To place it: open Kalshi → Combos, and add these ${c.legs.length} legs (each link opens its market). ${SIM[k]}</div>
@@ -75,7 +84,7 @@ function card(c) {
 function singlesBlock(cs, k) {
   if (!cs.length) return `<div class="empty">${k === "solo1" ? "No strong picks outside Kalshi's combos right now." : "No qualifying legs right now. They fill in as Kalshi opens game-day markets (updates every 20 min)."}</div>`;
   return `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Bet alone</th><th>Ours</th><th>Kalshi</th><th>${usd(UNIT)} pays</th></tr></thead><tbody>
-    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)} ${lockTag(c)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span></td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
+    ${cs.map((c) => { const l = c.legs[0]; return `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)} ${lockTag(c)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""} · edge +${Math.round(l.edge * 100)}${l.combo === false ? " · <b>bet alone</b> (Kalshi doesn't allow it in combos)" : ""}</span>${altLine(l)}</td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td></tr>`; }).join("")}
   </tbody></table></div><div class="dim" style="font-size:12px;margin-top:6px">Bet ${usd(UNIT)} on each (fee included in the payout). Prices are a snapshot: if Kalshi's price is now higher than shown, the edge is smaller.</div>`;
 }
 function startedPanel(aside) {
@@ -203,6 +212,7 @@ function viewMethod(app) {
     <p><b>Parlays only use markets Kalshi lets you combine</b> (its sports combos). eSoccer and eBasketball cannot be combined, and in CS2 Kalshi only allows the big matches (often just a few a day), so most parlays end up being NBA. The Top 3 singles are bet alone.</p>
     <p>🚫 <b>Dec 8: CS2 legs are off.</b> Live (Dec 3–7) the CS2 winner legs won 18 of 57 (31.6%) at 41.5¢ while our model said 54.6%: −28.7%, losing every day. The CS2 Radar picks went −18% and its underdogs −25%. Parlays are NBA only until a new CS2 rule proves itself live. The 🧪 test parlay was stopped too (0/11).</p>
     <p>⭐ <b>Top 3 singles:</b> the day's 3 best value legs to bet one by one (8–12 point edge first: in the backtest that band won 64%). Past days: won 63%, about +42% per dollar. The steadiest option; the record keeps the first top 3 of each day.</p>
+    <p>🪜 <b>Other lines (Dec 9):</b> under each NBA leg, the same player and stat at the nearby Kalshi lines (for example 1+, 2+, 3+ assists): our chance · Kalshi's price (edge after the fee, in points). ✓ = that line also passes the safe or value rule. 💡 appears when a nearby line passes the same rule with more edge, so you can swap it in when you build the combo yourself. The cards themselves still use the rule's pick. A big edge on a line without ✓ is usually our model being too optimistic (tested: those lost), so only ✓ lines count.</p>
     <p>🔓 <b>Bet alone · strong picks:</b> legs with an 8+ point edge that Kalshi won't let you combine (in CS2 it only allows the big matches). Up to 5, each bet on its own; tracked separately.</p>
     <p>💎 <b>Value (main):</b> legs where our model beats Kalshi's price by 3+ points after the fee: NBA points/PRA at 35–65¢ (CS2 winners were part of it until Dec 8).</p>
     <p>💎 <b>5x = pairs of the Top 3 singles:</b> the three best legs of the day combined two by two (up to 3 cards). Each leg is in 2 of the 3 cards, so one bad leg still leaves a card alive. On past days: 42% of cards won (+147% per card), in the green 11 of 15 days, vs 31% (+100%) building cards without repeating legs. We also tried keeping one fixed "anchor" leg in every card: similar profit but all cards fall together when the anchor loses; and a "safe" NBA favourite as anchor lost money (it pays too little, so more legs are needed).</p>
