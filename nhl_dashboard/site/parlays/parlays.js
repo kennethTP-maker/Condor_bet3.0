@@ -15,9 +15,10 @@ const KIND = {
   rebpra5: { name: "🧱 Rebounds / PRA · 26+ min · 5x", hint: "New · same legs, more of them · past days: 4 of 8 cards won · some days it can't be built" },
   starter5: { name: "🟢 Starters-only safe · 5x", hint: "New · same safe legs, only steady starters · fewer legs, so some days it can't be built" },
   test5: { name: "🧪 Test parlay · 5x", hint: "Stopped Dec 8 after 0/11 · history kept" },
+  mix9: { name: "🎰 1 value + 3 safe with edge · ~9x", hint: "📝 Paper since Dec 9, do not bet yet · 1 value leg + 3 safe legs whose model is 2+ pts above the price · review Dec 29" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10"];   // Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
+const SHOW = ["starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10", "mix9"];   // Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
@@ -26,6 +27,7 @@ const SIM = {
   safe2: "Past days (Nov 20–29): won about 60%, paying ~2–2.4x (2–4 legs).",
   safe5: "Past days (Nov 20–29): won about 30–50%, paying ~5.8x (6–9 legs).",
   test5: "Not proven yet: tracked here before it is ever used for real.",
+  mix9: "Simulated Nov 20 – Dec 1 (one card a day): won 3 of 9 at ~9x, +$16.7 per $1. With 2 value legs (~20x) it went 0 of 9. Only 9 days, so tracked first.",
   starter2: "New (Dec 1): measured live from today. Per leg, steady starters hit ~85% vs ~80% for steady bench players (303 games).",
   starter5: "New (Dec 1): measured live from today.",
   rebpra2: "New (Dec 2): built blind for Nov 6 – Dec 1: 10 of 18 cards won, +$23 at $5 (see the Record tab). Measured live from today.",
@@ -77,6 +79,7 @@ function card(c) {
     <div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Leg</th><th>${c.kind === "test" ? "Pattern" : "Ours"}</th><th>Kalshi</th></tr></thead><tbody>
       ${c.legs.map((l) => `<tr style="cursor:default"><td class="l">${SPORT[l.sport] || ""} <b>${esc(l.label)}</b>${luTag(l)}<br><span class="dim">${esc(l.game)} · ${tShort(l.start)}${l.l10 ? ` · ${l.l10[0]}/${l.l10[1]} last 10` : ""}</span>${altLine(l)}</td><td><b>${pct(l.p)}</b></td><td><a href="${esc(l.url)}" target="_blank" rel="noopener">${cents(l.q)}</a></td></tr>`).join("")}
     </tbody></table></div>
+    ${c.kind === "mix" ? `<div style="font-size:12px;color:#b8860b"><b>📝 Paper card: do not bet yet.</b> Tracked live from Dec 9; reviewed on Dec 29.</div>` : ""}
     ${c.kind === "test" ? `<div class="neg" style="font-size:12px"><b>Test card: do not bet.</b> These legs come from price patterns, not from our models, and are being checked live first.</div>` : ""}
     <div class="dim" style="font-size:12px">To place it: open Kalshi → Combos, and add these ${c.legs.length} legs (each link opens its market). ${SIM[k]}</div>
   </article>`;
@@ -94,7 +97,7 @@ function startedPanel(aside) {
   const state = (c) => (c.status === "settled" ? (c.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>') : c.status === "void" ? '<span class="dim">void</span>' : '<span class="kal-live">● playing</span>');
   return `<section class="panel"><div class="panel-h"><h2>${aside ? "🚫 Set aside · already started" : "Already started: how they're going"}</h2><span class="sub">The cards saved in the record (first 3 of each type per day) · they stay here until the night's games are over</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Now</th></tr></thead><tbody>
-    ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)}${luTag(l)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td><td class="l">${state(c)}</td></tr>`).join("")}
+    ${S.map((c) => `<tr style="cursor:default"><td class="l"><b>${KIND[c.kind + c.target].name}</b>${c.kind === "test" || c.kind === "mix" ? ' <span class="dim">(paper)</span>' : ""}<br><span class="dim" style="line-height:1.7">${c.legs.map((l, i) => `${mark((c.lr || [])[i])} ${esc(l.label)}${luTag(l)} <span class="dim">@${Math.round(l.q * 100)}¢</span>`).join("<br>")}</span></td><td><b>${payout(c.mult)}</b><br><span class="dim">${c.mult}x</span></td><td class="l">${state(c)}</td></tr>`).join("")}
     </tbody></table></div></div></section>`;
 }
 function viewCards(app) {
@@ -157,9 +160,9 @@ function viewRecord(app) {
       <div style="font-size:13px">${C.aside && C.aside.settled ? `Removed: <b>${C.aside.settled}</b> settled cards, ${C.aside.won} won, <span class="${C.aside.pnl >= 0 ? "pos" : "neg"}"><b>${money(C.aside.pnl)}</b></span>. ` : ""}All real cards: <b class="${C.all.pnl >= 0 ? "pos" : "neg"}">${money(C.all.pnl)}</b> without them vs <b>${money(T.all.pnl)}</b> with them.</div></div></section>` : "";
   app.innerHTML = `<div class="view">${totalPanel()}${cleanPanel}${laterPanel()}<section class="panel"><div class="panel-h"><h2>Parlay record</h2><span class="sub">🔒 Only the first cards of each type per day (the locked ones you see and bet), saved before their games · ${usd(UNIT)} per card or single bet at the shown price</span></div>
     <div class="panel-b" style="display:grid;gap:12px">${(() => { const a = T.all; return `<div style="font-size:13px" title="Closing line value: the Kalshi price just before the start minus the price when the pick was made. Beating the close consistently is the pros' main sign of a real edge, long before profits show it."><b>Beat the close:</b> ${a.clvBeat == null ? "measuring (needs started cards)" : `${Math.round(a.clvBeat * 100)}% of ${a.clvN} cards`} <span class="dim">· the closing price vs the pick's price</span></div>`; })()}<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Type</th><th>Cards</th><th>Won</th><th>Profit</th></tr></thead><tbody>
-      ${["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
+      ${["safe2", "starter2", "rebpra2", "safe5", "starter5", "rebpra5", "safe10", "single1", "solo1", "value5", "value10"].filter((k) => T[k] && T[k].cards).map((k) => row(k, KIND[k].name)).join("")}${row("all", "<b>All real cards</b>")}${T.test5 ? row("test5", KIND.test5.name + " <span class='dim'>(paper)</span>") : ""}${T.mix9 && T.mix9.cards ? row("mix9", KIND.mix9.name + " <span class='dim'>(paper)</span>") : ""}</tbody></table></div>
     ${D.recent.length ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Card</th><th>${usd(UNIT)} pays</th><th class="l">Result</th></tr></thead><tbody>
-      ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}${r.isFirst === false ? " · 🔁 updated, not counted" : ""}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${D.recent.map((r) => `<tr style="cursor:default"><td class="l"><b>${KIND[r.kind + r.target].name}</b>${r.kind === "test" || r.kind === "mix" ? ' <span class="dim">(paper)</span>' : ""} <span class="dim">· ${esc(r.day || "")}${r.isFirst === false ? " · 🔁 updated, not counted" : ""}</span><br><span class="dim">${r.legs.map(esc).join(" · ")}</span></td><td>${payout(r.mult)}<br><span class="dim">${r.mult}x</span></td><td class="l">${r.status === "open" ? '<span class="dim">pending</span>' : r.status === "void" ? '<span class="dim">void</span>' : r.won ? '<span class="pos"><b>✓ won</b></span>' : '<span class="neg"><b>✗ lost</b></span>'}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div></section>${rbPanel()}${btPanel()}</div>`;
 }
 function totalPanel() {   // 💰 how much it is up in total: the locked first cards, the updated ones, and both together

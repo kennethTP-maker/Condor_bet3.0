@@ -327,6 +327,36 @@ def build_safe(legs, target, min_edge=0.0, n_cards=2, max_legs=15, out_kind="saf
     return cards
 
 
+def build_mix(legs, n_cards=2):
+    """📝 Dec 9 paper card: 1 value leg + 3 safe legs that have a real edge (model 2+ pts above the price after the fee).
+    Sim Nov 20 - Dec 1 (9 days, one card a day): won 3 of 9 at ~9x, +$16.7 per $1; with 2 value legs it went 0 of 9.
+    Safe legs alone: edge +2 or more +4.6% vs -3.2% without. Tracked only, reviewed Dec 29."""
+    vals = sorted([l for l in legs if l["kind"] == "value" and l["sport"] == "NBA"], key=lambda l: -l["edge"])
+    safes = sorted([l for l in legs if l["kind"] == "safe" and l["sport"] == "NBA" and l["edge"] >= 0.02], key=lambda l: -l["edge"])
+    out, seen_v = [], set()
+    for v in vals:
+        if v["player"] in seen_v:
+            continue
+        used, pick = {v["player"]}, [v]
+        for l in safes:
+            if l["player"] not in used:
+                pick.append(l); used.add(l["player"])
+            if len(pick) == 4:
+                break
+        if len(pick) < 4:
+            break
+        seen_v.add(v["player"])
+        price = 1.0
+        prob = 1.0
+        for l in pick:
+            price *= l["q"]; prob *= l["p"]
+        out.append(dict(kind="mix", target=9, legs=pick, price=round(price, 4), mult=round(1 / (price + fee(price)), 2), prob=round(prob, 4),
+                        first=min(l["start"] for l in pick)))
+        if len(out) == n_cards:
+            break
+    return out
+
+
 def build_pairs(top3, min_mult=4):
     """Value 5x = every pair of the day's Top 3 singles (up to 3 cards). Each leg is in 2 of the 3 cards,
     so one bad leg still leaves a card alive. Backtest Nov 15-29: 42% of cards won (19 of 45), +147% per card,
@@ -425,6 +455,7 @@ def main():
     combo_legs = [l for l in combo_legs if not (l["kind"] == "safe" and blocked_leg(l["label"]))]
     expo = {}   # cards per player across the safe and starters cards
     cards += build_safe(combo_legs, 5, expo=expo) + build_safe(combo_legs, 10, min_edge=0.02, expo=expo)
+    cards += build_mix(combo_legs)   # 📝 paper (Dec 9)
     # 🟢 starters-only safe cards: the same safe legs, only players who started all of their last 5 games
     # (303 games: 9/10 props hit ~85% for steady starters vs ~80% for steady bench players)
     starters = [l for l in combo_legs if l["sport"] == "NBA" and l.get("role") == "start"]
@@ -568,16 +599,16 @@ def main():
         r["isFirst"] = r["at"] == g_first[(r["kind"], r["target"], r.get("day") or us_day(r["first"]))]
     rows = [r for r in rows_all if r["isFirst"]]
     later = [r for r in rows_all if not r["isFirst"]]
-    kinds = ("safe2", "safe5", "safe10", "starter2", "starter5", "rebpra2", "rebpra5", "single1", "solo1", "value5", "value10", "test5")
+    kinds = ("safe2", "safe5", "safe10", "starter2", "starter5", "rebpra2", "rebpra5", "single1", "solo1", "value5", "value10", "test5", "mix9")
     track = {k: agg([r for r in rows if f'{r["kind"]}{r["target"]}' == k]) for k in kinds}
-    track["all"] = agg([r for r in rows if r["kind"] != "test"])
+    track["all"] = agg([r for r in rows if r["kind"] not in ("test", "mix")])
     track_later = {k: agg([r for r in later if f'{r["kind"]}{r["target"]}' == k]) for k in kinds}
-    track_later["all"] = agg([r for r in later if r["kind"] != "test" and not is_aside(r)])
+    track_later["all"] = agg([r for r in later if r["kind"] not in ("test", "mix") and not is_aside(r)])
     # 🚫 the same record without Safe 2x and the safe cards of the blocked players (what it would have been)
-    clean = [r for r in rows if r["kind"] != "test" and not is_aside(r)]
-    track_clean = {k: agg([r for r in clean if f'{r["kind"]}{r["target"]}' == k]) for k in track if k not in ("all", "test5")}
+    clean = [r for r in rows if r["kind"] not in ("test", "mix") and not is_aside(r)]
+    track_clean = {k: agg([r for r in clean if f'{r["kind"]}{r["target"]}' == k]) for k in track if k not in ("all", "test5", "mix9")}
     track_clean["all"] = agg(clean)
-    track_clean["aside"] = agg([r for r in rows if r["kind"] != "test" and is_aside(r)])
+    track_clean["aside"] = agg([r for r in rows if r["kind"] not in ("test", "mix") and is_aside(r)])
     recent = sorted([r for r in rows_all if r["kind"] != "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:60]
     recent += sorted([r for r in rows_all if r["kind"] == "test"], key=lambda r: (r["first"], r["at"]), reverse=True)[:20]
     # cards of the record whose games already started: they stay on the Parlays tab, with each leg's result,
