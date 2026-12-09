@@ -95,6 +95,30 @@ def legs_now(now, elig):
             if m.get("ask") and 0 < m["ask"] < 1:
                 per.setdefault(m["pid"], []).append(m["p"] - m["ask"] - fee(m["ask"]))
         news = {pid for pid, es in per.items() if len(es) >= 3 and sorted(es)[len(es) // 2] > 0.10}
+        # 🪜 Dec 9: every Kalshi line of the same player and stat (1+, 2+, 3+ ...) so each leg can show its neighbours
+        ladder = {}
+        for m in nba["markets"]:
+            if m.get("ask") and 0 < m["ask"] < 1:
+                ladder.setdefault((m["pid"], m["s"]), []).append(m)
+
+        def alts(m, mpg):
+            ls = sorted(ladder.get((m["pid"], m["s"]), []), key=lambda x: x["line"])
+            i = next((j for j, x in enumerate(ls) if x["t"] == m["t"]), None)
+            if i is None:
+                return []
+            out_ = []
+            for x in ls[max(0, i - 2): i + 3]:
+                xq, xp = x["ask"], x["p"]
+                h, n = (x.get("l10") or [0, 0])[:2]
+                hr = h / n if n else 0
+                kinds = []
+                if 0.60 <= xq <= 0.92 and xp >= xq and hr >= 0.9:
+                    kinds.append("safe")
+                if mpg >= 28 and 0.25 <= xq <= 0.45 and x["s"] in ("pts", "pra") and 0.05 <= xp - xq - fee(xq) < 0.12:
+                    kinds.append("value")
+                out_.append(dict(line=x["line"], p=round(xp, 3), q=xq, e=round(xp - xq - fee(xq), 3), l10=[h, n], url=x.get("url"),
+                                 cur=x["t"] == m["t"], ok=kinds))
+            return out_
         for m in nba["markets"]:
             g = games.get(m["gid"])
             if not g or g["start"][:16] <= now_iso or not m.get("ask"):
@@ -121,6 +145,7 @@ def legs_now(now, elig):
             base["l10ok5"], base["l10ok8"] = hit10 >= 0.5, hit10 >= 0.8
             # safe: favourite the model confirms (p >= price) that cleared the line in 9+ of his last 10 games.
             # Backtest Nov 20-29: 5x cards of these legs won ~50% (both halves), 10x cards ~33%, vs 11-32% / 11-14% for value cards
+            base["alt"] = alts(m, pl.get("mpg") or 0)
             if 0.60 <= q <= 0.92 and p >= q and hit10 >= 0.9:
                 out.append(dict(base, kind="safe", starter=pl.get("mpg", 0) >= 28))
             # value (points / PRA): starters (28+ min), 25-45c, edge 5-12. Train/test search over 95 rules (Nov 20-29):
@@ -456,7 +481,7 @@ def main():
         day = us_day(c["first"])
         if sum(1 for r in store.values() if r["kind"] == c["kind"] and r["target"] == c["target"] and r.get("day", us_day(r["first"])) == day) >= (5 if c["kind"] == "solo" else 3):
             continue
-        store[key] = dict(c, day=day, at=now.isoformat(timespec="minutes"), status="open", won=None)
+        store[key] = dict(c, legs=[{k: v for k, v in l.items() if k != "alt"} for l in c["legs"]], day=day, at=now.isoformat(timespec="minutes"), status="open", won=None)
     # every card the app showed, so the ones you saw (and maybe bet) can always be found with their result
     seen = load(SEEN) or {}
     seen_cut = (now - timedelta(days=4)).isoformat()[:16]
