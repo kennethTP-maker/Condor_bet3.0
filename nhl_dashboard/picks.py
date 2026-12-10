@@ -22,6 +22,7 @@ CACHE = Path(__file__).parent / "cache"
 
 
 MIN_NET = 0.03        # minimum edge after Kalshi's fee for any pick
+GOAL_MAX_ASK = 0.30  # NHL goal picks only under 30c
 MIN_NET_DRAW = 0.06   # eSoccer draws: only with a big edge (0 of 9 in the first day at +2-4 pts)
 
 
@@ -357,6 +358,19 @@ MARKETS = {"goal": ("pGoal", "goal", 0.18, 0.20, "1+ goal"), "point": ("pPoint",
            "assist": ("pAssist", "ast", 0.28, 0.32, "1+ assist")}
 
 
+SNIPER_GPG = 0.35   # 🎯 scorer threshold (goals per game this season)
+
+
+def weak_goalie(gi, lg_sv):
+    """'backup' if fewer than 6 starts this season, 'weak' if his shrunk SV% is under .889 (backtest: +22% with value)."""
+    if (gi.get("gs") or 0) < 6:
+        return "backup"
+    sa, sv = gi.get("sa") or 0, gi.get("sv") or 0
+    if (sv + 400 * lg_sv) / (sa + 400) < 0.889:
+        return "weak"
+    return None
+
+
 def _scale(p, r):
     return 1 - (1 - min(p, 0.99)) ** r
 
@@ -421,8 +435,8 @@ def nhl(out, hh, now):
                 form = {"hot": 3, "up": 1.5, "flat": 0, "down": -2, "cold": -4}.get(s["form"], 0)
                 best = None
                 for mid, (key, kk, floor, base, label) in MARKETS.items():
-                    if mid == "point":
-                        continue  # live record: points lost money (model too optimistic); goals and assists won
+                    if mid in ("point", "assist"):
+                        continue  # points and assists lost money (live record + 2-month backtest at Kalshi prices)
                     p = m[key]
                     if p < floor:
                         continue
@@ -430,6 +444,8 @@ def nhl(out, hh, now):
                     ask = km and km.get("ask")
                     if not ask or not 0 < ask < 1 or net_edge(p, ask) < MIN_NET:
                         continue
+                    if mid == "goal" and ask >= GOAL_MAX_ASK:
+                        continue  # goals at 30c+ lost (backtest -27%, live -18%): the market prices stars well
                     score = net_edge(p, ask) * 100 + p * 8 + form
                     if m["conf"] == "high" and m["pairG"] > 1.1 and mid == "goal":
                         score += 2
@@ -444,6 +460,36 @@ def nhl(out, hh, now):
                 add(store, f'{g["id"]}:{s["id"]}:{mid}', at=now.isoformat(timespec="minutes"), start=g.get("start") or g["date"],
                     game=f'{g["away"]} @ {g["home"]}', gid=g["id"], pid=s["id"], label=f'{s["name"]} {label}', market=mid,
                     p=round(p, 4), ask=ask, edge=round(net_edge(p, ask), 4), t=tick)
+    # 🎯 paper rule: scorer (0.35+ goals/game) vs a weak or backup goalie, only with value (any price)
+    snip = load("nhl_sniper")
+    gl = {x["id"]: x for x in out.get("goalies", [])}
+    for g in out["schedule"]:
+        if g.get("state") not in ("FUT", "PRE"):
+            continue
+        for team, side in ((g["away"], "home"), (g["home"], "away")):
+            gk = (g.get("goalies") or {}).get(side)
+            gi = gl.get(gk["id"]) if gk else None
+            if not gi:
+                continue
+            why = weak_goalie(gi, lg_sv)
+            if not why:
+                continue
+            for s in out["skaters"]:
+                if not s["active"] or s["team"] != team or s["gp"] < 10 or s["g"] / s["gp"] < SNIPER_GPG or not s["log"] or missed(s) or s.get("inj"):
+                    continue
+                kp = kp_all.get(str(s["id"])) or kp_all.get(s["id"])
+                if not kp or kp.get("game") != g["id"]:
+                    continue
+                km = next((x for x in kp.get("goal", []) if x["line"] == 1), None)
+                ask = km and km.get("ask")
+                if not ask or not 0 < ask < 1:
+                    continue
+                p = matchup(s, gk["id"])["pGoal"]
+                if net_edge(p, ask) < 0.035:
+                    continue
+                add(snip, f'{g["id"]}:{s["id"]}:goal', at=now.isoformat(timespec="minutes"), start=g.get("start") or g["date"],
+                    game=f'{g["away"]} @ {g["home"]}', gid=g["id"], pid=s["id"], label=f'{s["name"]} 1+ goal vs {gi["name"]} ({why})', market="goal",
+                    p=round(p, 4), ask=ask, edge=round(net_edge(p, ask), 4), t=km.get("ticker"))
     # settle from game logs
     sk = {s["id"]: s for s in out["skaters"]}
     finished = {gg[8] for t in out["teams"] for gg in t["games"] if len(gg) > 8}
@@ -457,7 +503,16 @@ def nhl(out, hh, now):
             continue
         settle(store, key, {"goal": row[3] > 0, "point": row[5] > 0, "assist": row[4] > 0}[pk["market"]])
     save("nhl", store)
-    return summary(store)
+    for key, pk in snip.items():
+        if pk["status"] != "open" or pk["gid"] not in finished:
+            continue
+        s = sk.get(pk["pid"])
+        row = next((r for r in (s["log"] if s else []) if len(r) > 13 and r[13] == pk["gid"]), None)
+        settle(snip, key, (row[3] > 0) if row else None)
+    save("nhl_sniper", snip)
+    out_sum = summary(store)
+    out_sum["sniper"] = summary(snip)
+    return out_sum
 
 
 # ------------------------------------------------------------------ NBA player props (own Analyst)
