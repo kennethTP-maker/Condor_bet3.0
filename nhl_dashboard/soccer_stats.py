@@ -4,7 +4,7 @@ Player history and line-ups for the Soccer Props Radar (ESPN public API, no key)
 
 * history(): every finished match of the 9 leagues over the last DAYS days, one ESPN summary per match, cached in
   cache/soccer_espn.json so each run only downloads the new ones (within a time budget). Per player and match:
-  minutes, shots, shots on target, goals, assists, saves, started.
+  minutes, shots, shots on target, goals, assists, saves, started; and each team's corners (corner_table()).
 * table(): per-player totals and per-90 rates with the last 5 matches.
 * lineup(): starters / bench of an upcoming match (ESPN publishes them about an hour before kickoff).
 * expect(): expected count of a stat in the next match = per-90 rate (shrunk toward the position average)
@@ -91,6 +91,34 @@ def parse_summary(d):
     return out
 
 
+def parse_teams(d):
+    """Team corners of a finished match: [[team name, corners], ...] (ESPN box score "wonCorners")."""
+    out = []
+    for t in (d.get("boxscore") or {}).get("teams", []):
+        st = {x.get("name"): x.get("displayValue") for x in t.get("statistics", [])}
+        try:
+            out.append([t["team"]["displayName"], int(float(st.get("wonCorners")))])
+        except Exception:  # noqa: BLE001
+            return None
+    return out if len(out) == 2 else None
+
+
+def corner_table(C):
+    """Per-team corner history (won / conceded) and the league average of total corners per match."""
+    T, L = {}, {}
+    for g in sorted(C.get("games", {}).values(), key=lambda g: g["d"]):
+        tc = g.get("tc")
+        if not tc:
+            continue
+        (a, ca), (b, cb) = tc
+        T.setdefault(a, []).append((g["d"], ca, cb))
+        T.setdefault(b, []).append((g["d"], cb, ca))
+        x = L.setdefault(g["lg"], [0, 0])
+        x[0] += ca + cb
+        x[1] += 1
+    return T, {k: v[0] / v[1] for k, v in L.items() if v[1] >= 10}
+
+
 def history(leagues, budget=120, offline=False):
     """Download the finished matches we do not have yet. leagues = {code: espn_slug}."""
     try:
@@ -128,7 +156,7 @@ def history(leagues, budget=120, offline=False):
                     break
                 try:
                     d = _get(BASE.format(slug) + f"summary?event={e['id']}")
-                    C["games"][e["id"]] = dict(d=day.isoformat(), lg=code, p=parse_summary(d))
+                    C["games"][e["id"]] = dict(d=day.isoformat(), lg=code, p=parse_summary(d), tc=parse_teams(d))
                     new += 1
                 except Exception as ex:  # noqa: BLE001
                     print(f"espn summary {e['id']}: {ex}", file=sys.stderr)
@@ -137,6 +165,19 @@ def history(leagues, budget=120, offline=False):
             if complete:
                 C["days"][key] = True
             time.sleep(0.1)
+    # back-fill team corners for matches cached before we kept them (a little each run)
+    t1 = time.time()
+    for gid, g in sorted(C["games"].items(), key=lambda kv: kv[1]["d"], reverse=True):
+        if "tc" in g or g["lg"] not in leagues:
+            continue
+        if time.time() - t1 > budget / 2:
+            break
+        try:
+            g["tc"] = parse_teams(_get(BASE.format(leagues[g["lg"]]) + f"summary?event={gid}"))
+        except Exception as ex:  # noqa: BLE001
+            print(f"espn corners {gid}: {ex}", file=sys.stderr)
+            break
+        time.sleep(0.1)
     cut = (today - timedelta(days=DAYS + 2)).isoformat()
     C["games"] = {k: v for k, v in C["games"].items() if v["d"] >= cut}
     C["days"] = {k: v for k, v in C["days"].items() if k.split("|")[1] >= cut.replace("-", "")}
