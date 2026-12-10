@@ -137,6 +137,11 @@ function route() {
 }
 
 /* Dec 8: the CS2 Elo model's value picks and underdogs lose live: shown as a warning, numbers from the live record */
+/* CS2: series-winner value picks and underdogs stopped on Dec 10 (live −20% and −26%); map picks (Strong, overs) stay */
+function cs2Stopped() {
+  const r = (T) => { const a = T && T.all; return a && a.settled ? `${a.wins}/${a.settled} (${a.roi >= 0 ? "+" : ""}${Math.round(a.roi * 100)}%)` : "–"; };
+  return `<div class="panel" style="padding:10px 12px;font-size:12.5px;border-left:4px solid #e05252"><b>⛔ Series-winner picks stopped (Dec 10).</b> The CS2 model's winner picks went ${r(D.picks)} and its underdogs ${r(D.dogs)} live: Kalshi's price was right more often than our model. What still works: the <b>map picks</b> below (Strong and map overs) and the fast-starter rules in the <a href="#analyst">Analyst</a> tab.</div>`;
+}
 function cs2Warn() {
   if (SP.key !== "cs2") return "";
   const r = (T) => (T && T.all && T.all.settled ? `${T.all.wins}/${T.all.settled} (${T.all.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(T.all.roi * 100))}%)` : "–");
@@ -186,7 +191,7 @@ function matchCard(m, withReasons = true) {
   const { opts, best } = analyze(m);
   const mins = minsTo(m.start);
   const when = mins > 0 ? `in ${mins} min · ${tShort(m.start)}` : `started ${-mins} min ago`;
-  const show = !!best;
+  const show = !!best && SP.key !== "cs2";   // CS2 winner picks stopped Dec 10
   const [rl, rc] = show ? rating(best.edge) : ["", ""];
   return `<article class="pickc">
     <div class="pickc-h">${av(m.a)}<div style="min-width:0"><div class="nm"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span>&nbsp;<span class="dim">vs</span>&nbsp;<span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> ${kLink(m.id)}</div>
@@ -229,8 +234,9 @@ function viewSummary(app) {
           <span style="min-width:0"><div class="nm"><span class="rank">${i + 1}</span>${esc(p.name)}</div><div class="sub">${p.tours.map(tourShort).join(", ")} · ${p.w}-${p.d}-${p.l}</div><div class="sub" style="margin-top:3px">${chip(p.form)} ${resStrip(p.l10)}</div></span>
           <span class="score"><b class="num">${Math.round(p.elo)}</b><small>Elo</small></span></button>`).join("")}</div></div></section>
       <section class="panel"><div class="panel-h"><h2>Best value now</h2><a class="right" href="#analyst" style="font-size:12px">All matches →</a></div>
-        <div class="panel-b" style="display:grid;gap:10px">${cs2Warn()}${val.length ? val.map((x) => matchCard(x.m, false)).join("") : `<div class="empty">No upcoming match with value at the last update.</div>`}</div></section>
+        <div class="panel-b" style="display:grid;gap:10px">${SP.key === "cs2" ? cs2Stopped() : val.length ? val.map((x) => matchCard(x.m, false)).join("") : `<div class="empty">No upcoming match with value at the last update.</div>`}</div></section>
     </div>
+    ${SP.key === "cs2" ? mapsAnalystPanel() : ""}
     <div class="grid g2">${lists.map(([f, arr]) => `<section class="panel top-${f}"><div class="panel-h trend-head"><h3>${chip(f)}</h3></div><div class="panel-b"><div class="tlist">
       ${arr.map((p) => `<button class="trow" data-pl="${esc(p.name)}" type="button">${av(p.name)}<span><div class="nm">${esc(p.name)}</div><div class="sub">${p.tours.map(tourShort).join(", ")} · Elo ${Math.round(p.elo)} · streak ${p.streak}</div></span>${resStrip(p.l10)}<span class="delta ${p.elo7 >= 0 ? "pos" : "neg"}">${sgn(p.elo7)}</span></button>`).join("") || `<div class="empty">Nobody right now.</div>`}</div></div></section>`).join("")}</div>
     ${(() => { const rows = pl.filter((p) => G(p, "d24") && G(p, "d24").n >= 5).sort((a, b) => G(b, "d24").gf - G(a, "d24").gf).slice(0, 10);
@@ -254,16 +260,22 @@ function viewAnalyst(app) {
       ${tourSeg("tour-seg")}
       <div class="legend"><span class="rt rt-strong">Strong</span> +6 pts or more <span class="rt rt-good">Good</span> +3.5 to +6 <span class="rt rt-mod">Moderate</span> +3 to +3.5 · edges are <b>after Kalshi's fee</b></div>
     </div></section>
-    <section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
+    ${SP.key === "cs2" ? `${cs2Stopped()}
+    ${mapsAnalystPanel()}
+    <section class="panel"><div class="panel-h"><h2>Upcoming matches</h2><span class="sub">Info only: no series-winner picks</span></div>
+      <div class="panel-b"><div class="ana-top">${analyzed.map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
+    <details class="panel" style="padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Old record of the stopped winner picks and underdogs</summary><div style="display:grid;gap:12px;margin-top:10px">${trackPanel()}${dogPanel()}</div></details>`
+    : `<section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
       <div class="panel-b"><div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
       <div class="panel-b"><div class="ana-top">${analyzed.filter((x) => !withVal.includes(x)).map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     ${dogPanel()}
     ${trackPanel()}
-    ${mapsAnalystPanel()}
+    ${mapsAnalystPanel()}`}
   </div>`;
   bindTour("tour-seg");
   const L = [`Scanning ${ups.length} upcoming ${SP.key === "esoccer" ? "eSoccer" : "eBasketball"} matches against Kalshi's prices.`];
+  if (SP.key === "cs2") { startAi(app, ["Series-winner picks are stopped: they lost live. I only show map picks (Strong and map overs), the ones that won."]); return; }
   withVal.slice(0, 4).forEach(({ m, a }) => L.push(`${m.a} vs ${m.b}: ${a.best.label} at ${cents(a.best.ask)}. Edge +${(a.best.edge * 100).toFixed(1)} pts after the fee · ${rating(a.best.edge)[0]}${a.best.fire ? " 🔥" : ""}.`));
   L.push(withVal.length ? `${withVal.length} value ${withVal.length === 1 ? "pick" : "picks"} right now. I only show a pick when my odds beat Kalshi's price after the fee.` : "No value right now. I keep watching the prices and update every few minutes.");
   startAi(app, L);
