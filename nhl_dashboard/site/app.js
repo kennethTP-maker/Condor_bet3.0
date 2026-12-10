@@ -1181,13 +1181,14 @@ function analyzePlayer(s, g, opp) {
   const formBonus = { hot: 3, up: 1.5, flat: 0, down: -2, cold: -4 }[s.form] || 0;
   let best = null;
   for (const [id, mk] of Object.entries(MARKETS)) {
-    if (id === "point") continue;   // live record: points lost money; goals and assists won
+    if (id === "point" || id === "assist") continue;   // points and assists lost money (live record + 2-month backtest)
     const p = m[mk.key];
     if (p == null || p < mk.floor) continue;
     const km = sameGame ? kMarket(s.id, mk.k, 1) : null;
     const ask = km && km.ask ? km.ask : null;
     const edge = ask != null ? p - ask - kfee(ask) : null;   // ventaja neta tras la comisión de Kalshi
     if (ask != null && edge < 0.03) continue;          // con precio: solo si hay valor neto de 3+ pts
+    if (ask != null && id === "goal" && ask >= 0.30) continue;   // goals at 30c+ lost money (backtest -27%)
     let score = ask != null ? edge * 100 + p * 8 : Math.min(8, (p - mk.base) * 25);
     score += formBonus;
     if (m.conf === "high" && m.pairG > 1.1 && id === "goal") score += 2;
@@ -1240,6 +1241,44 @@ function injTag(s) {
   const st = s.inj.status, q = st === "Day-To-Day";
   return ` <span class="pv-tag ${q ? "" : "ko"}" style="font-size:11px" title="${esc(s.inj.note || st)}">${q ? "⚕️ Questionable" : st === "Suspension" ? "🚫 Suspended" : st === "Injured Reserve" ? "🚑 IR" : "🚑 Out"}</span>`;
 }
+/* 🎯 paper rule: scorer (0.35+ goals/game) vs a weak or backup goalie, only when our price beats Kalshi by 3.5+ pts */
+function weakGoalie(gk) {
+  if (!gk) return null;
+  if ((gk.gs || 0) < 6) return "backup";
+  const lg = (D.league && D.league.svPct) || 0.9;
+  return (((gk.sv || 0) + 400 * lg) / ((gk.sa || 0) + 400)) < 0.889 ? "weak" : null;
+}
+function sniperPanel(games) {
+  const rows = [];
+  for (const g of games) for (const [team, opp] of [[g.away, g.home], [g.home, g.away]]) {
+    const gk = probableGoalie(opp, g), why = weakGoalie(gk);
+    if (!why) continue;
+    for (const s of activeSk()) {
+      if (s.team !== team || s.gp < 10 || s.g / s.gp < 0.35 || s.inj || !s.log.length || missedGames(s) !== 0) continue;
+      const kp = kPlayer(s.id);
+      if (!kp || kp.game !== g.id) continue;
+      const km = kMarket(s.id, "goal", 1), ask = km && km.ask;
+      if (!ask) continue;
+      const m = H && !H.error ? matchup(s, gk.id) : { ...projFor(s, opp), sog: 0, g: 0, gp: 0 };
+      const edge = m.pGoal - ask - kfee(ask);
+      if (edge < 0.035) continue;
+      rows.push({ s, g, gk, why, p: m.pGoal, ask, edge, m });
+    }
+  }
+  rows.sort((a, b) => b.edge - a.edge);
+  const R = D.picks && D.picks.sniper && D.picks.sniper.all;
+  const rec = R && R.settled ? `${R.wins}/${R.settled} won (${Math.round(R.hit * 100)}%) · ${R.roi >= 0 ? "+" : ""}${Math.round(R.roi * 100)}% per $1` : "no settled picks yet";
+  return `<section class="panel"><div class="panel-h"><h2>🎯 Scorer vs weak goalie</h2><span class="sub">📝 Paper only: do not bet yet · record ${rec}</span></div>
+    <div class="panel-b" style="display:grid;gap:8px">
+    <div style="font-size:13px;color:var(--fg-2)">Scorers with <b>0.35+ goals per game</b> facing a <b>backup</b> (under 6 starts) or <b>weak</b> goalie (SV% under .889), only when our probability beats the Kalshi price by 3.5+ pts after the fee. Backtest Oct 7–Dec 8 at real prices: 107 bets, hit 33% at ~25¢, <b>+22%</b> (Oct +16%, Nov +26%). A good matchup alone did not win (−5%): the market already prices it. History vs the goalie is shown for info only — it did not predict goals.</div>
+    ${rows.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:620px"><thead><tr><th class="l">Scorer</th><th class="l">Goalie</th><th>Ours</th><th>Kalshi</th><th>Edge</th><th class="l">Vs this goalie</th><th class="l"></th></tr></thead><tbody>
+      ${rows.map((x) => `<tr data-p="${x.s.id}"><td class="l"><span class="pl">${avatar(x.s, "sm")}<b>${esc(x.s.name)}</b></span> <span class="dim">${(x.s.g / x.s.gp).toFixed(2)} G/GP</span></td>
+        <td class="l">${esc(x.gk.name)} <span class="pv-tag ${x.why === "backup" ? "" : "ko"}" style="font-size:11px">${x.why === "backup" ? "backup" : "weak SV%"}</span></td>
+        <td class="pct">${pct(x.p)}</td><td><b>${cents(x.ask)}</b></td><td>${edgeCell(x.p, x.ask)}</td>
+        <td class="l dim">${x.m.gp ? `🥅 ${x.m.g}G in ${x.m.gp} GP (${x.m.sog} shots)` : "–"}</td><td class="l">${kalshiLink(kUrl(x.g.id, "goal"))}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty" style="padding:12px">No scorer qualifies for this slate.</div>`}
+    </div></section>`;
+}
 function pickCard(x) {
   const [rl, rc] = rating(x);
   return `<article class="pickc" data-p="${x.s.id}">
@@ -1291,12 +1330,13 @@ function viewAnalyst(app) {
   const top = all.slice().sort((x, y) => y.score - x.score).slice(0, 5);
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
-      <div style="font-size:13px;color:var(--fg-2)">The analyst reviews every player on each team and picks <b>1 or 2 candidates</b> with their best market (goal or assist — points are paused: they lost money in the live record). It uses our calibrated probability against the probable goalie, form, history against that goalie, ice time and, when available, the Kalshi price: with a price it only recommends when our probability beats the market by 3+ points after Kalshi's fee. Players who missed their team's last game are excluded.</div>
+      <div style="font-size:13px;color:var(--fg-2)">The analyst reviews every player on each team and picks <b>1 or 2 goal candidates under 30¢</b> (assists and points are paused, and goals at 30¢+ too: they lost money in the live record and in a 2-month backtest at real Kalshi prices). It uses our calibrated probability against the probable goalie, form, history against that goalie, ice time and, when available, the Kalshi price: with a price it only recommends when our probability beats the market by 3+ points after Kalshi's fee. Players who missed their team's last game are excluded.</div>
       <div class="seg" id="ana-date">${dates.map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === ana.date}">${dShort(d)}</button>`).join("")}</div>
       <div class="legend"><span class="rt rt-strong">Strong</span> +6 pts or more over Kalshi <span class="rt rt-good">Good</span> +3.5 to +6 <span class="rt rt-mod">Moderate</span> +3 to +3.5 · edges are <b>after Kalshi's fee</b> · without a Kalshi price, "Good" at most, based on probability and form</div>
     </div></section>
     ${top.length ? `<section class="panel"><div class="panel-h"><h2>Top 5 of the day</h2><span class="sub">${dLong(ana.date)} · ${games.length} games still to start</span></div>
       <div class="panel-b"><div class="ana-top">${top.map(pickCard).join("")}</div></div></section>` : ""}
+    ${sniperPanel(games)}
     ${started.length ? `<section class="panel"><div class="panel-b" style="font-size:13px;color:var(--fg-2)">Already started (no picks): ${started.map((g) => `${g.away} @ ${g.home} ${kalshiLink(kUrl(g.id, "game"))}`).join(" · ")}</div></section>` : ""}
     ${blocks.join("") || `<section class="panel"><div class="empty">No games left to start on this date. Pick another day above.</div></section>`}
     ${trackPanel()}
