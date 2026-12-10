@@ -324,7 +324,8 @@ def pinnacle_anchor(league, home, away, day):
             f = e["last"].get("fair") or {}
             ph, pa, pt = f.get(e["home"]), f.get(e["away"]), f.get("Draw")
             if ph and pa and pt:
-                return dict(H=ph, A=pa, T=pt, src=e["last"].get("src"), start=e["start"])
+                return dict(H=ph, A=pa, T=pt, src=e["last"].get("src"), start=e["start"],
+                            tot={float(k): v for k, v in (e["last"].get("tot") or {}).items()})
     return None
 
 
@@ -489,6 +490,8 @@ def price_game(g, now=None, offline=False):
                 tot = sum(wins.values())
                 for s_, p in wins.items():
                     targets.append((dict(kind="win", half="", side=s_), p / tot, 2.0))
+        for line, p_over in ((anchor or {}).get("tot") or {}).items():   # sharp book total line(s)
+            targets.append((dict(kind="total", half="", line=line), p_over, 3.0))
         for m in live:
             if m["typ"] in ("TOTAL", "BTTS", "TEAMTOTAL") and mid(m) is not None:
                 targets.append((m, mid(m), 1.0 if m["typ"] != "TEAMTOTAL" else 0.5))

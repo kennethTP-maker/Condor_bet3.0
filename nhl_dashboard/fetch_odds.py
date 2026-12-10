@@ -124,7 +124,8 @@ def main():
                 data = json.loads((RAW / f"{sport}.json").read_text())["data"]
             else:
                 data, hdr = get(f"{ODDS}/sports/{sport}/odds?" + urllib.parse.urlencode(
-                    {"apiKey": key, "bookmakers": BOOKS, "markets": "h2h", "oddsFormat": "decimal"}))
+                    {"apiKey": key, "bookmakers": BOOKS, "markets": "h2h,totals" if sport.startswith("soccer_") else "h2h",
+                     "oddsFormat": "decimal"}))   # soccer: + totals (1 more credit) to anchor the Soccer Props model
                 left = hdr.get("x-requests-remaining") or hdr.get("X-Requests-Remaining") or left
                 meta[sport] = now.isoformat(timespec="minutes")
                 RAW.mkdir(parents=True, exist_ok=True)
@@ -135,11 +136,17 @@ def main():
         for ev in data:
             if ev["commence_time"][:16] <= now.isoformat()[:16]:
                 continue
-            books = {}
+            books, tots = {}, {}
             for b in ev.get("bookmakers", []):
                 for m in b.get("markets", []):
                     if m["key"] == "h2h":
                         books[b["key"]] = {o["name"]: o["price"] for o in m["outcomes"]}
+                    elif m["key"] == "totals":   # {line: no-vig P(over)} per book
+                        ou = {}
+                        for o in m["outcomes"]:
+                            ou.setdefault(o.get("point"), {})[o["name"]] = o["price"]
+                        tots[b["key"]] = {str(pt): fair([{"name": k, "price": v} for k, v in x.items()]).get("Over")
+                                          for pt, x in ou.items() if pt is not None and len(x) == 2}
             if not books:
                 continue
             sharp = "pinnacle" if "pinnacle" in books else None
@@ -153,6 +160,10 @@ def main():
             e = log.setdefault(ev["id"], dict(sport=sport, series=series, start=ev["commence_time"], home=ev["home_team"],
                                               away=ev["away_team"], first=None))
             snap = dict(t=now.isoformat(timespec="minutes"), fair=fp, src=sharp or "consensus", books=books)
+            tsrc = "pinnacle" if tots.get("pinnacle") else next(iter(tots), None)
+            if tsrc:
+                snap["tot"] = {k: v for k, v in tots[tsrc].items() if v}
+                snap["totSrc"] = tsrc
             if not e.get("first"):
                 e["first"] = snap
             e["last"] = snap   # the last snapshot before the start = closing sharp line
