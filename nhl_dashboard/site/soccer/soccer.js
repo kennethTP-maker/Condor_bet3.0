@@ -1,0 +1,215 @@
+/* Soccer Props Radar: every Kalshi soccer market (game props + player props) priced by one match model.
+   Data from fetch_soccer.py (data/soccer.json). Paper test: the Record tab decides what is worth betting. */
+"use strict";
+const VIEWS = ["value", "games", "players", "record", "method"];
+const GAME_GROUPS = ["Result", "Goals", "Team goals", "Handicap", "First team to score", "1st half", "2nd half", "Correct score", "Corners", "Team shots"];
+const PLAYER_GROUPS = ["Player goals", "Player other"];
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x) => (x == null ? "–" : Math.round(x * 1000) / 10 + "%");
+const cents = (x) => (x == null ? "–" : Math.round(x * 100) + "¢");
+const sgn = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Math.round(x * 100) + "¢");
+const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const fmtVol = (v) => (v >= 1000 ? Math.round(v / 100) / 10 + "k" : Math.round(v || 0));
+let D = null;
+const st = { league: "all", scope: "all", minEdge: 0.03, q: "" };
+
+async function load() {
+  const r = await fetch("data/soccer.json?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("no data");
+  D = await r.json();
+}
+
+/* ---------- helpers */
+const isPlayer = (m) => PLAYER_GROUPS.includes(m.group);
+const started = (g) => g.live || Date.now() >= new Date(g.start).getTime();
+function bestSide(m) {   // the side with the bigger edge after fee
+  const y = m.eYes ?? -9, n = m.eNo ?? -9;
+  if (y < -1 && n < -1) return null;
+  return y >= n ? { side: "YES", e: y, price: m.ask, p: m.p } : { side: "NO", e: n, price: 1 - m.bid, p: 1 - m.p };
+}
+const games = () => D.games.filter((g) => st.league === "all" || g.league === st.league);
+function anchorTag(g) {
+  if (started(g)) return `<span class="sc-tag sc-live">LIVE</span>`;
+  return g.anchor === "kalshi" ? `<span class="sc-tag sc-kal" title="No sportsbook line matched: model fitted to Kalshi's own prices">Kalshi-fit</span>`
+    : g.anchor ? `<span class="sc-tag sc-pin" title="1X2 anchored to ${esc(g.anchor)} no-vig odds">${esc(g.anchor === "consensus" ? "Books" : "Pinnacle")}</span>` : "";
+}
+const edgeCls = (e) => (e == null ? "dim" : e >= D.minEdge ? "pv-pos" : e <= -0.03 ? "pv-neg" : "dim");
+function leagueChips() {
+  const L = [...new Set(D.games.map((g) => g.league))];
+  return `<div class="sc-chips" role="group" aria-label="League">${["all", ...L].map((l) => `<button class="sc-chip" data-league="${l}" aria-pressed="${st.league === l}">${l === "all" ? "All leagues" : esc(D.leagues[l] || l)}</button>`).join("")}</div>`;
+}
+const banner = () => `<div class="panel" style="padding:10px 14px;font-size:13px;border-left:4px solid #7c3aed">🧪 <b>Paper test.</b> Edges come from a model that prices every prop from the same match. Nothing is a tip until the <a href="#record">Record</a> shows it wins over enough bets.</div>`;
+
+/* ---------- Value */
+function allEdges() {
+  const out = [];
+  games().forEach((g) => {
+    if (started(g)) return;
+    g.mk.forEach((m) => {
+      const b = bestSide(m);
+      if (!b || b.e < st.minEdge || b.price < 0.05 || b.price > 0.95) return;
+      if (m.ask - m.bid > D.maxSpread) return;
+      if (st.scope === "game" && isPlayer(m)) return;
+      if (st.scope === "player" && !isPlayer(m)) return;
+      out.push({ g, m, ...b });
+    });
+  });
+  return out.sort((a, b) => b.e - a.e);
+}
+function viewValue(app) {
+  const E = allEdges();
+  const rows = E.slice(0, 80).map(({ g, m, side, e, price, p }) => `<tr data-gid="${esc(g.id)}">
+      <td class="l"><b>${esc(m.label)}</b> <span class="${side === "YES" ? "sc-yes" : "sc-no"}">${side}</span><br><span class="dim">${esc(g.home)} vs ${esc(g.away)} · ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}</span></td>
+      <td>${cents(price)}</td><td><b>${pct(p)}</b></td><td class="pv-pos"><b>${sgn(e)}</b></td><td class="dim">${fmtVol(m.vol)}</td><td>${anchorTag(g)}</td></tr>`).join("");
+  app.innerHTML = `<div class="view">${banner()}${leagueChips()}
+    <div class="sc-chips" role="group" aria-label="Type">${[["all", "All props"], ["game", "Game props"], ["player", "Player props"]].map(([k, t]) => `<button class="sc-chip" data-scope="${k}" aria-pressed="${st.scope === k}">${t}</button>`).join("")}
+      ${[0.03, 0.05, 0.08].map((x) => `<button class="sc-chip" data-min="${x}" aria-pressed="${st.minEdge === x}">+${Math.round(x * 100)}¢ or more</button>`).join("")}</div>
+    <section class="panel"><div class="panel-h"><h2>Best value before kickoff</h2><span class="sub">${E.length} props where our probability beats the Kalshi price after the fee · tap a row for the whole match</span></div>
+      <div class="panel-b">${E.length ? `<div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Pay</th><th>Ours</th><th>Edge</th><th>Vol</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<div class="empty">No prop clears +${Math.round(st.minEdge * 100)}¢ right now. Kalshi's soccer prices are usually close to fair; edges show up when a side market lags the 1X2 or the totals.</div>`}</div></section></div>`;
+}
+
+/* ---------- Games */
+function oneX2(g) {
+  const r = Object.fromEntries(g.mk.filter((m) => m.group === "Result" && m.kind === "win").map((m) => [m.side, m]));
+  const cell = (s, name) => { const m = r[s]; return `<div><span class="dim">${esc(name)}</span><b>${m ? cents(m.ask) : "–"}</b><span class="dim">ours ${m ? pct(m.p) : "–"}</span></div>`; };
+  return `<div class="sc-x">${cell("H", g.home)}${cell("T", "Draw")}${cell("A", g.away)}</div>`;
+}
+function topEdges(g, n) {
+  if (started(g)) return [];
+  return g.mk.map((m) => ({ m, ...(bestSide(m) || { e: -9 }) })).filter((x) => x.e >= D.minEdge && x.m.ask - x.m.bid <= D.maxSpread && x.price >= 0.05 && x.price <= 0.95).sort((a, b) => b.e - a.e).slice(0, n);
+}
+function viewGames(app) {
+  const G = games();
+  app.innerHTML = `<div class="view">${leagueChips()}${G.length ? `<div class="sc-cards">${G.map((g) => {
+    const top = topEdges(g, 3), np = g.mk.filter(isPlayer).length;
+    return `<section class="panel sc-card" data-gid="${esc(g.id)}"><div class="panel-h"><h2 style="font-size:16px">${esc(g.home)} vs ${esc(g.away)}</h2><span class="sub">${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""} ${anchorTag(g)}</span></div>
+      <div class="panel-b">${oneX2(g)}
+        <div style="font-size:12.5px" class="dim">${g.lam ? `Expected goals <b>${g.lam[0].toFixed(2)}</b> – <b>${g.lam[1].toFixed(2)}</b> · ` : ""}${g.mk.length - np} game props · ${np} player props</div>
+        ${top.length ? `<div style="margin-top:8px;font-size:13px;display:grid;gap:3px">${top.map((x) => `<div>💡 ${esc(x.m.label)} <span class="${x.side === "YES" ? "sc-yes" : "sc-no"}">${x.side}</span> ${cents(x.price)} · <span class="pv-pos"><b>${sgn(x.e)}</b></span></div>`).join("")}</div>` : ""}</div></section>`;
+  }).join("")}</div>` : `<div class="panel"><div class="empty">No soccer markets open on Kalshi for this league.</div></div>`}</div>`;
+}
+function mkRow(m, g) {
+  const b = bestSide(m), live = started(g);
+  const e = live ? null : b ? b.e : null;
+  return `<tr style="cursor:default"><td class="l">${esc(m.label)}${m.odd ? ` <span class="dim" title="Model and market more than ${Math.round(D.maxGap * 100)} points apart: usually a data mismatch, so no edge is shown">⚠️</span>` : ""}</td>
+    <td>${cents(m.ask)} <span class="dim">/ ${cents(m.bid)}</span></td><td><b>${pct(m.p)}</b>${m.p != null ? `<div class="sc-bar"><i style="width:${Math.round(m.p * 100)}%"></i></div>` : ""}</td>
+    <td class="${edgeCls(e)}">${e == null ? "–" : `${sgn(e)} <span class="${b.side === "YES" ? "sc-yes" : "sc-no"}" style="font-size:11px">${b.side}</span>`}</td><td class="dim">${fmtVol(m.vol)}</td></tr>`;
+}
+function boardTable(list, g) {
+  return `<div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Market</th><th>Yes ask / bid</th><th>Ours</th><th>Edge</th><th>Vol</th></tr></thead><tbody>${list.map((m) => mkRow(m, g)).join("")}</tbody></table></div>`;
+}
+function openGame(gid) {
+  const g = D.games.find((x) => x.id === gid);
+  if (!g) return;
+  const by = {};
+  g.mk.forEach((m) => (by[m.group] = by[m.group] || []).push(m));
+  const order = [...GAME_GROUPS, ...PLAYER_GROUPS].filter((k) => by[k]);
+  const sortM = (a, b) => (a.player || "").localeCompare(b.player || "") || (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : 0) || (a.side || "").localeCompare(b.side || "") || (a.line ?? 0) - (b.line ?? 0) || (a.n ?? 0) - (b.n ?? 0);
+  const sh = $("#sheet");
+  sh.innerHTML = `<div class="sheet-h"><div><h2 id="sheet-title">${esc(g.home)} vs ${esc(g.away)}</h2>
+      <div class="facts"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""}</span>${g.lam ? `<span>xG ${g.lam[0].toFixed(2)} – ${g.lam[1].toFixed(2)}</span>` : ""}<span>${anchorTag(g)}</span><span><a href="${esc(g.kalshi)}" target="_blank" rel="noopener">Kalshi ↗</a></span></div></div>
+      <button class="close" type="button" aria-label="Close">×</button></div>
+    ${started(g) ? `<div class="panel" style="padding:10px 14px;font-size:13px">⏱️ Match in progress: Kalshi prices are live, so the pre-game model shows no edge.</div>` : ""}
+    ${order.map((k) => `<div class="sc-grp">${esc(k)}</div>${boardTable(by[k].slice().sort(sortM), g)}`).join("")}
+    ${g.shareSum ? `<p class="dim" style="font-size:12px;margin-top:10px">Listed scorers' implied share of the goals: ${Math.round(g.shareSum * 100)}%${g.shareSum > 0.97 ? " (over 97%: the goalscorer prices are rich, we scale them down)" : ""}.</p>` : ""}`;
+  $("#modal").hidden = false; document.body.style.overflow = "hidden"; sh.scrollTop = 0;
+  $(".close", sh).addEventListener("click", closeModal);
+}
+function closeModal() { $("#modal").hidden = true; document.body.style.overflow = ""; }
+
+/* ---------- Players */
+function viewPlayers(app) {
+  const q = st.q.trim().toLowerCase();
+  const by = new Map();
+  games().forEach((g) => g.mk.filter(isPlayer).forEach((m) => {
+    if (q && !m.player.toLowerCase().includes(q) && !g.home.toLowerCase().includes(q) && !g.away.toLowerCase().includes(q)) return;
+    const k = g.id + "|" + m.player;
+    if (!by.has(k)) by.set(k, { g, name: m.player, mk: [] });
+    by.get(k).mk.push(m);
+  }));
+  const P = [...by.values()].map((x) => ({ ...x, best: Math.max(...x.mk.map((m) => (started(x.g) ? -9 : (bestSide(m) || { e: -9 }).e))) })).sort((a, b) => b.best - a.best || a.name.localeCompare(b.name)).slice(0, 120);
+  const cell = (x, f) => { const m = x.mk.find(f); return m ? `${cents(m.ask)} <span class="dim">· ${pct(m.p)}</span>` : "–"; };
+  app.innerHTML = `<div class="view">${leagueChips()}
+    <div class="filters"><label class="fld">Search<input type="search" id="q" value="${esc(st.q)}" placeholder="Player or team…"></label></div>
+    <section class="panel"><div class="panel-h"><h2>Player props</h2><span class="sub">Kalshi price · our % — goals from the match model; shots, assists and saves show the market only</span></div>
+    <div class="panel-b">${P.length ? `<div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Player</th><th>Anytime</th><th>2+ goals</th><th>First goal</th><th>Other</th><th>Best edge</th></tr></thead><tbody>
+      ${P.map((x) => { const other = x.mk.filter((m) => m.group === "Player other"); return `<tr data-gid="${esc(x.g.id)}"><td class="l"><b>${esc(x.name)}</b><br><span class="dim">${esc(x.g.home)} vs ${esc(x.g.away)} · ${tShort(x.g.start)}</span></td>
+        <td>${cell(x, (m) => m.kind === "pgoal" && m.n === 1)}</td><td>${cell(x, (m) => m.kind === "pgoal" && m.n === 2)}</td><td>${cell(x, (m) => m.kind === "pfirst")}</td>
+        <td class="dim" style="white-space:normal;font-size:12px">${other.slice(0, 4).map((m) => `${m.n}+ ${esc(m.stat)} ${cents(m.ask)}`).join("<br>") || "–"}</td>
+        <td class="${edgeCls(x.best > -1 ? x.best : null)}">${x.best > -1 ? sgn(x.best) : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div>` : `<div class="empty">No player props open yet. Kalshi usually lists goalscorers about a day before kickoff.</div>`}</div></section></div>`;
+  const inp = $("#q");
+  inp.addEventListener("input", () => { st.q = inp.value; const pos = inp.selectionStart; viewPlayers(app); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); });
+}
+
+/* ---------- Record */
+function aggRow(name, a) {
+  if (!a || !a.n) return `<tr style="cursor:default"><td class="l">${esc(name)}</td><td colspan="5" class="dim">no settled bets yet</td></tr>`;
+  return `<tr style="cursor:default"><td class="l">${esc(name)}</td><td>${a.n}</td><td>${a.won} <span class="dim">(${pct(a.won / a.n)} · we said ${pct(a.avgP)})</span></td>
+    <td class="${a.pnl >= 0 ? "pos" : "neg"}"><b>${a.pnl >= 0 ? "+" : ""}${a.pnl.toFixed(2)}</b></td><td class="${(a.roi ?? 0) >= 0 ? "pos" : "neg"}">${a.roi == null ? "–" : (a.roi >= 0 ? "+" : "") + (a.roi * 100).toFixed(1) + "%"}</td>
+    <td class="${(a.clv ?? 0) >= 0 ? "pos" : "neg"}">${a.clv == null ? "–" : sgn(a.clv)} <span class="dim">${a.clvN ? `${a.beatClose}/${a.clvN}` : ""}</span></td></tr>`;
+}
+function viewRecord(app) {
+  const R = D.record;
+  const head = `<thead><tr><th class="l">Group</th><th>Bets</th><th>Won</th><th>P/L ($1)</th><th>ROI</th><th>CLV</th></tr></thead>`;
+  app.innerHTML = `<div class="view">${banner()}
+    <section class="panel"><div class="panel-h"><h2>Paper record</h2><span class="sub">Every prop that cleared +${Math.round(D.minEdge * 100)}¢ before kickoff, bought at the ask once (1 contract = $1 payout) · ${R.open} still open</span></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${aggRow("All picks", R.all)}${aggRow("Anchored to Pinnacle / books", R.pinnacle)}${aggRow("Kalshi-fit only", R.kalshiOnly)}</tbody></table></div>
+      <p class="dim" style="font-size:12.5px;margin-top:8px">CLV = how the price moved from our entry to the last price before kickoff (positive = the market came our way; the best early sign of a real edge, long before the win rate means anything).</p></div></section>
+    <section class="panel"><div class="panel-h"><h2>By market</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${Object.entries(R.byGroup).map(([k, a]) => aggRow(k, a)).join("") || aggRow("–", null)}</tbody></table></div></div></section>
+    <section class="panel"><div class="panel-h"><h2>By league</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${Object.entries(R.byLeague).map(([k, a]) => aggRow(D.leagues[k] || k, a)).join("") || aggRow("–", null)}</tbody></table></div></div></section>
+    <section class="panel"><div class="panel-h"><h2>Settled picks</h2></div><div class="panel-b">${R.list.length ? `<div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Paid</th><th>Ours</th><th>Close</th><th>Result</th></tr></thead><tbody>
+      ${R.list.map((x) => `<tr style="cursor:default"><td class="l"><b>${esc(x.label)}</b> <span class="${x.side === "YES" ? "sc-yes" : "sc-no"}">${x.side}</span><br><span class="dim">${esc(x.game)} · ${tShort(x.start)}</span></td><td>${cents(x.price)}</td><td>${pct(x.p)}</td><td class="dim">${cents(x.close)}</td><td>${x.won ? "✅" : "❌"} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${sgn(x.pnl)}</span></td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty">No settled picks yet. Results arrive when Kalshi settles each market.</div>`}</div></section></div>`;
+}
+
+/* ---------- Methodology */
+function viewMethod(app) {
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b method" style="font-size:13.5px;line-height:1.55;display:grid;gap:8px">
+    <p><b>Markets.</b> Every soccer market Kalshi lists for the Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, MLS and Liga MX: result, totals, team totals, handicaps, both teams to score, first team to score, 1st/2nd half, correct score, corners, and player props (goals, first goalscorer, shots, shots on target, assists, score-or-assist, keeper saves).</p>
+    <p><b>One model per match.</b> Each team gets an expected-goals number. We fit the two numbers so the model matches the best prices we have: <b>Pinnacle's no-vig 1X2</b> (the sharpest book, from the sportsbook log) when the match is there, otherwise Kalshi's own 1X2, plus Kalshi's totals, team totals and both-teams-to-score. Goals follow a Poisson model with a small Dixon–Coles correction for 0-0 / 1-0 / 1-1. The first half gets 45% of the goals, the second 55%.</p>
+    <p><b>Game props.</b> Every other game market (handicaps, correct score, halves, first team to score…) is priced from that same score table. An edge means Kalshi's price for that market does not agree with the rest of the match.</p>
+    <p><b>Player props.</b> Each anytime-goalscorer price tells us the player's share of the match goals. All listed shares together may not pass 97% (the rest are own goals and players not listed); if they do, the market is rich and we scale everyone down. From the share we price anytime, 2+ goals and first goalscorer. Shots, assists, corners and saves show the Kalshi price only: they need player stats we do not have yet.</p>
+    <p><b>Edge.</b> Our probability minus the price you pay, minus Kalshi's fee (7% × p × (1−p)). YES pays the ask; NO pays 1 − bid. Picks need +${Math.round(D.minEdge * 100)}¢, a spread of ${Math.round(D.maxSpread * 100)}¢ or less, a price between 5¢ and 95¢, and the model within ${Math.round(D.maxGap * 100)} points of the market (a bigger gap is almost always bad data, marked ⚠️). Once a match starts, prices are live and no edge is shown.</p>
+    <p><b>Honest limits.</b> No line-ups, injuries, weather or player stats yet; the model can only be as good as the prices it is fitted to. "Kalshi-fit" matches have no sportsbook anchor and are weaker. The Record tab and CLV decide whether any of this is worth money.</p>
+  </div></section></div>`;
+}
+
+/* ---------- routing / boot */
+function route() {
+  let v = (location.hash || "#value").slice(1); if (!VIEWS.includes(v)) v = "value";
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  ({ value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("a")) return;
+  const c = e.target.closest(".sc-chip");
+  if (c) {
+    if (c.dataset.league) st.league = c.dataset.league;
+    if (c.dataset.scope) st.scope = c.dataset.scope;
+    if (c.dataset.min) st.minEdge = +c.dataset.min;
+    route(); return;
+  }
+  const el = e.target.closest("[data-gid]");
+  if (el && !el.closest("#sheet")) { openGame(el.dataset.gid); return; }
+  if (e.target.id === "modal") closeModal();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
+async function checkCodeVersion() {
+  if (!CODE_V) return;
+  try { const html = await (await fetch(location.pathname + "?cv=" + Date.now(), { cache: "no-store" })).text(); const v = (html.match(/soccer\.js\?v=([A-Za-z0-9]+)/) || [])[1]; if (v && v !== CODE_V) location.reload(); } catch (e) { /* offline */ }
+}
+async function boot() {
+  try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
+  try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">No soccer data yet: it is created on the next update.</div></div>`; return; }
+  const stamp = () => `<span><span class="live-dot" aria-hidden="true"></span>Updated <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>`;
+  $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button><span id="stamp">${stamp()}</span><button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
+  $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) { /* private mode */ } });
+  $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); $("#stamp").innerHTML = stamp(); route(); } catch (e) { /* keep old data */ } });
+  window.addEventListener("hashchange", route);
+  route();
+}
+boot();
