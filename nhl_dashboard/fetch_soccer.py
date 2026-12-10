@@ -31,6 +31,8 @@ import re
 import sys
 import time
 import unicodedata
+
+import soccer_stats as ss
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -72,7 +74,7 @@ def espn_day(league, day, offline=False):
                 for e in d.get("events", []):
                     c = e["competitions"][0]
                     t = {x["homeAway"]: x["team"]["displayName"] for x in c["competitors"]}
-                    _espn[k].append((t.get("home", ""), t.get("away", ""), e["date"], e["status"]["type"]["state"]))
+                    _espn[k].append((t.get("home", ""), t.get("away", ""), e["date"], e["status"]["type"]["state"], e["id"]))
             except Exception as e:  # noqa: BLE001
                 print(f"espn {league} {day}: {e}", file=sys.stderr)
     return _espn[k]
@@ -80,9 +82,9 @@ def espn_day(league, day, offline=False):
 
 def espn_match(g, offline=False):
     for dd in (0, -1, 1):
-        for h, a, t, state in espn_day(g["league"], g["day"] + timedelta(days=dd), offline):
+        for h, a, t, state, eid in espn_day(g["league"], g["day"] + timedelta(days=dd), offline):
             if same_team(h, g["homeName"]) and same_team(a, g["awayName"]):
-                return dict(start=t.replace("Z", ":00Z") if len(t) == 17 else t, state=state)
+                return dict(start=t.replace("Z", ":00Z") if len(t) == 17 else t, state=state, id=eid)
     return None
 # market type -> (group shown on the page, kind). Order = order on the page.
 TYPES = {
@@ -105,6 +107,8 @@ OWN_GOALS = 0.97                            # listed players can score at most 9
 MIN_EDGE, MAX_SPREAD = 0.03, 0.08           # a pick needs +3¢ after fee and a tight book
 MAX_GAP = 0.15                              # ...and the model within 15 points of the market mid
 MAXG = 10
+PSTAT = {"GOAL": "g", "ANYGOAL": "g", "SOT": "sot", "SHOT": "sh", "AST": "a", "SAVE": "sv"}
+STATS = None   # (players, name index, position averages) from soccer_stats, set in main()
 
 
 def kfee(p):
@@ -512,8 +516,28 @@ def price_game(g, now=None, offline=False):
         scale = min(1.0, OWN_GOALS / tot) if tot else 1.0
         g["shareSum"] = round(tot, 3)
         shares = {k: v * scale for k, v in shares.items()}
+    # player history (ESPN) and line-ups (published ~1 h before kickoff)
+    g["espnId"] = (es or {}).get("id")
+    lu = {}
+    if STATS and g["espnId"] and not g["live"] and not offline and st - now < timedelta(minutes=100):
+        lu = ss.lineup(LEAGUES[g["league"]][2], g["espnId"])
+    g["lineup"] = bool(lu)
+    g["players"] = {}
+    for m in g["mk"]:
+        if m.get("player") and m["player"] not in g["players"]:
+            x = ss.find(STATS[1], m["player"], (g["homeName"], g["awayName"])) if STATS else None
+            if x:
+                status = lu.get(x["id"]) or lu.get(ss.norm(m["player"])) if lu else None
+                home = ss.norm(x["team"]) and same_team(x["team"], g["homeName"])
+                g["players"][m["player"]] = dict(x=x, status=status, home=home)
     for m in g["mk"]:
         p = None
+        pl = g["players"].get(m.get("player"))
+        if pl and pl["status"] == "bench" and m["player"] in shares:   # off the bench: a fraction of his usual share
+            shares[m["player"]] *= 15 / max(30, pl["x"]["startMin"] / max(1, pl["x"]["starts"]))
+        tl = ol = None
+        if pl and lam:
+            tl, ol = (lam[0], lam[1]) if pl["home"] else (lam[1], lam[0])
         if lam and m["kind"] in ("win", "total", "btts", "teamtotal", "spread", "score", "ftts"):
             p = game_prob(lam[0], lam[1], m, cache)
         elif lam and m["kind"] == "pgoal" and m["player"] in shares:
@@ -522,6 +546,15 @@ def price_game(g, now=None, offline=False):
         elif lam and m["kind"] == "pfirst" and m["player"] in shares:
             L = lam[0] + lam[1]
             p = shares[m["player"]] * (1 - math.exp(-L))
+        elif pl and m["kind"] in ("pgoal", "pinfo"):   # from his ESPN history
+            X, A, stt = pl["x"], STATS[2], pl["status"]
+            if m["typ"] == "SOA":
+                mu = ss.expect(X, "g", A, tl, ol, stt) + ss.expect(X, "a", A, tl, ol, stt)
+                p = ss.p_at_least(mu, m["n"], "g")
+            elif m["typ"] in PSTAT:
+                k = PSTAT[m["typ"]]
+                p = ss.p_at_least(ss.expect(X, k, A, tl, ol, stt), m["n"], k)
+            m["hist"] = True
         m["p"] = round(p, 4) if p is not None else None
         m["eYes"] = m["eNo"] = None
         if p is not None and m["ask"] and 0 < m["ask"] < 1:
@@ -601,6 +634,13 @@ def record(book):
                 list=sorted(done, key=lambda x: x["start"], reverse=True)[:150])
 
 
+def pinfo(v):
+    x = v["x"]
+    per90 = {k: round(90 * x[k] / x["min"], 2) for k in ss.STATS} if x["min"] else {}
+    return dict(team=x["team"], pos=x["pos"], apps=x["apps"], starts=x["starts"], min=x["min"], per90=per90,
+                log=x["log"][-5:], status=v["status"])
+
+
 def main():
     offline = "--offline" in sys.argv
     now = datetime.now(timezone.utc)
@@ -617,6 +657,13 @@ def main():
         FROZEN.update(json.loads(LAMS.read_text()))
     except Exception:  # noqa: BLE001
         pass
+    global STATS
+    try:
+        C = ss.history({k: v[2] for k, v in LEAGUES.items()}, budget=int(os.environ.get("ESPN_BUDGET", "150")), offline=offline)
+        STATS = ss.table(C)
+        print(f"espn players: {len(STATS[0])}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f"espn history failed: {e}", file=sys.stderr)
     games = [price_game(g, now, offline) for g in parse(raw)]
     if not offline:
         cut = (now - timedelta(days=5)).isoformat()
@@ -637,10 +684,11 @@ def main():
             if m["kind"] == "score" and (m["ask"] or 0) < 0.02 and (m["p"] or 0) < 0.02:
                 continue
             mk.append({k: m.get(k) for k in ("t", "group", "kind", "label", "side", "line", "player", "n", "stat", "ask", "bid",
-                                               "vol", "p", "eYes", "eNo", "odd") if m.get(k) is not None})
+                                               "vol", "p", "eYes", "eNo", "odd", "hist") if m.get(k) is not None})
         upcoming.append(dict(id=g["league"] + "-" + g["code"], league=g["league"], leagueName=LEAGUES[g["league"]][0],
                              home=g["homeName"], away=g["awayName"], start=g["start"], startSrc=g["startSrc"],
                              live=g["live"], lam=g["lam"], rms=g["rms"], anchor=g["anchor"], shareSum=g.get("shareSum"),
+                             lineup=g.get("lineup", False), players={n: pinfo(v) for n, v in g.get("players", {}).items()},
                              mk=mk))
     out = dict(generatedAt=now.isoformat(timespec="seconds"), minEdge=MIN_EDGE, maxSpread=MAX_SPREAD, maxGap=MAX_GAP,
                leagues={k: v[0] for k, v in LEAGUES.items()}, games=upcoming, record=record(book),

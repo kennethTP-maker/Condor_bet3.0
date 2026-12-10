@@ -65,7 +65,7 @@ jobs:
 
       - name: Soccer Props Radar (Kalshi game + player props vs match model)
         run: python nhl_dashboard/fetch_soccer.py
-        timeout-minutes: 8
+        timeout-minutes: 10
         continue-on-error: true
 
       - name: Line shopping log (NBA, Underdog / PrizePicks / Novig / Polymarket / Kalshi / books)

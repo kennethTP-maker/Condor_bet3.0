@@ -103,7 +103,7 @@ function viewGames(app) {
 function mkRow(m, g) {
   const b = bestSide(m), live = started(g);
   const e = live ? null : b ? b.e : null;
-  return `<tr style="cursor:default"><td class="l">${esc(m.label)}${m.odd ? ` <span class="dim" title="Model and market more than ${Math.round(D.maxGap * 100)} points apart: usually a data mismatch, so no edge is shown">⚠️</span>` : ""}</td>
+  return `<tr style="cursor:default"><td class="l">${esc(m.label)}${m.hist ? ` <span class="dim" title="From the player's ESPN history (per 90 × expected minutes × match)">📊</span>` : ""}${m.odd ? ` <span class="dim" title="Model and market more than ${Math.round(D.maxGap * 100)} points apart: usually a data mismatch, so no edge is shown">⚠️</span>` : ""}</td>
     <td>${kLink(m, cents(m.ask))} <span class="dim">/ ${cents(m.bid)}</span></td><td><b>${pct(m.p)}</b>${m.p != null ? `<div class="sc-bar"><i style="width:${Math.round(m.p * 100)}%"></i></div>` : ""}</td>
     <td class="${edgeCls(e)}">${e == null ? "–" : `${sgn(e)} <span class="${b.side === "YES" ? "sc-yes" : "sc-no"}" style="font-size:11px">${b.side}</span>`}</td><td class="dim">${fmtVol(m.vol)}</td></tr>`;
 }
@@ -124,7 +124,7 @@ function openGame(gid) {
       <button class="close" type="button" aria-label="Close">×</button></div>
     ${started(g) ? `<div class="panel" style="padding:10px 14px;font-size:13px">⏱️ Match in progress: Kalshi prices are live, so the pre-game model shows no edge.</div>` : ""}
     ${order.map((k) => `<div class="sc-grp">${esc(k)}</div>${boardTable(by[k].slice().sort(sortM), g)}`).join("")}
-    ${g.shareSum ? `<p class="dim" style="font-size:12px;margin-top:10px">Listed scorers' implied share of the goals: ${Math.round(g.shareSum * 100)}%${g.shareSum > 0.97 ? " (over 97%: the goalscorer prices are rich, we scale them down)" : ""}.</p>` : ""}`;
+    ${g.lineup ? `<p style="font-size:12.5px;margin-top:10px">✅ Line-ups are out: player props use who starts and who is on the bench.</p>` : ""}${g.shareSum ? `<p class="dim" style="font-size:12px;margin-top:10px">Listed scorers' implied share of the goals: ${Math.round(g.shareSum * 100)}%${g.shareSum > 0.97 ? " (over 97%: the goalscorer prices are rich, we scale them down)" : ""}.</p>` : ""}`;
   $("#modal").hidden = false; document.body.style.overflow = "hidden"; sh.scrollTop = 0;
   $(".close", sh).addEventListener("click", closeModal);
 }
@@ -141,14 +141,21 @@ function viewPlayers(app) {
     by.get(k).mk.push(m);
   }));
   const P = [...by.values()].map((x) => ({ ...x, best: Math.max(...x.mk.map((m) => (started(x.g) ? -9 : (bestSide(m) || { e: -9 }).e))) })).sort((a, b) => b.best - a.best || a.name.localeCompare(b.name)).slice(0, 120);
-  const cell = (x, f) => { const m = x.mk.find(f); return m ? `${cents(m.ask)} <span class="dim">· ${pct(m.p)}</span>` : "–"; };
+  const cell = (x, f) => { const m = x.mk.find(f); return m ? `${kLink(m, cents(m.ask))} <span class="dim">· ${pct(m.p)}</span>` : "–"; };
+  const info = (x) => {
+    const I = (x.g.players || {})[x.name];
+    if (!I) return `<span class="dim">no ESPN history matched</span>`;
+    const r = I.per90 || {}, st = I.status === "start" ? `<span class="sc-tag sc-pin">✅ Starting</span> ` : I.status === "bench" ? `<span class="sc-tag sc-live">🪑 Bench</span> ` : "";
+    const stat = I.pos === "G" ? `${r.sv ?? "–"} saves/90` : `${r.sh ?? "–"} sh · ${r.sot ?? "–"} SOT · ${r.g ?? "–"} G · ${r.a ?? "–"} A per 90`;
+    return `${st}<span class="dim">${esc(I.pos)} · ${I.starts}/${I.apps} starts · ${stat}</span>`;
+  };
   app.innerHTML = `<div class="view">${leagueChips()}
     <div class="filters"><label class="fld">Search<input type="search" id="q" value="${esc(st.q)}" placeholder="Player or team…"></label></div>
-    <section class="panel"><div class="panel-h"><h2>Player props</h2><span class="sub">Kalshi price · our % — goals from the match model; shots, assists and saves show the market only</span></div>
+    <section class="panel"><div class="panel-h"><h2>Player props</h2><span class="sub">Kalshi price · our % — goals from the match model and the goalscorer market; shots, shots on target, assists and saves from each player's ESPN history × the match</span></div>
     <div class="panel-b">${P.length ? `<div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Player</th><th>Anytime</th><th>2+ goals</th><th>First goal</th><th>Other</th><th>Best edge</th></tr></thead><tbody>
-      ${P.map((x) => { const other = x.mk.filter((m) => m.group === "Player other"); return `<tr data-gid="${esc(x.g.id)}"><td class="l"><b>${esc(x.name)}</b><br><span class="dim">${esc(x.g.home)} vs ${esc(x.g.away)} · ${tShort(x.g.start)}</span></td>
+      ${P.map((x) => { const other = x.mk.filter((m) => m.group === "Player other"); return `<tr data-gid="${esc(x.g.id)}"><td class="l"><b>${esc(x.name)}</b><br><span class="dim">${esc(x.g.home)} vs ${esc(x.g.away)} · ${tShort(x.g.start)}</span><br>${info(x)}</td>
         <td>${cell(x, (m) => m.kind === "pgoal" && m.n === 1)}</td><td>${cell(x, (m) => m.kind === "pgoal" && m.n === 2)}</td><td>${cell(x, (m) => m.kind === "pfirst")}</td>
-        <td class="dim" style="white-space:normal;font-size:12px">${other.slice(0, 4).map((m) => `${m.n}+ ${esc(m.stat)} ${cents(m.ask)}`).join("<br>") || "–"}</td>
+        <td style="white-space:normal;font-size:12px">${other.slice(0, 5).map((m) => `${m.n}+ ${esc(m.stat)} ${kLink(m, cents(m.ask))}${m.p != null ? ` <span class="dim">· ${pct(m.p)}</span>` : ""}`).join("<br>") || "–"}</td>
         <td class="${edgeCls(x.best > -1 ? x.best : null)}">${x.best > -1 ? sgn(x.best) : "–"}</td></tr>`; }).join("")}
       </tbody></table></div>` : `<div class="empty">No player props open yet. Kalshi usually lists goalscorers about a day before kickoff.</div>`}</div></section></div>`;
   const inp = $("#q");
@@ -182,7 +189,8 @@ function viewMethod(app) {
     <p><b>Markets.</b> Every soccer market Kalshi lists for the Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, MLS and Liga MX: result, totals, team totals, handicaps, both teams to score, first team to score, 1st/2nd half, correct score, corners, and player props (goals, first goalscorer, shots, shots on target, assists, score-or-assist, keeper saves).</p>
     <p><b>One model per match.</b> Each team gets an expected-goals number. We fit the two numbers so the model matches the best prices we have: <b>Pinnacle's no-vig 1X2</b> (the sharpest book, from the sportsbook log) when the match is there, otherwise Kalshi's own 1X2, plus Kalshi's totals, team totals and both-teams-to-score. Goals follow a Poisson model with a small Dixon–Coles correction for 0-0 / 1-0 / 1-1. The first half gets 45% of the goals, the second 55%.</p>
     <p><b>Game props.</b> Every other game market (handicaps, correct score, halves, first team to score…) is priced from that same score table. An edge means Kalshi's price for that market does not agree with the rest of the match.</p>
-    <p><b>Player props.</b> Each anytime-goalscorer price tells us the player's share of the match goals. All listed shares together may not pass 97% (the rest are own goals and players not listed); if they do, the market is rich and we scale everyone down. From the share we price anytime, 2+ goals and first goalscorer. Shots, assists, corners and saves show the Kalshi price only: they need player stats we do not have yet.</p>
+    <p><b>Player props.</b> Each anytime-goalscorer price tells us the player's share of the match goals. All listed shares together may not pass 97% (the rest are own goals and players not listed); if they do, the market is rich and we scale everyone down. From the share we price anytime, 2+ goals and first goalscorer. </p>
+    <p><b>Shots, shots on target, assists, goal-or-assist, saves.</b> From each player's ESPN match history (last ~75 days, all 9 leagues): his rate per 90 minutes, pulled toward the average of his position for small samples (3 matches' weight), × his expected minutes (his recent starts, or the confirmed line-up about an hour before kickoff: starter, or ~15 min off the bench) × the match (our expected goals for his team; for keepers, the opponent's). Shots use a negative binomial (they come in bunches), the rest Poisson. These rows carry 📊. Corners still show the Kalshi price only.</p>
     <p><b>Edge.</b> Our probability minus the price you pay, minus Kalshi's fee (7% × p × (1−p)). YES pays the ask; NO pays 1 − bid. Picks need +${Math.round(D.minEdge * 100)}¢, a spread of ${Math.round(D.maxSpread * 100)}¢ or less, a price between 5¢ and 95¢, and the model within ${Math.round(D.maxGap * 100)} points of the market (a bigger gap is almost always bad data, marked ⚠️). Once a match starts, prices are live and no edge is shown.</p>
     <p><b>Honest limits.</b> No line-ups, injuries, weather or player stats yet; the model can only be as good as the prices it is fitted to. "Kalshi-fit" matches have no sportsbook anchor and are weaker. The Record tab and CLV decide whether any of this is worth money.</p>
   </div></section></div>`;
