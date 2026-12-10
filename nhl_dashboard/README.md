@@ -28,3 +28,10 @@ La web quedará en `https://<usuario>.github.io/<repo>/`.
 
 ## Métricas
 La pestaña **Metodología** del panel explica cada fórmula (IMP, tendencia, forma, Fuerza, velas y probabilidades). Las probabilidades son estimaciones estadísticas para ordenar candidatos, no garantías: no incluyen lesiones del día ni alineaciones confirmadas.
+
+## Soccer Props Radar (`site/soccer/`)
+`nhl_dashboard/fetch_soccer.py` lee **todos los mercados de fútbol de Kalshi** (Premier, LaLiga, Serie A, Bundesliga, Ligue 1, Champions, Europa League, MLS y Liga MX):
+- **Game props:** 1X2, totales, goles por equipo, hándicap (gana por 2+…), ambos anotan, primer equipo en anotar, 1.ª/2.ª mitad, marcador exacto, córners.
+- **Player props:** goleador en cualquier momento, 2+ goles, primer goleador (con modelo); tiros, tiros a puerta, asistencias, gol o asistencia, paradas (solo precio).
+
+Cada partido tiene un modelo de goles (Poisson + corrección Dixon-Coles) ajustado al 1X2 sin margen de **Pinnacle** (del log de `fetch_odds.py`) o, si no está, al 1X2 de Kalshi, más totales y BTTS. Con ese modelo se valoran todos los demás mercados; el "edge" es nuestra probabilidad menos el precio y la comisión de Kalshi. Hora de inicio y estado en vivo vienen de ESPN; en vivo no se muestran edges y el modelo queda congelado. Los picks (+3¢) se registran en papel en `cache/soccer_picks.json` y se liquidan con los resultados de Kalshi, con CLV. Sin claves ni créditos. Prueba sin red: `python nhl_dashboard/fetch_soccer.py --offline`.

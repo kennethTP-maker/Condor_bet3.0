@@ -20,8 +20,8 @@ function tile(t) {
     <div class="d">${esc(t.desc)}</div>${t.live ? `<div class="live">${t.live}</div>` : ""}</div></a>`;
 }
 async function boot() {
-  const [es, eb, cs, lad, par, lin] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
-    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json"].map(J));
+  const [es, eb, cs, lad, par, lin, sp] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
+    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../soccer/data/soccer.json"].map(J));
   const h = new Date().getHours();
   const night = h < 11;
   $("#hello").textContent = (h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening") + " · " + new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -52,6 +52,8 @@ async function boot() {
       { name: "eBasketball Radar", href: "../ebasketball/", icon: "🏀", bg: "#f4723022", badge: ["b-edge", "EDGE"], desc: "NBA 2K matches: 🔥 picks, totals." },
       { name: "CS2 Radar", href: "../cs2/", icon: "🔫", bg: "#dc3c3d22", desc: "Counter-Strike 2: team ratings, picks at 45–65¢." },
       { name: "NHL Radar", href: "../", icon: "🏒", bg: "#4aa8ff22", desc: "Hockey: player props and underdogs under 35¢." },
+      { name: "Soccer Props", href: "../soccer/", icon: "🥅", bg: "#0b7a3e22", badge: ["b-test", "TEST"], desc: "Every Kalshi soccer prop (game + player) priced by one match model, Pinnacle-anchored.",
+        live: sp ? `${sp.games.filter((g) => !g.live).length} matches · ${sp.games.reduce((n, g) => n + g.mk.length, 0)} props open` : "" },
       { name: "NBA Radar", href: "../nba/", icon: "🏀", bg: "#8b97a822", badge: ["b-info", "INFO"], desc: "NBA players and Kalshi props (no edge found: info only)." },
     ]],
     ["Combos and experiments", [
