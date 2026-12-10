@@ -66,6 +66,9 @@ jobs:
       - name: Soccer Props Radar (Kalshi game + player props vs match model)
         run: python nhl_dashboard/fetch_soccer.py
         timeout-minutes: 10
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}   # sportsbook player props, capped by SOCCER_PROPS_DAILY
+          SOCCER_PROPS_DAILY: "300"
         continue-on-error: true
 
       - name: Line shopping log (NBA, Underdog / PrizePicks / Novig / Polymarket / Kalshi / books)

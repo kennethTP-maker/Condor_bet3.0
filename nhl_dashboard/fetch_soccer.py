@@ -32,6 +32,7 @@ import sys
 import time
 import unicodedata
 
+import soccer_books as sb
 import soccer_stats as ss
 import urllib.parse
 import urllib.request
@@ -109,6 +110,11 @@ MAX_GAP = 0.15                              # ...and the model within 15 points 
 MAXG = 10
 PSTAT = {"GOAL": "g", "ANYGOAL": "g", "SOT": "sot", "SHOT": "sh", "AST": "a", "SAVE": "sv"}
 STATS = None   # (players, name index, position averages) from soccer_stats, set in main()
+BOOKS = {}     # sportsbook player-prop snapshots (soccer_books), set in main()
+BOOK_STAT = {"GOAL": "g", "ANYGOAL": "g", "FIRSTGOAL": "first", "SOT": "sot", "SHOT": "sh", "AST": "a"}
+ESPN_C = None
+BOOK_STAT_NAME = {"g": "goals", "sh": "shots", "sot": "shots on target", "a": "assists", "first": "first goal"}
+BOOK_MIN_EV = 0.04   # paper bet at a sportsbook when the best price beats the books' consensus by 4 %
 
 
 def kfee(p):
@@ -459,6 +465,17 @@ def mid(m):
     return (m["ask"] + m["bid"]) / 2
 
 
+def book_match(g):
+    for rec in BOOKS.get("ev", {}).values():
+        if rec.get("league") != g["league"]:
+            continue
+        if abs((datetime.fromisoformat(rec["start"].replace("Z", "+00:00")).date() - g["day"]).days) > 1:
+            continue
+        if same_team(rec["home"], g["homeName"]) and same_team(rec["away"], g["awayName"]):
+            return rec
+    return None
+
+
 def kickoff(g, anchor, es):
     if es:
         return es["start"], "espn"
@@ -530,6 +547,18 @@ def price_game(g, now=None, offline=False):
                 status = lu.get(x["id"]) or lu.get(ss.norm(m["player"])) if lu else None
                 home = ss.norm(x["team"]) and same_team(x["team"], g["homeName"])
                 g["players"][m["player"]] = dict(x=x, status=status, home=home)
+    rec = book_match(g)
+    fl, g["booksAt"] = sb.fair_lines(rec, (lam[0] + lam[1]) if lam else None, ss.norm) if rec else ({}, None)
+    g["bookProps"] = []
+    kal = {(ss.norm(m["player"]), BOOK_STAT.get(m["typ"]), m.get("n")): m for m in g["mk"] if m.get("player")}
+    for k, v in fl.items():
+        if not v.get("best"):
+            continue
+        km = kal.get(k)
+        g["bookProps"].append(dict(player=v["name"], stat=k[1], n=k[2], p=v["p"], nb=v["books"], book=v["best"][0],
+                                   price=v["best"][1], ev=round(v["p"] * v["best"][1] - 1, 4),
+                                   kask=km["ask"] if km and km["status"] in ("active", "open") else None))
+    g["bookProps"].sort(key=lambda x: -x["ev"])
     for m in g["mk"]:
         p = None
         pl = g["players"].get(m.get("player"))
@@ -555,6 +584,12 @@ def price_game(g, now=None, offline=False):
                 k = PSTAT[m["typ"]]
                 p = ss.p_at_least(ss.expect(X, k, A, tl, ol, stt), m["n"], k)
             m["hist"] = True
+        bk = fl.get((ss.norm(m["player"]), BOOK_STAT.get(m["typ"]), m.get("n"))) if m.get("player") and fl else None
+        if bk:   # sportsbooks list the same prop: their no-vig consensus beats our model
+            m["pm"] = round(p, 4) if p is not None else None
+            p, m["src"], m["nb"] = bk["p"], "books", bk["books"]
+            if bk.get("best"):
+                m["bb"] = [bk["best"][0], bk["best"][1]]
         m["p"] = round(p, 4) if p is not None else None
         m["eYes"] = m["eNo"] = None
         if p is not None and m["ask"] and 0 < m["ask"] < 1:
@@ -589,8 +624,38 @@ def update_picks(games, now):
                     book[k] = dict(t=m["t"], side=side, label=m["label"], group=m["group"], kind=m["kind"], league=g["league"],
                                    game=f"{g['homeName']} vs {g['awayName']}", start=g["start"], first=now.isoformat(timespec="minutes"),
                                    price=price, p=m["p"] if side == "YES" else round(1 - m["p"], 4), edge=e, anchor=g["anchor"])
+    # sportsbook player props: best price vs the books' consensus
+    for g in games:
+        if g["live"]:
+            continue
+        for x in g.get("bookProps", []):
+            if x["ev"] < BOOK_MIN_EV or x["nb"] < 2 or not 1.3 <= x["price"] <= 8 or x["stat"] == "first":
+                continue
+            k = f"book|{g['league']}-{g['code']}|{x['player']}|{x['stat']}|{x['n']}"
+            if k not in book:
+                book[k] = dict(t=k, side="YES", kind="book", group="Sportsbook", league=g["league"], anchor="books",
+                               label=f"{x['player']}: {x['n']}+ {BOOK_STAT_NAME[x['stat']]} @ {sb.BOOK_NAME.get(x['book'], x['book'])}",
+                               game=f"{g['homeName']} vs {g['awayName']}", start=g["start"], first=now.isoformat(timespec="minutes"),
+                               price=x["price"], cost=1, p=x["p"], edge=x["ev"], espnId=g.get("espnId"), player=x["player"],
+                               stat=x["stat"], n=x["n"])
+    games_espn = (ESPN_C or {}).get("games", {})
+    for k, b in book.items():
+        if b.get("kind") != "book" or "won" in b or "void" in b or not b.get("espnId"):
+            continue
+        G = games_espn.get(b["espnId"])
+        if not G:
+            continue
+        row = next((r for r in G["p"] if ss.norm(r[1]) == ss.norm(b["player"])), None)
+        if not row:
+            b["void"] = True   # did not play: books void the bet
+            continue
+        val = row[{"sh": 5, "sot": 6, "g": 7, "a": 8}[b["stat"]]]
+        b["won"], b["actual"] = val >= b["n"], val
+        b["pnl"] = round(b["price"] - 1 if b["won"] else -1.0, 4)
     # closing line (last price seen before kickoff) and results
     for k, b in book.items():
+        if b.get("kind") == "book":
+            continue
         gm = by_t.get(b["t"])
         if not gm:
             continue
@@ -610,26 +675,27 @@ def update_picks(games, now):
 
 def record(book):
     done = [b for b in book.values() if "won" in b]
+    kal_done = [b for b in done if b.get("kind") != "book"]
 
     def agg(xs):
         if not xs:
             return dict(n=0)
-        cost = sum(x["price"] for x in xs)
+        cost = sum(x.get("cost", x["price"]) for x in xs)
         clv = [x["close"] - x["price"] for x in xs if x.get("close") is not None]
         return dict(n=len(xs), won=sum(x["won"] for x in xs), pnl=round(sum(x["pnl"] for x in xs), 2),
                     roi=round(sum(x["pnl"] for x in xs) / cost, 4) if cost else None,
                     clv=round(sum(clv) / len(clv), 4) if clv else None, beatClose=sum(c > 0 for c in clv), clvN=len(clv),
-                    avgP=round(sum(x["p"] for x in xs) / len(xs), 4), avgPrice=round(cost / len(xs), 4))
+                    avgP=round(sum(x["p"] for x in xs) / len(xs), 4), avgPrice=round(sum(x["price"] for x in xs) / len(xs), 4))
     groups = {}
     for x in done:
         groups.setdefault(x["group"], []).append(x)
     leagues = {}
     for x in done:
         leagues.setdefault(x["league"], []).append(x)
-    return dict(all=agg(done), byGroup={k: agg(v) for k, v in sorted(groups.items())},
+    return dict(all=agg(kal_done), books=agg([x for x in done if x.get("kind") == "book"]), byGroup={k: agg(v) for k, v in sorted(groups.items())},
                 byLeague={k: agg(v) for k, v in sorted(leagues.items())},
-                pinnacle=agg([x for x in done if x.get("anchor") not in (None, "kalshi")]),
-                kalshiOnly=agg([x for x in done if x.get("anchor") == "kalshi"]),
+                pinnacle=agg([x for x in kal_done if x.get("anchor") not in (None, "kalshi")]),
+                kalshiOnly=agg([x for x in kal_done if x.get("anchor") == "kalshi"]),
                 open=len(book) - len(done),
                 list=sorted(done, key=lambda x: x["start"], reverse=True)[:150])
 
@@ -661,10 +727,21 @@ def main():
     try:
         C = ss.history({k: v[2] for k, v in LEAGUES.items()}, budget=int(os.environ.get("ESPN_BUDGET", "150")), offline=offline)
         STATS = ss.table(C)
+        global ESPN_C
+        ESPN_C = C
         print(f"espn players: {len(STATS[0])}", file=sys.stderr)
     except Exception as e:  # noqa: BLE001
         print(f"espn history failed: {e}", file=sys.stderr)
-    games = [price_game(g, now, offline) for g in parse(raw)]
+    parsed = parse(raw)
+    global BOOKS
+    try:
+        props_leagues = {k: v[1] for k, v in LEAGUES.items()}
+        kg = [(g["league"], g["homeName"], g["awayName"], "") for g in parsed if g["homeName"] != g["home"]]
+        BOOKS = sb.load() if offline else sb.snapshot(props_leagues, same_team, kg)
+    except Exception as e:  # noqa: BLE001
+        print(f"books failed: {e}", file=sys.stderr)
+        BOOKS = sb.load()
+    games = [price_game(g, now, offline) for g in parsed]
     if not offline:
         cut = (now - timedelta(days=5)).isoformat()
         LAMS.write_text(json.dumps({k: v for k, v in FROZEN.items() if v["start"] >= cut}, separators=(",", ":")))
@@ -684,15 +761,15 @@ def main():
             if m["kind"] == "score" and (m["ask"] or 0) < 0.02 and (m["p"] or 0) < 0.02:
                 continue
             mk.append({k: m.get(k) for k in ("t", "group", "kind", "label", "side", "line", "player", "n", "stat", "ask", "bid",
-                                               "vol", "p", "eYes", "eNo", "odd", "hist") if m.get(k) is not None})
+                                               "vol", "p", "eYes", "eNo", "odd", "hist", "src", "nb", "pm", "bb") if m.get(k) is not None})
         upcoming.append(dict(id=g["league"] + "-" + g["code"], league=g["league"], leagueName=LEAGUES[g["league"]][0],
                              home=g["homeName"], away=g["awayName"], start=g["start"], startSrc=g["startSrc"],
                              live=g["live"], lam=g["lam"], rms=g["rms"], anchor=g["anchor"], shareSum=g.get("shareSum"),
-                             lineup=g.get("lineup", False), players={n: pinfo(v) for n, v in g.get("players", {}).items()},
+                             lineup=g.get("lineup", False), booksAt=g.get("booksAt"), bookProps=g.get("bookProps", [])[:60], players={n: pinfo(v) for n, v in g.get("players", {}).items()},
                              mk=mk))
     out = dict(generatedAt=now.isoformat(timespec="seconds"), minEdge=MIN_EDGE, maxSpread=MAX_SPREAD, maxGap=MAX_GAP,
                leagues={k: v[0] for k, v in LEAGUES.items()}, games=upcoming, record=record(book),
-               slugs=slugs)   # Kalshi page: kalshi.com/markets/<series>/<slug>/<event>
+               slugs=slugs, bookNames=sb.BOOK_NAME, bookMinEv=BOOK_MIN_EV)   # Kalshi page: kalshi.com/markets/<series>/<slug>/<event>
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     nm = sum(len(g["mk"]) for g in upcoming)
