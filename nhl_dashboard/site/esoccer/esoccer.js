@@ -428,7 +428,7 @@ function dataRecordPanel() {
   return `<section class="panel"><div class="panel-h"><h2>Data pick record${one ? ` · ${esc(st.tour)}` : st.tour !== "all" ? ` · all tournaments (no data for ${esc(st.tour)} yet)` : " · all tournaments"}</h2><span class="sub">How the "Data pick" on each card did (no prices, no Analyst) · replayed with only pre-match information</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l"></th><th>Last 24 h</th><th>Last ${dp.days} days</th></tr></thead><tbody>
     ${row("Winner pick", dp.d1.win, dp.d7.win)}${dp.d7.total && dp.d7.total[0] ? row(`${U().Many} pick (over/under ${dp.line})`, dp.d1.total, dp.d7.total) : ""}${row("🔥 winner picks", dp.d1.fire, dp.d7.fire)}
-    ${["Strong", "Lean", "Toss-up"].map((k) => row(`Winner · ${k}`, null, dp.d7.byConf[k])).join("")}
+    ${["Strong", "Lean", "Toss-up"].map((k) => row(`Winner · ${k}`, dp.d1.byConf && dp.d1.byConf[k], dp.d7.byConf[k])).join("")}
     </tbody></table></div>${SP.draws ? `<div class="dim" style="font-size:12px;margin-top:6px">A draw counts as a miss for a winner pick.</div>` : ""}</div></section>`;
 }
 function viewMatches(app) {

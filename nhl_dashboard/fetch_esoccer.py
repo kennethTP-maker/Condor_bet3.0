@@ -551,12 +551,14 @@ def data_pick_record(matches, params, now, days=7):
     last = [r for r in rows if r["start"] >= d1]
 
     def block(rs, ls):
-        return dict(d1=dict(win=agg(ls), total=agg(ls, "totalHit"), fire=agg([r for r in ls if r["fire"]])),
+        return dict(d1=dict(win=agg(ls), total=agg(ls, "totalHit"), fire=agg([r for r in ls if r["fire"]]),
+                            byConf={c: agg([r for r in ls if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}),
                     d7=dict(win=agg(rs), total=agg(rs, "totalHit"), fire=agg([r for r in rs if r["fire"]]),
                             byConf={c: agg([r for r in rs if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}))
     by_tour = {t: block([r for r in rows if r["tour"] == t], [r for r in last if r["tour"] == t]) for t in {r["tour"] for r in rows} if t}
     return dict(days=days, line=line, byTour=by_tour,
-                d1=dict(win=agg(last), total=agg(last, "totalHit"), fire=agg([r for r in last if r["fire"]])),
+                d1=dict(win=agg(last), total=agg(last, "totalHit"), fire=agg([r for r in last if r["fire"]]),
+                        byConf={c: agg([r for r in last if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}),
                 d7=dict(win=agg(rows), total=agg(rows, "totalHit"), fire=agg([r for r in rows if r["fire"]]),
                         byConf={c: agg([r for r in rows if r["conf"] == c]) for c in ("Strong", "Lean", "Toss-up")}),
                 byPlayer={nm: agg([r for r in rows if r["pick"] == nm]) for nm in {r["pick"] for r in rows} if nm != "Draw"},
