@@ -114,6 +114,9 @@ BOOKS = {}     # sportsbook player-prop snapshots (soccer_books), set in main()
 BOOK_STAT = {"GOAL": "g", "ANYGOAL": "g", "FIRSTGOAL": "first", "SOT": "sot", "SHOT": "sh", "AST": "a"}
 ESPN_C = None
 BOOK_STAT_NAME = {"g": "goals", "sh": "shots", "sot": "shots on target", "a": "assists", "first": "first goal"}
+CORNER_MIN_EDGE, CORNER_PRICE = 0.04, (0.50, 0.95)   # corners paper rule (study Oct–Dec: 42 bets, 88% won, +35%)
+CORNER_VAR, CORNER_K, CORNER_MIN_GP = 1.3, 5, 4     # variance = 1.3 × mean; form shrunk with 5 league-average matches
+CORNERS = None   # (team history, league averages) from soccer_stats.corner_table, set in main()
 BOOK_MIN_EV = 0.04   # paper bet at a sportsbook when the best price beats the books' consensus by 4 %
 
 
@@ -457,6 +460,43 @@ def parse(raw):
     return out
 
 
+def corner_team(name):
+    """ESPN team key for a Kalshi team name: exact name, else the single best fuzzy match."""
+    T = CORNERS[0]
+    n = norm(name)
+    for k in T:
+        if norm(k) == n:
+            return k
+    cand = [k for k in T if same_team(k, name)]
+    if len(cand) == 1:
+        return cand[0]
+    sc = sorted(((len(set(norm(k).split()) & set(n.split())), k) for k in cand), reverse=True)
+    return sc[0][1] if sc and (len(sc) == 1 or sc[0][0] > sc[1][0]) else None
+
+
+def corner_lam(g):
+    """Expected corners (home, away): each side's corners won x the opponent's corners conceded, vs the league average."""
+    if not CORNERS:
+        return None
+    lc = CORNERS[1].get(g["league"])
+    hk, ak = corner_team(g["homeName"]), corner_team(g["awayName"])
+    if not lc or not hk or not ak or hk == ak:
+        return None
+    day = g["start"][:10]
+    half = lc / 2
+
+    def form(k):
+        xs = [x for x in CORNERS[0][k] if x[0] < day]
+        if len(xs) < CORNER_MIN_GP:
+            return None
+        return ((sum(x[1] for x in xs) + CORNER_K * half) / (len(xs) + CORNER_K),
+                (sum(x[2] for x in xs) + CORNER_K * half) / (len(xs) + CORNER_K))
+    h, a = form(hk), form(ak)
+    if not h or not a:
+        return None
+    return h[0] * a[1] / half, a[0] * h[1] / half
+
+
 def mid(m):
     if m["ask"] is None or m["bid"] is None or m["ask"] <= 0 or m["ask"] >= 1 or m["bid"] <= 0:
         return None
@@ -567,6 +607,8 @@ def price_game(g, now=None, offline=False):
                                    price=v["best"][1], ev=round(po * v["best"][1] - 1, 4), out=v["out"], pm=pm,
                                    kask=km["ask"] if km and km["status"] in ("active", "open") else None))
     g["bookProps"].sort(key=lambda x: -x["ev"])
+    cl = corner_lam(g) if any(m["kind"] == "corners" and not m.get("side") for m in g["mk"]) else None
+    g["clam"] = [round(cl[0], 2), round(cl[1], 2)] if cl else None
     for m in g["mk"]:
         p = None
         pl = g["players"].get(m.get("player"))
@@ -577,6 +619,9 @@ def price_game(g, now=None, offline=False):
             tl, ol = (lam[0], lam[1]) if pl["home"] else (lam[1], lam[0])
         if lam and m["kind"] in ("win", "total", "btts", "teamtotal", "spread", "score", "ftts"):
             p = game_prob(lam[0], lam[1], m, cache)
+        elif cl and m["kind"] == "corners" and not m.get("side") and m.get("line") is not None:
+            L = cl[0] + cl[1]   # match total corners: normal approximation of an over-dispersed count
+            p = 0.5 * math.erfc((math.ceil(m["line"]) - 0.5 - L) / math.sqrt(2 * CORNER_VAR * L))
         elif lam and m["kind"] == "pgoal" and m["player"] in shares:
             x = shares[m["player"]] * (lam[0] + lam[1])
             p = 1 - sum(pois(k, x) for k in range(m["n"]))
@@ -602,7 +647,7 @@ def price_game(g, now=None, offline=False):
         m["eYes"] = m["eNo"] = None
         if p is not None and m["ask"] and 0 < m["ask"] < 1:
             m["eYes"] = round(p - m["ask"] - kfee(m["ask"]), 4)
-        if p is not None and m["bid"] and 0 < m["bid"] < 1:
+        if p is not None and m["bid"] and 0 < m["bid"] < 1 and m["kind"] != "corners":   # corners: only the over is modelled for betting
             m["eNo"] = round(m["bid"] - p - kfee(1 - m["bid"]), 4)
     return g
 
@@ -619,6 +664,15 @@ def update_picks(games, now):
             continue
         for m in g["mk"]:
             if m["status"] not in ("active", "open") or m["ask"] is None or m["bid"] is None:
+                continue
+            if m["kind"] == "corners":   # own rule: over only, +4¢, 50–95¢
+                if (m["p"] is not None and m["eYes"] is not None and m["eYes"] >= CORNER_MIN_EDGE and m["ask"] - m["bid"] <= MAX_SPREAD
+                        and CORNER_PRICE[0] <= m["ask"] <= CORNER_PRICE[1] and abs(m["p"] - (m["ask"] + m["bid"]) / 2) <= MAX_GAP):
+                    k = f"{m['t']}|YES"
+                    if k not in book:
+                        book[k] = dict(t=m["t"], side="YES", label=m["label"], group="Corners", kind="corners", league=g["league"],
+                                       game=f"{g['homeName']} vs {g['awayName']}", start=g["start"], first=now.isoformat(timespec="minutes"),
+                                       price=m["ask"], p=m["p"], edge=m["eYes"], anchor="corners", clam=g.get("clam"))
                 continue
             if m["ask"] - m["bid"] > MAX_SPREAD:
                 continue
@@ -686,7 +740,7 @@ def update_picks(games, now):
 
 def record(book):
     done = [b for b in book.values() if "won" in b]
-    kal_done = [b for b in done if b.get("kind") != "book"]
+    kal_done = [b for b in done if b.get("kind") not in ("book", "corners")]
 
     def agg(xs):
         if not xs:
@@ -703,7 +757,9 @@ def record(book):
     leagues = {}
     for x in done:
         leagues.setdefault(x["league"], []).append(x)
-    return dict(all=agg(kal_done), books=agg([x for x in done if x.get("kind") == "book"]), byGroup={k: agg(v) for k, v in sorted(groups.items())},
+    return dict(all=agg(kal_done), books=agg([x for x in done if x.get("kind") == "book"]),
+                corners=agg([x for x in done if x.get("kind") == "corners"]),
+                cornersOpen=[x for x in book.values() if x.get("kind") == "corners" and "won" not in x], byGroup={k: agg(v) for k, v in sorted(groups.items())},
                 byLeague={k: agg(v) for k, v in sorted(leagues.items())},
                 pinnacle=agg([x for x in kal_done if x.get("anchor") not in (None, "kalshi")]),
                 kalshiOnly=agg([x for x in kal_done if x.get("anchor") == "kalshi"]),
@@ -738,6 +794,9 @@ def main():
     try:
         C = ss.history({k: v[2] for k, v in LEAGUES.items()}, budget=int(os.environ.get("ESPN_BUDGET", "150")), offline=offline)
         STATS = ss.table(C)
+        global CORNERS
+        CORNERS = ss.corner_table(C)
+        print(f"espn corners: {sum(1 for g in C['games'].values() if g.get('tc'))} matches, leagues {sorted(CORNERS[1])}", file=sys.stderr)
         global ESPN_C
         ESPN_C = C
         print(f"espn players: {len(STATS[0])}", file=sys.stderr)
@@ -776,7 +835,7 @@ def main():
         upcoming.append(dict(id=g["league"] + "-" + g["code"], league=g["league"], leagueName=LEAGUES[g["league"]][0],
                              home=g["homeName"], away=g["awayName"], start=g["start"], startSrc=g["startSrc"],
                              live=g["live"], lam=g["lam"], rms=g["rms"], anchor=g["anchor"], shareSum=g.get("shareSum"),
-                             lineup=g.get("lineup", False), booksAt=g.get("booksAt"), bookProps=g.get("bookProps", [])[:60], players={n: pinfo(v) for n, v in g.get("players", {}).items()},
+                             lineup=g.get("lineup", False), clam=g.get("clam"), booksAt=g.get("booksAt"), bookProps=g.get("bookProps", [])[:60], players={n: pinfo(v) for n, v in g.get("players", {}).items()},
                              mk=mk))
     out = dict(generatedAt=now.isoformat(timespec="seconds"), minEdge=MIN_EDGE, maxSpread=MAX_SPREAD, maxGap=MAX_GAP,
                leagues={k: v[0] for k, v in LEAGUES.items()}, games=upcoming, record=record(book),

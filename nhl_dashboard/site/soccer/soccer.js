@@ -79,9 +79,29 @@ function bestRule() {   // the rule with the best ROI over at least 30 simulated
   const c = Object.entries(BT.strategies).filter(([, v]) => v.all.n >= 30).sort((a, b) => b[1].all.roi - a[1].all.roi);
   return c.length && c[0][1].all.roi > 0 ? c[0][0] : "strong";
 }
+/* ---------- Corners: the one rule that won in the Oct–Dec study (overs, +4¢ edge, 50–95¢) */
+function cornerPicks() {
+  const out = [];
+  games().filter((g) => !started(g)).forEach((g) => g.mk.forEach((m) => {
+    if (m.kind === "corners" && !m.side && m.p != null && m.eYes != null && m.eYes >= 0.04 && m.ask >= 0.5 && m.ask <= 0.95) out.push({ g, m });
+  }));
+  return out.sort((a, b) => b.m.eYes - a.m.eYes);
+}
+function cornersPanel() {
+  const P = cornerPicks(), A = (D.record && D.record.corners) || { n: 0 };
+  const rec = A.n ? `${A.won}/${A.n} won · <span class="${A.pnl >= 0 ? "pos" : "neg"}">${(A.roi >= 0 ? "+" : "") + (A.roi * 100).toFixed(1)}%</span>` : "no settled picks yet";
+  return `<section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🚩 Corners picks</h2><span class="sub">Match corners over where our corner model beats Kalshi by +4¢ (price 50–95¢) · study Oct–Dec: 42 bets, 88% won, +35% · live record: ${rec}</span></div>
+    <div class="panel-b">${P.length ? P.slice(0, 12).map(({ g, m }) => `<div data-gid="${esc(g.id)}" style="cursor:pointer;border-bottom:1px solid var(--line-soft);padding:4px 0">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13.5px;padding:3px 0"><span><span class="dim" style="font-size:11px;font-weight:700">CORNERS</span> <b>${esc(m.label)}</b> <span class="dim">${pct(m.p)}</span></span>
+      <span style="white-space:nowrap">${kLink(m, cents(m.ask))} <span class="pv-pos" style="font-size:12px;font-weight:700">${sgn(m.eYes)}</span></span></div>
+      <div class="dim" style="font-size:12px">${esc(g.home)} vs ${esc(g.away)} · ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.clam ? ` · expected corners ${g.clam[0].toFixed(1)}–${g.clam[1].toFixed(1)}` : ""}</div></div>`).join("")
+      : `<div class="empty">No corners over clears +4¢ right now (Kalshi lists corners for the Premier League, La Liga and the Champions League).</div>`}
+      <p class="dim" style="font-size:12px;margin-top:6px">Small sample: the study had 42 bets, so the live record decides whether this keeps going. Only the over is bet: unders lost in the study.</p></div></section>`;
+}
 function viewAnalyst(app) {
   if (!BT || !BT.matches) { app.innerHTML = `<div class="view"><div class="panel"><div class="empty">The simulation is being built (it adds matches on every update). Check back in an hour.</div></div></div>`; return; }
   const rule = bestRule(), S = BT.strategies, R = S[rule];
+  const winning = Object.values(S).some((v) => v.all.n >= 30 && v.all.roi > 0);
   const today = [];
   games().filter((g) => !started(g) && g.lam).forEach((g) => gamePicks(g).forEach((x) => { if (STRAT_RULE[rule](x)) today.push({ g, ...x }); }));
   today.sort((a, b) => b.e - a.e || b.p - a.p);
@@ -89,8 +109,9 @@ function viewAnalyst(app) {
   const row = (k, v) => `<tr style="cursor:default${k === rule ? ";background:var(--panel-2)" : ""}"><td class="l">${k === rule ? "🧠 " : ""}${esc(v.name)}</td><td>${v.all.n}</td><td>${v.all.n ? pct(v.all.won / v.all.n) : "–"}</td>
     <td class="${(v.all.pnl ?? 0) >= 0 ? "pos" : "neg"}"><b>${v.all.n ? (v.all.pnl >= 0 ? "+" : "") + v.all.pnl.toFixed(2) : "–"}</b></td><td class="${(v.all.roi ?? 0) >= 0 ? "pos" : "neg"}">${v.all.n ? roiTxt(v.all) : "–"}</td><td>${spark(v.equity)}</td></tr>`;
   const sub = (a) => (a && a.n ? `${a.won}/${a.n} · <span class="${a.pnl >= 0 ? "pos" : "neg"}">${roiTxt(a)}</span>` : "–");
-  app.innerHTML = `<div class="view">
-    <section class="panel"><div class="panel-h"><h2>🧠 The Analyst's picks today</h2><span class="sub">Rule: <b>${esc(R.name)}</b> — the rule with the best simulated ROI (30+ bets), "Strong" until there is enough data</span></div>
+  app.innerHTML = `<div class="view">${cornersPanel()}
+    ${winning ? "" : `<div class="panel" style="padding:10px 14px;font-size:13px;border-left:4px solid #d97706">ℹ️ <b>Result, goals and both-teams-to-score: info only.</b> Every rule loses in the ${BT.days}-day simulation (${esc(R.name)}: ${R.all.won}/${R.all.n} won, ${roiTxt(R.all)}): Kalshi prices these markets fairly. The calls below are the model's opinion, not bets. They become picks again on their own if a rule turns positive.</div>`}
+    <section class="panel"><div class="panel-h"><h2>${winning ? "🧠 The Analyst's picks today" : "🧠 Model calls today (info only)"}</h2><span class="sub">Rule: <b>${esc(R.name)}</b> — the rule with the best simulated ROI (30+ bets), "Strong" until there is enough data</span></div>
       <div class="panel-b">${today.length ? today.slice(0, 12).map((x) => `<div data-gid="${esc(x.g.id)}" style="cursor:pointer;border-bottom:1px solid var(--line-soft);padding:4px 0">${pickLine(x)}<div class="dim" style="font-size:12px">${esc(x.g.home)} vs ${esc(x.g.away)} · ${esc(D.leagues[x.g.league] || x.g.league)} · ${tShort(x.g.start)}</div></div>`).join("")
         : `<div class="empty">No pick passes the Analyst's rule right now.</div>`}</div></section>
     <section class="panel"><div class="panel-h"><h2>Simulation: last ${BT.days} days</h2><span class="sub">${BT.matches} matches (${new Date(BT.first).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(BT.last).toLocaleDateString("en-US", { month: "short", day: "numeric" })}) · Kalshi prices 1 h before kickoff, 1 contract per bet, fee included, graded by Kalshi · no look-ahead</span></div>
@@ -149,7 +170,10 @@ function viewPicks(app) {
   const all = [];
   G.forEach((g) => gamePicks(g).forEach((x) => all.push({ g, ...x })));
   const strong = all.filter((x) => x.e != null && x.e >= -0.035 && x.p >= 0.6 && x.price <= 0.9).sort((a, b) => (b.e >= D.minEdge) - (a.e >= D.minEdge) || b.p - a.p).slice(0, 15);
-  app.innerHTML = `<div class="view">${leagueChips()}
+  const bs = BT && BT.strategies && BT.strategies.strong && BT.strategies.strong.all;
+  const info = BT && BT.strategies && !Object.values(BT.strategies).some((v) => v.all.n >= 30 && v.all.roi > 0)
+    ? `<div class="panel" style="padding:10px 14px;font-size:13px;border-left:4px solid #d97706">ℹ️ <b>Info only.</b> In the ${BT.days}-day simulation these calls lose${bs && bs.n ? ` (Strong: ${bs.won}/${bs.n} won, ${(bs.roi * 100).toFixed(1)}%)` : ""}. The bettable picks are the 🚩 corners in the <a href="#analyst">Analyst</a>.</div>` : "";
+  app.innerHTML = `<div class="view">${leagueChips()}${info}
     <section class="panel"><div class="panel-h"><h2>⭐ Strongest picks today</h2><span class="sub">The model's most likely calls (60%+) where Kalshi's price is fair or better · ✅ Value = cheaper than our % · 👍 = fair price, no edge</span></div>
       <div class="panel-b">${strong.length ? strong.map((x) => `<div data-gid="${esc(x.g.id)}" style="cursor:pointer;border-bottom:1px solid var(--line-soft);padding:4px 0">${pickLine(x)}<div class="dim" style="font-size:12px">${esc(x.g.home)} vs ${esc(x.g.away)} · ${esc(D.leagues[x.g.league] || x.g.league)} · ${tShort(x.g.start)}</div></div>`).join("")
         : `<div class="empty">No call above 60% at a fair price right now.</div>`}</div></section>
@@ -300,7 +324,7 @@ function viewRecord(app) {
   const head = `<thead><tr><th class="l">Group</th><th>Bets</th><th>Won</th><th>P/L ($1)</th><th>ROI</th><th>CLV</th></tr></thead>`;
   app.innerHTML = `<div class="view">${banner()}
     <section class="panel"><div class="panel-h"><h2>Paper record</h2><span class="sub">Every prop that cleared +${Math.round(D.minEdge * 100)}¢ before kickoff, bought at the ask once (1 contract = $1 payout) · ${R.open} still open</span></div>
-      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${aggRow("All picks", R.all)}${aggRow("Anchored to Pinnacle / books", R.pinnacle)}${aggRow("Kalshi-fit only", R.kalshiOnly)}${aggRow("🏦 Sportsbook player props ($1 per bet)", R.books)}</tbody></table></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${aggRow("All picks", R.all)}${aggRow("Anchored to Pinnacle / books", R.pinnacle)}${aggRow("Kalshi-fit only", R.kalshiOnly)}${aggRow("🏦 Sportsbook player props ($1 per bet)", R.books)}${aggRow("🚩 Corners overs (+4¢)", R.corners)}</tbody></table></div>
       <p class="dim" style="font-size:12.5px;margin-top:8px">CLV = how the price moved from our entry to the last price before kickoff (positive = the market came our way; the best early sign of a real edge, long before the win rate means anything).</p></div></section>
     <section class="panel"><div class="panel-h"><h2>By market</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${Object.entries(R.byGroup).map(([k, a]) => aggRow(k, a)).join("") || aggRow("–", null)}</tbody></table></div></div></section>
     <section class="panel"><div class="panel-h"><h2>By league</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${Object.entries(R.byLeague).map(([k, a]) => aggRow(D.leagues[k] || k, a)).join("") || aggRow("–", null)}</tbody></table></div></div></section>
@@ -316,7 +340,8 @@ function viewMethod(app) {
     <p><b>One model per match.</b> Each team gets an expected-goals number. We fit the two numbers so the model matches the best prices we have: <b>Pinnacle's no-vig 1X2</b> (the sharpest book, from the sportsbook log) when the match is there, otherwise Kalshi's own 1X2, plus Kalshi's totals, team totals and both-teams-to-score. Goals follow a Poisson model with a small Dixon–Coles correction for 0-0 / 1-0 / 1-1. The first half gets 45% of the goals, the second 55%.</p>
     <p><b>Game props.</b> Every other game market (handicaps, correct score, halves, first team to score…) is priced from that same score table. An edge means Kalshi's price for that market does not agree with the rest of the match.</p>
     <p><b>Player props.</b> Each anytime-goalscorer price tells us the player's share of the match goals. All listed shares together may not pass 97% (the rest are own goals and players not listed); if they do, the market is rich and we scale everyone down. From the share we price anytime, 2+ goals and first goalscorer. </p>
-    <p><b>Shots, shots on target, assists, goal-or-assist, saves.</b> From each player's ESPN match history (last ~75 days, all 9 leagues): his rate per 90 minutes, pulled toward the average of his position for small samples (3 matches' weight), × his expected minutes (his recent starts, or the confirmed line-up about an hour before kickoff: starter, or ~15 min off the bench) × the match (our expected goals for his team; for keepers, the opponent's). Shots use a negative binomial (they come in bunches), the rest Poisson. These rows carry 📊. Corners still show the Kalshi price only.</p>
+    <p><b>Shots, shots on target, assists, goal-or-assist, saves.</b> From each player's ESPN match history (last ~75 days, all 9 leagues): his rate per 90 minutes, pulled toward the average of his position for small samples (3 matches' weight), × his expected minutes (his recent starts, or the confirmed line-up about an hour before kickoff: starter, or ~15 min off the bench) × the match (our expected goals for his team; for keepers, the opponent's). Shots use a negative binomial (they come in bunches), the rest Poisson. These rows carry 📊.</p>
+    <p><b>🚩 Corners.</b> Each team's corners won and conceded in its ESPN matches (pulled toward the league average with 5 matches' weight); expected corners = home won × away conceded and away won × home conceded, over the league average. Total corners use a normal curve with variance 1.3 × the mean. A pick is the over only, +4¢ after the fee, price 50–95¢ (study Oct–Dec on 13,000 settled Kalshi soccer markets: the only rule that won in both halves; result, goals and both-teams-to-score lost at every price). Team corners are shown with the Kalshi price only.</p>
     <p><b>🏦 Sportsbooks.</b> About 24 h and 2 h before each match we save the player props of the sportsbooks that list them (The Odds API; the first run checks 20 US and UK/EU books and keeps the 10 with soccer props). Each book's margin is removed (Over/Under as a pair; goalscorer lists through the match goal model; Over-only lines such as shots lose an assumed 12% margin) and the median of the books is the fair %. A book's best price is judged against the <i>other</i> books only (2+ needed); on shots / shots on target / assists, where few books quote, a paper bet also needs our ESPN player model (📊) to see value at that price; a price 30%+ above the others is marked ⚠️ and never bet (different rules or a stale line, not value). When a book lists the same prop as Kalshi, that consensus replaces our model (🏦). The best book price that beats the consensus by ${Math.round(D.bookMinEv * 100)}%+ is a paper bet ($1) graded with ESPN's box score; a player who does not play voids it.</p>
     <p><b>Edge.</b> Our probability minus the price you pay, minus Kalshi's fee (7% × p × (1−p)). YES pays the ask; NO pays 1 − bid. Picks need +${Math.round(D.minEdge * 100)}¢, a spread of ${Math.round(D.maxSpread * 100)}¢ or less, a price between 5¢ and 95¢, and the model within ${Math.round(D.maxGap * 100)} points of the market (a bigger gap is almost always bad data, marked ⚠️). Once a match starts, prices are live and no edge is shown.</p>
     <p><b>Honest limits.</b> No line-ups, injuries, weather or player stats yet; the model can only be as good as the prices it is fitted to. "Kalshi-fit" matches have no sportsbook anchor and are weaker. The Record tab and CLV decide whether any of this is worth money.</p>
