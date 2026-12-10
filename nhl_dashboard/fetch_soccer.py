@@ -138,20 +138,21 @@ def get(url, tries=5):
 
 
 def kalshi_series():
-    """Which KX<league><type> series exist (cached a day: the list is 4000+ series)."""
+    """Which KX<league><type> series exist, with their Kalshi page slug (cached a day: the list is 4000+ series)."""
     now = time.time()
     try:
         c = json.loads(SERIES_CACHE.read_text())
-        if now - c["t"] < 86400:
-            return set(c["s"])
+        if now - c["t"] < 86400 and isinstance(c["s"], dict):
+            return c["s"]
     except Exception:  # noqa: BLE001
         pass
     d = get(f"{KALSHI}/series?category=Sports")
     want = {f"KX{l}{t}" for l in LEAGUES for t in TYPES}
-    s = sorted(x["ticker"] for x in d.get("series", []) if x["ticker"] in want)
+    s = {x["ticker"]: re.sub(r"[^a-z0-9]+", "-", (x.get("title") or "market").lower()).strip("-") or "market"
+         for x in d.get("series", []) if x["ticker"] in want}
     SERIES_CACHE.parent.mkdir(parents=True, exist_ok=True)
     SERIES_CACHE.write_text(json.dumps(dict(t=now, s=s)))
-    return set(s)
+    return s
 
 
 CORE = ("GAME", "TOTAL", "BTTS", "SPREAD", "TEAMTOTAL", "GOAL", "ANYGOAL", "FIRSTGOAL")
@@ -603,6 +604,11 @@ def record(book):
 def main():
     offline = "--offline" in sys.argv
     now = datetime.now(timezone.utc)
+    try:
+        slugs = kalshi_series() if not offline else json.loads(SERIES_CACHE.read_text())["s"]
+        slugs = slugs if isinstance(slugs, dict) else {}
+    except Exception:  # noqa: BLE001
+        slugs = {}
     if offline:
         raw = json.loads(RAW.read_text())["raw"]
     else:
@@ -635,9 +641,10 @@ def main():
         upcoming.append(dict(id=g["league"] + "-" + g["code"], league=g["league"], leagueName=LEAGUES[g["league"]][0],
                              home=g["homeName"], away=g["awayName"], start=g["start"], startSrc=g["startSrc"],
                              live=g["live"], lam=g["lam"], rms=g["rms"], anchor=g["anchor"], shareSum=g.get("shareSum"),
-                             kalshi=f"https://kalshi.com/markets/kx{g['league'].lower()}game", mk=mk))
+                             mk=mk))
     out = dict(generatedAt=now.isoformat(timespec="seconds"), minEdge=MIN_EDGE, maxSpread=MAX_SPREAD, maxGap=MAX_GAP,
-               leagues={k: v[0] for k, v in LEAGUES.items()}, games=upcoming, record=record(book))
+               leagues={k: v[0] for k, v in LEAGUES.items()}, games=upcoming, record=record(book),
+               slugs=slugs)   # Kalshi page: kalshi.com/markets/<series>/<slug>/<event>
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     nm = sum(len(g["mk"]) for g in upcoming)

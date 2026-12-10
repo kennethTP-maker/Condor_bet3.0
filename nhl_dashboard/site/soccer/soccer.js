@@ -25,6 +25,12 @@ async function load() {
 }
 
 /* ---------- helpers */
+function kUrl(t) {   // market ticker -> its Kalshi event page
+  const parts = t.split("-"), series = parts[0], ev = parts.slice(0, 2).join("-");
+  return `https://kalshi.com/markets/${series.toLowerCase()}/${(D.slugs || {})[series] || "market"}/${ev.toLowerCase()}`;
+}
+const kLink = (m, text) => `<a href="${esc(kUrl(m.t))}" target="_blank" rel="noopener">${text}</a>`;
+function gameUrl(g) { const m = g.mk.find((x) => x.group === "Result") || g.mk[0]; return m ? kUrl(m.t) : "https://kalshi.com/sports/soccer"; }
 const isPlayer = (m) => PLAYER_GROUPS.includes(m.group);
 const started = (g) => g.live || Date.now() >= new Date(g.start).getTime();
 function bestSide(m) {   // the side with the bigger edge after fee
@@ -65,7 +71,7 @@ function viewValue(app) {
   const E = allEdges();
   const rows = E.slice(0, 80).map(({ g, m, side, e, price, p }) => `<tr data-gid="${esc(g.id)}">
       <td class="l"><b>${esc(m.label)}</b> <span class="${side === "YES" ? "sc-yes" : "sc-no"}">${side}</span><br><span class="dim">${esc(g.home)} vs ${esc(g.away)} · ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}</span></td>
-      <td>${cents(price)}</td><td><b>${pct(p)}</b></td><td class="pv-pos"><b>${sgn(e)}</b></td><td class="dim">${fmtVol(m.vol)}</td><td>${anchorTag(g)}</td></tr>`).join("");
+      <td>${kLink(m, cents(price) + " ↗")}</td><td><b>${pct(p)}</b></td><td class="pv-pos"><b>${sgn(e)}</b></td><td class="dim">${fmtVol(m.vol)}</td><td>${anchorTag(g)}</td></tr>`).join("");
   app.innerHTML = `<div class="view">${banner()}${leagueChips()}
     <div class="sc-chips" role="group" aria-label="Type">${[["all", "All props"], ["game", "Game props"], ["player", "Player props"]].map(([k, t]) => `<button class="sc-chip" data-scope="${k}" aria-pressed="${st.scope === k}">${t}</button>`).join("")}
       ${[0.03, 0.05, 0.08].map((x) => `<button class="sc-chip" data-min="${x}" aria-pressed="${st.minEdge === x}">+${Math.round(x * 100)}¢ or more</button>`).join("")}</div>
@@ -98,7 +104,7 @@ function mkRow(m, g) {
   const b = bestSide(m), live = started(g);
   const e = live ? null : b ? b.e : null;
   return `<tr style="cursor:default"><td class="l">${esc(m.label)}${m.odd ? ` <span class="dim" title="Model and market more than ${Math.round(D.maxGap * 100)} points apart: usually a data mismatch, so no edge is shown">⚠️</span>` : ""}</td>
-    <td>${cents(m.ask)} <span class="dim">/ ${cents(m.bid)}</span></td><td><b>${pct(m.p)}</b>${m.p != null ? `<div class="sc-bar"><i style="width:${Math.round(m.p * 100)}%"></i></div>` : ""}</td>
+    <td>${kLink(m, cents(m.ask))} <span class="dim">/ ${cents(m.bid)}</span></td><td><b>${pct(m.p)}</b>${m.p != null ? `<div class="sc-bar"><i style="width:${Math.round(m.p * 100)}%"></i></div>` : ""}</td>
     <td class="${edgeCls(e)}">${e == null ? "–" : `${sgn(e)} <span class="${b.side === "YES" ? "sc-yes" : "sc-no"}" style="font-size:11px">${b.side}</span>`}</td><td class="dim">${fmtVol(m.vol)}</td></tr>`;
 }
 function boardTable(list, g) {
@@ -114,7 +120,7 @@ function openGame(gid) {
   const sortM = (a, b) => (a.player || "").localeCompare(b.player || "") || (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : 0) || (a.side || "").localeCompare(b.side || "") || (a.line ?? 0) - (b.line ?? 0) || (a.n ?? 0) - (b.n ?? 0);
   const sh = $("#sheet");
   sh.innerHTML = `<div class="sheet-h"><div><h2 id="sheet-title">${esc(g.home)} vs ${esc(g.away)}</h2>
-      <div class="facts"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""}</span>${g.lam ? `<span>xG ${g.lam[0].toFixed(2)} – ${g.lam[1].toFixed(2)}</span>` : ""}<span>${anchorTag(g)}</span><span><a href="${esc(g.kalshi)}" target="_blank" rel="noopener">Kalshi ↗</a></span></div></div>
+      <div class="facts"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""}</span>${g.lam ? `<span>xG ${g.lam[0].toFixed(2)} – ${g.lam[1].toFixed(2)}</span>` : ""}<span>${anchorTag(g)}</span><span><a href="${esc(gameUrl(g))}" target="_blank" rel="noopener">Kalshi ↗</a></span></div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
     ${started(g) ? `<div class="panel" style="padding:10px 14px;font-size:13px">⏱️ Match in progress: Kalshi prices are live, so the pre-game model shows no edge.</div>` : ""}
     ${order.map((k) => `<div class="sc-grp">${esc(k)}</div>${boardTable(by[k].slice().sort(sortM), g)}`).join("")}
