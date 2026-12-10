@@ -12,6 +12,10 @@ const sgn = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Math.round(x * 100)
 const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const fmtVol = (v) => (v >= 1000 ? Math.round(v / 100) / 10 + "k" : Math.round(v || 0));
 let D = null;
+const PROXY = "https://radar-live.kenneth-tp.workers.dev";   // Cloudflare Worker: read-only Kalshi proxy
+const LIVE_EVERY = 60e3, MAX_LIVE = 600;                      // refresh up to 600 markets of the next matches each minute
+const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
+let liveAt = null, liveTimer = null, openGid = null;
 const st = { league: "all", scope: "all", minEdge: 0.03, q: "" };
 
 async function load() {
@@ -103,6 +107,7 @@ function boardTable(list, g) {
 function openGame(gid) {
   const g = D.games.find((x) => x.id === gid);
   if (!g) return;
+  openGid = gid;
   const by = {};
   g.mk.forEach((m) => (by[m.group] = by[m.group] || []).push(m));
   const order = [...GAME_GROUPS, ...PLAYER_GROUPS].filter((k) => by[k]);
@@ -117,7 +122,7 @@ function openGame(gid) {
   $("#modal").hidden = false; document.body.style.overflow = "hidden"; sh.scrollTop = 0;
   $(".close", sh).addEventListener("click", closeModal);
 }
-function closeModal() { $("#modal").hidden = true; document.body.style.overflow = ""; }
+function closeModal() { $("#modal").hidden = true; document.body.style.overflow = ""; openGid = null; }
 
 /* ---------- Players */
 function viewPlayers(app) {
@@ -177,6 +182,45 @@ function viewMethod(app) {
   </div></section></div>`;
 }
 
+/* ---------- live prices (every minute, through the Cloudflare proxy; the model stays from the last build) */
+function reprice(m) {
+  if (m.p == null) return;
+  m.odd = m.ask != null && m.bid != null && Math.abs(m.p - (m.ask + m.bid) / 2) > D.maxGap;
+  m.eYes = !m.odd && m.ask > 0 && m.ask < 1 ? Math.round((m.p - m.ask - kfee(m.ask)) * 1e4) / 1e4 : null;
+  m.eNo = !m.odd && m.bid > 0 && m.bid < 1 ? Math.round((m.bid - m.p - kfee(1 - m.bid)) * 1e4) / 1e4 : null;
+}
+async function refreshLive() {
+  if (!D || document.hidden) return;
+  const byT = new Map();
+  D.games.filter((g) => !started(g)).sort((a, b) => new Date(a.start) - new Date(b.start))
+    .forEach((g) => g.mk.forEach((m) => { if (byT.size < MAX_LIVE) byT.set(m.t, m); }));
+  const T = [...byT.keys()];
+  let n = 0;
+  for (let i = 0; i < T.length; i += 150) {
+    try {
+      const r = await fetch(`${PROXY}/kalshi/markets?limit=1000&tickers=${T.slice(i, i + 150).join(",")}`);
+      if (!r.ok) continue;
+      ((await r.json()).markets || []).forEach((k) => {
+        const m = byT.get(k.ticker); if (!m) return;
+        const ask = parseFloat(k.yes_ask_dollars), bid = parseFloat(k.yes_bid_dollars);
+        if (k.status !== "active" && k.status !== "open") { m.eYes = m.eNo = null; return; }
+        m.ask = ask > 0 ? ask : null; m.bid = bid > 0 ? bid : null; m.vol = parseFloat(k.volume_fp) || m.vol;
+        reprice(m); n++;
+      });
+    } catch (e) { /* offline: keep the build prices */ }
+  }
+  if (!n) return;
+  liveAt = Date.now();
+  const typing = document.activeElement && document.activeElement.id === "q";
+  if (!typing) route();
+  if (openGid && !$("#modal").hidden) { const y = $("#sheet").scrollTop; openGame(openGid); $("#sheet").scrollTop = y; }
+  stampLive();
+}
+function stampLive() {
+  const el = $("#live-lbl"); if (!el) return;
+  el.textContent = liveAt ? `Live prices ${Math.max(0, Math.round((Date.now() - liveAt) / 1000))}s ago` : "";
+}
+
 /* ---------- routing / boot */
 function route() {
   let v = (location.hash || "#value").slice(1); if (!VIEWS.includes(v)) v = "value";
@@ -205,11 +249,17 @@ async function checkCodeVersion() {
 async function boot() {
   try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
   try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">No soccer data yet: it is created on the next update.</div></div>`; return; }
-  const stamp = () => `<span><span class="live-dot" aria-hidden="true"></span>Updated <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>`;
+  const stamp = () => `<span><span class="live-dot" aria-hidden="true"></span>Model <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b> · <span id="live-lbl"></span></span>`;
   $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button><span id="stamp">${stamp()}</span><button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) { /* private mode */ } });
-  $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); $("#stamp").innerHTML = stamp(); route(); } catch (e) { /* keep old data */ } });
+  $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); $("#stamp").innerHTML = stamp(); route(); } catch (e) { /* keep old data */ } refreshLive(); });
   window.addEventListener("hashchange", route);
   route();
+  refreshLive();
+  liveTimer = setInterval(refreshLive, LIVE_EVERY);
+  setInterval(stampLive, 5e3);
+  // new model build every ~20 min (GitHub Actions, triggered by the Cloudflare cron): reload data + code
+  setInterval(async () => { if (document.hidden) return; checkCodeVersion(); try { const old = D.generatedAt; await load(); if (D.generatedAt !== old) { $("#stamp").innerHTML = stamp(); route(); refreshLive(); } } catch (e) { /* keep */ } }, 5 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && (!liveAt || Date.now() - liveAt > LIVE_EVERY)) refreshLive(); });
 }
 boot();
