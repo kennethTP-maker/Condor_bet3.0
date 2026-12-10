@@ -8,8 +8,9 @@ Sportsbook soccer player props (The Odds API) for the Soccer Props Radar.
 * When: one snapshot ~24 h before kickoff and one in the last ~3 h, for leagues that have props (a league that returns
   nothing is skipped for 7 days). Daily credit cap SOCCER_PROPS_DAILY (default 300); stops below MIN_LEFT credits.
 * Fair probability per book: Over/Under pairs are de-vigged as a pair. Yes-only lists (goalscorers) are de-vigged with
-  the match goal model: the listed players' goal shares may add up to at most 97 % of the goals. Other yes-only lines
-  lose a flat 7 % margin. The book consensus is the median of the books.
+  the match goal model: the listed players' goal shares may add up to at most 97 % of the goals. Over-only ladders
+  (shots, shots on target, assists) lose an assumed 12 % margin; few books list them, so a paper bet there also needs
+  our ESPN player model to agree. A best price is judged against the OTHER books' median.
 Needs ODDS_API_KEY; without it nothing is bought and the last snapshots are re-used.
 """
 from __future__ import annotations
@@ -43,6 +44,8 @@ BOOK_NAME = {"draftkings": "DraftKings", "fanduel": "FanDuel", "betmgm": "BetMGM
 MIN_LEFT = 3000
 DAILY = int(os.environ.get("SOCCER_PROPS_DAILY", "300"))
 YES_MARGIN = 1.07
+OUTLIER = 1.30
+LADDER_MARGIN = 1.12   # Over-only ladders (shots, SOT, assists): assumed margin; bets there also need our ESPN model
 
 
 def _get(url):
@@ -90,7 +93,9 @@ def snapshot(sports, same_team, kalshi_games):
                 out[b["key"]] = n
         return out
 
-    no_props = meta.setdefault("noProps", {})   # sport -> until (iso)
+    if meta.get("npv") != 2:   # v1 skipped whole leagues when one match had no props yet
+        meta.update(noProps={}, npv=2)
+    no_props = meta.setdefault("noProps", {})   # sport -> until (iso): the 20-book probe found nothing
     for lg, sport in sports.items():
         if no_props.get(sport, "") > now.isoformat():
             continue
@@ -129,15 +134,17 @@ def snapshot(sports, same_team, kalshi_games):
                         meta["books"] = sorted(found, key=lambda b: -found[b])[:10]
                         meta["probed"] = now.isoformat(timespec="minutes")
                     print(f"books probe: {found}", file=sys.stderr)
+                    if not found:
+                        no_props[sport] = (now + timedelta(days=7)).isoformat()
+                        print(f"books: no player props for {sport} at any of 20 books, skipped 7 days", file=sys.stderr)
+                        break
                 else:
                     data = buy(ev["id"], sport, ",".join(meta["books"]))
             except Exception as e:  # noqa: BLE001
                 print(f"books odds {ev['id']}: {e}", file=sys.stderr)
                 continue
             if not books_of(data):
-                no_props[sport] = (now + timedelta(days=7)).isoformat()
-                print(f"books: no player props for {sport}, skipped 7 days", file=sys.stderr)
-                break
+                continue   # props not posted yet for this match: try again next run
             lines = {}
             for b in data.get("bookmakers", []):
                 for m in b.get("markets", []):
@@ -163,9 +170,10 @@ def fair_lines(rec, lam_total, norm):
     snap = snaps.get("late") or snaps.get("early")
     if not snap:
         return {}, None
-    per_book = {}   # (player, stat, n) -> [fair p per book]
+    per_book = {}   # (player, stat, n) -> {book: fair p}
     best = {}
     names = {}
+    prices = {}     # (player, stat, n) -> {book: Over/Yes price}
     for book, rows in snap["books"].items():
         ou = {}
         yes = {}
@@ -181,12 +189,13 @@ def fair_lines(rec, lam_total, norm):
             elif side in ("Yes",) or side == pl:
                 yes[k] = price
             if side in ("Over", "Yes") or side == pl:
+                prices.setdefault(k, {})[book] = price
                 if k not in best or price > best[k][1]:
                     best[k] = (book, price)
         for k, v in ou.items():
             if "Over" in v and "Under" in v:
                 a, b = 1 / v["Over"], 1 / v["Under"]
-                per_book.setdefault(k, []).append(a / (a + b))
+                per_book.setdefault(k, {})[book] = a / (a + b)
             elif "Over" in v:
                 yes[k] = v["Over"]
         # yes-only: goalscorers through the match goal model, the rest a flat margin
@@ -196,15 +205,21 @@ def fair_lines(rec, lam_total, norm):
             tot = sum(shares.values())
             scale = min(1.0, 0.97 / tot) if tot > 0.97 * 0.8 else 1 / YES_MARGIN   # incomplete list: flat margin
             for k, s in shares.items():
-                per_book.setdefault(k, []).append(1 - math.exp(-s * scale * lam_total))
+                per_book.setdefault(k, {})[book] = 1 - math.exp(-s * scale * lam_total)
         fs = {k: 1 / p for k, p in yes.items() if k[1] == "first"}
         tot_first = sum(fs.values())
         for k, p in fs.items():
-            per_book.setdefault(k, []).append(p / max(tot_first / 0.92, YES_MARGIN))   # ~8 % no-goal / own goals
-        for k, p in yes.items():
-            if k not in sc and k not in fs and not (k in ou and "Under" in ou[k]):
-                per_book.setdefault(k, []).append(min(0.99, (1 / p) / YES_MARGIN))
+            per_book.setdefault(k, {})[book] = p / max(tot_first / 0.92, YES_MARGIN)   # ~8 % no-goal / own goals
+        for k, p in yes.items():   # Over-only ladders (shots, SOT, assists): margins are big and unknown, so keep the
+            if k not in sc and k not in fs and not (k in ou and "Under" in ou[k]):   # vig in: conservative fair %
+                per_book.setdefault(k, {})[book] = min(0.99, (1 / p) / LADDER_MARGIN)
     out = {}
     for k, ps in per_book.items():
-        out[k] = dict(p=round(statistics.median(ps), 4), books=len(ps), best=best.get(k), name=names.get(k))
+        b = best.get(k)
+        others = [v for bk, v in ps.items() if not b or bk != b[0]]   # judge the best price against the OTHER books
+        oprice = [v for bk, v in prices.get(k, {}).items() if not b or bk != b[0]]
+        out[k] = dict(p=round(statistics.median(ps.values()), 4), books=len(ps), best=b, name=names.get(k),
+                      pOther=round(statistics.median(others), 4) if others else None, nOther=len(others),
+                      # a price 30 %+ above the other books is almost always different rules or a stale line
+                      out=bool(b and oprice and b[1] / statistics.median(oprice) > OUTLIER))
     return out, snap["t"]

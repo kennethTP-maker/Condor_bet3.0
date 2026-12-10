@@ -555,8 +555,16 @@ def price_game(g, now=None, offline=False):
         if not v.get("best"):
             continue
         km = kal.get(k)
-        g["bookProps"].append(dict(player=v["name"], stat=k[1], n=k[2], p=v["p"], nb=v["books"], book=v["best"][0],
-                                   price=v["best"][1], ev=round(v["p"] * v["best"][1] - 1, 4),
+        po = v["pOther"] if v["pOther"] is not None else v["p"]
+        pm = None   # our ESPN player model for the same prop (second opinion on thin Over-only ladders)
+        if STATS and lam and k[1] in ("sh", "sot", "a", "g"):
+            X = ss.find(STATS[1], v["name"], (g["homeName"], g["awayName"]))
+            if X:
+                hm = same_team(X["team"], g["homeName"])
+                tl, ol = (lam[0], lam[1]) if hm else (lam[1], lam[0])
+                pm = round(ss.p_at_least(ss.expect(X, k[1], STATS[2], tl, ol), k[2], k[1]), 4)
+        g["bookProps"].append(dict(player=v["name"], stat=k[1], n=k[2], p=po, nb=v["books"], no=v["nOther"], book=v["best"][0],
+                                   price=v["best"][1], ev=round(po * v["best"][1] - 1, 4), out=v["out"], pm=pm,
                                    kask=km["ask"] if km and km["status"] in ("active", "open") else None))
     g["bookProps"].sort(key=lambda x: -x["ev"])
     for m in g["mk"]:
@@ -624,20 +632,23 @@ def update_picks(games, now):
                     book[k] = dict(t=m["t"], side=side, label=m["label"], group=m["group"], kind=m["kind"], league=g["league"],
                                    game=f"{g['homeName']} vs {g['awayName']}", start=g["start"], first=now.isoformat(timespec="minutes"),
                                    price=price, p=m["p"] if side == "YES" else round(1 - m["p"], 4), edge=e, anchor=g["anchor"])
-    # sportsbook player props: best price vs the books' consensus
+    book = {k: v for k, v in book.items() if v.get("kind") != "book" or v.get("v") == 2}   # v1 book picks were flawed
+    # sportsbook player props: best price vs the OTHER books' consensus
     for g in games:
         if g["live"]:
             continue
         for x in g.get("bookProps", []):
-            if x["ev"] < BOOK_MIN_EV or x["nb"] < 2 or not 1.3 <= x["price"] <= 8 or x["stat"] == "first":
+            if x["ev"] < BOOK_MIN_EV or x["no"] < 2 or x["out"] or not 1.3 <= x["price"] <= 8 or x["stat"] == "first":
                 continue
+            if x["stat"] in ("sh", "sot", "a") and x["no"] < 3 and (x["pm"] is None or x["pm"] * x["price"] - 1 < BOOK_MIN_EV):
+                continue   # thin Over-only ladder: our model must agree
             k = f"book|{g['league']}-{g['code']}|{x['player']}|{x['stat']}|{x['n']}"
             if k not in book:
                 book[k] = dict(t=k, side="YES", kind="book", group="Sportsbook", league=g["league"], anchor="books",
                                label=f"{x['player']}: {x['n']}+ {BOOK_STAT_NAME[x['stat']]} @ {sb.BOOK_NAME.get(x['book'], x['book'])}",
                                game=f"{g['homeName']} vs {g['awayName']}", start=g["start"], first=now.isoformat(timespec="minutes"),
                                price=x["price"], cost=1, p=x["p"], edge=x["ev"], espnId=g.get("espnId"), player=x["player"],
-                               stat=x["stat"], n=x["n"])
+                               stat=x["stat"], n=x["n"], v=2)
     games_espn = (ESPN_C or {}).get("games", {})
     for k, b in book.items():
         if b.get("kind") != "book" or "won" in b or "void" in b or not b.get("espnId"):
