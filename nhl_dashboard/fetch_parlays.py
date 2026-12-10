@@ -406,6 +406,66 @@ def settle_leg(l, nba_cache, cs2_cache, nhl):
     return None
 
 
+# 🏀 Dec 10: second ladder, paper only. NBA props the player cleared in all of his last 10 games (10/10), 60–92¢,
+# model edge 2+ pts after the fee. Backtest Nov 15–Dec 1: 84 legs, won 92% vs 83% needed; ladder $5 → $25 reached
+# the goal 6 of 14 tries (+$103). One bet at a time (a game lasts ~3 h); same-time tips: the biggest edge.
+NBA_LADDER = HERE / "cache" / "ladder_nba.json"
+NBA_LADDER_OUT = SITE / "ladder" / "data" / "ladder_nba.json"
+NL_START, NL_GOAL, NL_DUR = 5.0, 25.0, 180
+
+
+def nba_ladder(legs, nba_cache, now):
+    from datetime import timedelta
+    st = load(NBA_LADDER) or {}
+    for l in legs:
+        if l.get("sport") != "NBA" or l["kind"] != "safe" or l["t"] in st:
+            continue
+        h, n = (l.get("l10") or [0, 0])[:2]
+        if n < 10 or h < n or not 0.60 <= l["q"] <= 0.92 or l["edge"] < 0.02:
+            continue
+        st[l["t"]] = dict(label=l["label"], game=l["game"], start=l["start"], q=l["q"], p=l["p"], edge=l["edge"], url=l.get("url"),
+                          settle=l["settle"], at=now.isoformat(timespec="minutes"), status="open", won=None)
+    for t, x in st.items():
+        if x["status"] == "open" and x["start"][:16] <= now.isoformat()[:16]:
+            r = settle_leg(x, nba_cache, {}, None)
+            if r == "void":
+                x["status"] = "void"
+            elif r is not None:
+                x["status"], x["won"] = "settled", bool(r)
+    NBA_LADDER.parent.mkdir(parents=True, exist_ok=True)
+    NBA_LADDER.write_text(json.dumps(st, separators=(",", ":")))
+    T = lambda s: datetime.fromisoformat((s if ("Z" in s or "+" in s) else s + "Z").replace("Z", "+00:00"))
+    xs = sorted([dict(x, t=t) for t, x in st.items() if x["status"] != "void"], key=lambda x: (x["start"], -x["edge"]))
+    runs, cur, bank, free, pending = [], [], NL_START, None, None
+    for x in xs:
+        if free and T(x["start"]) < free:
+            continue
+        if x["status"] != "settled":
+            if T(x["start"]) <= now:
+                pending = dict(x, before=round(bank, 2))
+            break
+        free = T(x["start"]) + timedelta(minutes=NL_DUR)
+        before = bank
+        bank = bank / (x["q"] + fee(x["q"])) if x["won"] else 0.0
+        cur.append(dict(label=x["label"], game=x["game"], start=x["start"], ask=x["q"], won=x["won"], before=round(before, 2), after=round(bank, 2)))
+        if not x["won"] or bank >= NL_GOAL:
+            runs.append(dict(steps=cur, goal=bank >= NL_GOAL, wins=sum(1 for s_ in cur if s_["won"]), best=round(max([NL_START] + [s_["after"] for s_ in cur]), 2)))
+            cur, bank = [], NL_START
+    if pending:
+        free = T(pending["start"]) + timedelta(minutes=NL_DUR)
+    nxt = [dict(label=x["label"], game=x["game"], start=x["start"], ask=x["q"], p=x["p"], edge=x["edge"], url=x.get("url"))
+           for x in xs if x["status"] == "open" and T(x["start"]) > now and (not free or T(x["start"]) >= free)][:4]
+    sett = [x for x in xs if x["status"] == "settled"]
+    done = len(runs)
+    NBA_LADDER_OUT.parent.mkdir(parents=True, exist_ok=True)
+    NBA_LADDER_OUT.write_text(json.dumps(dict(
+        generatedAt=now.isoformat(timespec="seconds"), start=NL_START, goal=NL_GOAL, since="2026-12-10", paper=True,
+        legs=dict(n=len(sett), won=sum(1 for x in sett if x["won"]), need=round(sum(x["q"] + fee(x["q"]) for x in sett) / len(sett), 3) if sett else None),
+        summary=dict(attempts=done, goal=sum(1 for r in runs if r["goal"]), spent=done * NL_START, won=round(sum(r["best"] for r in runs if r["goal"]), 2)),
+        current=dict(bank=round(bank, 2), steps=cur, pending={k: pending[k] for k in ("label", "game", "start", "q", "before")} if pending else None),
+        next=nxt, runs=runs[::-1][:20]), separators=(",", ":")))
+
+
 def main():
     now = datetime.now(timezone.utc)
     t0 = time.time()
@@ -628,6 +688,10 @@ def main():
                                    seen=[{k: r.get(k) for k in ("kind", "target", "mult", "status", "won", "at", "last", "first", "day", "lr")} | {"legs": [l["label"] for l in r["legs"]]} for r in seen_out],
                                    started=[{k: r.get(k) for k in ("kind", "target", "mult", "price", "prob", "status", "won", "first", "lr")} | {"legs": r["legs"]} for r in started]),
                               separators=(",", ":")))
+    try:
+        nba_ladder(legs, nba_cache, now)
+    except Exception as e:  # noqa: BLE001
+        print(f"nba ladder failed: {e}", file=sys.stderr)
     print(f"OK {OUT} legs={len(legs)} cards={len(cards)} eligible events={len(elig)} track={track['all']} in {time.time() - t0:.0f}s", file=sys.stderr)
 
 
