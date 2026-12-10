@@ -34,6 +34,7 @@ const REC = { safe: "safe", starter: "starter", rebpra: "rebpra" };
 function picksOf(src, d) {
   const out = [];
   if (src.key === "nba") return out;   // NBA Analyst in paper mode since Dec 1 (-30%, beat the close 37%)
+  if (src.key === "cs2") return out;   // Dec 10: CS2 series-winner picks and underdogs stopped (live -20% / -26%)
   const add = (T, tag) => (T && T.recent ? T.recent : []).forEach((r) => {
     if (r.status !== "open" || !r.start || minsTo(r.start) <= 0 || r.ask == null) return;
     if (src.key === "esoccer" && !r.fire) return;   // eSoccer: only 🔥 (they won ~70%; the rest is close to break-even)
