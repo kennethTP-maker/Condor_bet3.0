@@ -71,6 +71,13 @@ jobs:
           SOCCER_PROPS_DAILY: "300"
         continue-on-error: true
 
+      - name: Soccer Analyst simulation (last 30 days, adds new matches each run)
+        run: cd nhl_dashboard && python soccer_backtest.py
+        timeout-minutes: 6
+        env:
+          BT_BUDGET: "240"
+        continue-on-error: true
+
       - name: Line shopping log (NBA, Underdog / PrizePicks / Novig / Polymarket / Kalshi / books)
         run: python nhl_dashboard/fetch_lines.py
         env:

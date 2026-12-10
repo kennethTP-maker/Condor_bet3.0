@@ -1,7 +1,7 @@
 /* Soccer Props Radar: every Kalshi soccer market (game props + player props) priced by one match model.
    Data from fetch_soccer.py (data/soccer.json). Paper test: the Record tab decides what is worth betting. */
 "use strict";
-const VIEWS = ["picks", "value", "games", "players", "record", "method"];
+const VIEWS = ["analyst", "picks", "value", "games", "players", "record", "method"];
 const GAME_GROUPS = ["Result", "Goals", "Team goals", "Handicap", "First team to score", "1st half", "2nd half", "Correct score", "Corners", "Team shots"];
 const PLAYER_GROUPS = ["Player goals", "Player other"];
 const $ = (s, el = document) => el.querySelector(s);
@@ -16,13 +16,16 @@ const dec = (x) => (x == null ? "–" : x.toFixed(2));
 const amer = (x) => (x == null ? "" : x >= 2 ? "+" + Math.round((x - 1) * 100) : "−" + Math.round(100 / (x - 1)));
 const bpLabel = (b) => b.stat === "first" ? `${b.player}: first goalscorer` : `${b.player}: ${b.n}+ ${STAT_N[b.stat] || b.stat}`;
 const fmtVol = (v) => (v >= 1000 ? Math.round(v / 100) / 10 + "k" : Math.round(v || 0));
-let D = null;
+let D = null, BT = null;
 const PROXY = "https://radar-live.kenneth-tp.workers.dev";   // Cloudflare Worker: read-only Kalshi proxy
 const LIVE_EVERY = 60e3, MAX_LIVE = 600;                      // refresh up to 600 markets of the next matches each minute
 const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
 let liveAt = null, liveTimer = null, openGid = null;
 const st = { league: "all", scope: "all", minEdge: 0.03, q: "" };
 
+async function loadBT() {
+  try { const r = await fetch("data/backtest.json?t=" + Date.now(), { cache: "no-store" }); BT = r.ok ? await r.json() : null; } catch (e) { BT = null; }
+}
 async function load() {
   const r = await fetch("data/soccer.json?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("no data");
@@ -55,6 +58,54 @@ function leagueChips() {
   return `<div class="sc-chips" role="group" aria-label="League">${["all", ...L].map((l) => `<button class="sc-chip" data-league="${l}" aria-pressed="${st.league === l}">${l === "all" ? "All leagues" : esc(D.leagues[l] || l)}</button>`).join("")}</div>`;
 }
 const banner = () => `<div class="panel" style="padding:10px 14px;font-size:13px;border-left:4px solid #7c3aed">🧪 <b>Paper test.</b> Edges come from a model that prices every prop from the same match. Nothing is a tip until the <a href="#record">Record</a> shows it wins over enough bets.</div>`;
+
+/* ---------- Analyst: the simulated record of each rule + today's card from the rule that did best */
+const STRAT_RULE = {
+  value: (x) => x.e != null && x.e >= 0.03,
+  strong: (x) => x.e != null && x.p >= 0.6 && x.e >= -0.035 && x.price <= 0.9,
+  fair: (x) => x.e != null && x.e >= -0.035,
+  all: (x) => x.e != null,
+};
+function spark(eq) {
+  if (!eq || eq.length < 2) return "";
+  const W = 220, H = 44, ys = eq.map((e) => e[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), r = hi - lo || 1;
+  const X = (i) => (i / (eq.length - 1)) * W, Y = (v) => H - ((v - lo) / r) * H;
+  const pts = eq.map((e, i) => `${X(i).toFixed(1)},${Y(e[1]).toFixed(1)}`).join(" ");
+  const up = ys[ys.length - 1] >= 0;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Running profit"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="3 3"/><polyline fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="2" points="${pts}"/></svg>`;
+}
+function bestRule() {   // the rule with the best ROI over at least 30 simulated bets; "strong" until then
+  if (!BT) return "strong";
+  const c = Object.entries(BT.strategies).filter(([, v]) => v.all.n >= 30).sort((a, b) => b[1].all.roi - a[1].all.roi);
+  return c.length && c[0][1].all.roi > 0 ? c[0][0] : "strong";
+}
+function viewAnalyst(app) {
+  if (!BT || !BT.matches) { app.innerHTML = `<div class="view"><div class="panel"><div class="empty">The simulation is being built (it adds matches on every update). Check back in an hour.</div></div></div>`; return; }
+  const rule = bestRule(), S = BT.strategies, R = S[rule];
+  const today = [];
+  games().filter((g) => !started(g) && g.lam).forEach((g) => gamePicks(g).forEach((x) => { if (STRAT_RULE[rule](x)) today.push({ g, ...x }); }));
+  today.sort((a, b) => b.e - a.e || b.p - a.p);
+  const roiTxt = (a) => (a.roi == null ? "–" : (a.roi >= 0 ? "+" : "") + (a.roi * 100).toFixed(1) + "%");
+  const row = (k, v) => `<tr style="cursor:default${k === rule ? ";background:var(--panel-2)" : ""}"><td class="l">${k === rule ? "🧠 " : ""}${esc(v.name)}</td><td>${v.all.n}</td><td>${v.all.n ? pct(v.all.won / v.all.n) : "–"}</td>
+    <td class="${(v.all.pnl ?? 0) >= 0 ? "pos" : "neg"}"><b>${v.all.n ? (v.all.pnl >= 0 ? "+" : "") + v.all.pnl.toFixed(2) : "–"}</b></td><td class="${(v.all.roi ?? 0) >= 0 ? "pos" : "neg"}">${v.all.n ? roiTxt(v.all) : "–"}</td><td>${spark(v.equity)}</td></tr>`;
+  const sub = (a) => (a && a.n ? `${a.won}/${a.n} · <span class="${a.pnl >= 0 ? "pos" : "neg"}">${roiTxt(a)}</span>` : "–");
+  app.innerHTML = `<div class="view">
+    <section class="panel"><div class="panel-h"><h2>🧠 The Analyst's picks today</h2><span class="sub">Rule: <b>${esc(R.name)}</b> — the rule with the best simulated ROI (30+ bets), "Strong" until there is enough data</span></div>
+      <div class="panel-b">${today.length ? today.slice(0, 12).map((x) => `<div data-gid="${esc(x.g.id)}" style="cursor:pointer;border-bottom:1px solid var(--line-soft);padding:4px 0">${pickLine(x)}<div class="dim" style="font-size:12px">${esc(x.g.home)} vs ${esc(x.g.away)} · ${esc(D.leagues[x.g.league] || x.g.league)} · ${tShort(x.g.start)}</div></div>`).join("")
+        : `<div class="empty">No pick passes the Analyst's rule right now.</div>`}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Simulation: last ${BT.days} days</h2><span class="sub">${BT.matches} matches (${new Date(BT.first).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(BT.last).toLocaleDateString("en-US", { month: "short", day: "numeric" })}) · Kalshi prices 1 h before kickoff, 1 contract per bet, fee included, graded by Kalshi · no look-ahead</span></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Rule</th><th>Bets</th><th>Won</th><th>P/L ($)</th><th>ROI</th><th>Running P/L</th></tr></thead><tbody>${Object.entries(S).map(([k, v]) => row(k, v)).join("")}</tbody></table></div>
+      <p class="dim" style="font-size:12.5px;margin-top:6px">P/L is in dollars for 1 contract (pays $1) per bet. Under ~200 bets, a few lucky or unlucky results swing the ROI a lot: treat it as a direction, not a promise.</p></div></section>
+    <section class="panel"><div class="panel-h"><h2>${esc(R.name)}: by market</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Split</th><th>Won / bets · ROI</th></tr></thead><tbody>
+      ${["ML", "Total", "BTTS"].map((t) => `<tr style="cursor:default"><td class="l">${t}</td><td>${sub(R.byType[t])}</td></tr>`).join("")}
+      <tr style="cursor:default"><td class="l">Anchored to Pinnacle</td><td>${sub(R.pinnacle)}</td></tr><tr style="cursor:default"><td class="l">Kalshi-fit only</td><td>${sub(R.kalshiOnly)}</td></tr>
+      ${Object.entries(R.byLeague).map(([lg, a]) => `<tr style="cursor:default"><td class="l">${esc(D.leagues[lg] || lg)}</td><td>${sub(a)}</td></tr>`).join("")}</tbody></table></div></div></section>
+    <section class="panel"><div class="panel-h"><h2>Is the model honest?</h2><span class="sub">When the model said X%, how often did the call win (all calls)</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Model said</th><th>Calls</th><th>Avg said</th><th>Won</th></tr></thead><tbody>
+      ${BT.calibration.filter((b) => b.n).map((b) => `<tr style="cursor:default"><td class="l">${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td><td>${b.n}</td><td>${pct(b.avgP)}</td><td><b>${pct(b.rate)}</b></td></tr>`).join("")}</tbody></table></div></div></section>
+    <section class="panel"><div class="panel-h"><h2>Simulated picks (${esc(R.name)})</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Paid</th><th>Ours</th><th>Result</th></tr></thead><tbody>
+      ${BT.list.filter((x) => STRAT_RULE[rule](x)).slice(0, 80).map((x) => `<tr style="cursor:default"><td class="l"><span class="dim" style="font-size:11px;font-weight:700">${x.type}</span> <b>${esc(x.text)}</b><br><span class="dim">${esc(x.game)} · ${esc(D.leagues[x.league] || x.league)} · ${tShort(x.ko)}</span></td><td>${cents(x.price)}</td><td>${pct(x.p)}</td><td>${x.won ? "✅" : "❌"} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${sgn(x.pnl)}</span></td></tr>`).join("")}
+      </tbody></table></div></div></section></div>`;
+}
 
 /* ---------- Picks: the model's call per match (ML, total, BTTS) + whether Kalshi's price is worth it */
 function sidePick(m, yes) {   // take YES or NO of a Kalshi market
@@ -313,9 +364,9 @@ function stampLive() {
 
 /* ---------- routing / boot */
 function route() {
-  let v = (location.hash || "#picks").slice(1); if (!VIEWS.includes(v)) v = "picks";
+  let v = (location.hash || "#analyst").slice(1); if (!VIEWS.includes(v)) v = "analyst";
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ picks: viewPicks, value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
+  ({ analyst: viewAnalyst, picks: viewPicks, value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
 }
 document.addEventListener("click", (e) => {
   if (e.target.closest("a")) return;
@@ -338,6 +389,7 @@ async function checkCodeVersion() {
 }
 async function boot() {
   try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
+  loadBT().then(() => { if (D && (location.hash || "#analyst") === "#analyst") route(); });
   try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">No soccer data yet: it is created on the next update.</div></div>`; return; }
   const stamp = () => `<span><span class="live-dot" aria-hidden="true"></span>Model <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b> · <span id="live-lbl"></span></span>`;
   $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button><span id="stamp">${stamp()}</span><button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
