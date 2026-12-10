@@ -1,7 +1,7 @@
 /* Soccer Props Radar: every Kalshi soccer market (game props + player props) priced by one match model.
    Data from fetch_soccer.py (data/soccer.json). Paper test: the Record tab decides what is worth betting. */
 "use strict";
-const VIEWS = ["value", "games", "players", "record", "method"];
+const VIEWS = ["picks", "value", "games", "players", "record", "method"];
 const GAME_GROUPS = ["Result", "Goals", "Team goals", "Handicap", "First team to score", "1st half", "2nd half", "Correct score", "Corners", "Team shots"];
 const PLAYER_GROUPS = ["Player goals", "Player other"];
 const $ = (s, el = document) => el.querySelector(s);
@@ -55,6 +55,59 @@ function leagueChips() {
   return `<div class="sc-chips" role="group" aria-label="League">${["all", ...L].map((l) => `<button class="sc-chip" data-league="${l}" aria-pressed="${st.league === l}">${l === "all" ? "All leagues" : esc(D.leagues[l] || l)}</button>`).join("")}</div>`;
 }
 const banner = () => `<div class="panel" style="padding:10px 14px;font-size:13px;border-left:4px solid #7c3aed">🧪 <b>Paper test.</b> Edges come from a model that prices every prop from the same match. Nothing is a tip until the <a href="#record">Record</a> shows it wins over enough bets.</div>`;
+
+/* ---------- Picks: the model's call per match (ML, total, BTTS) + whether Kalshi's price is worth it */
+function sidePick(m, yes) {   // take YES or NO of a Kalshi market
+  if (!m || m.p == null) return null;
+  const p = yes ? m.p : 1 - m.p, price = yes ? m.ask : m.bid != null ? 1 - m.bid : null;
+  if (price == null || price <= 0 || price >= 1) return { p, price: null, e: null };
+  return { p, price, e: p - price - kfee(price) };
+}
+function verdict(e) {
+  if (e == null) return ["–", "dim", ""];
+  if (e >= D.minEdge) return ["✅ Value", "pv-pos", "cheaper than our %"];
+  if (e >= -0.035) return ["👍 Fair price", "", "fair price: only the fee and spread against you, no edge"];
+  return ["❌ Overpriced", "pv-neg", "Kalshi charges more than it is worth"];
+}
+function gamePicks(g) {
+  const out = [], R = Object.fromEntries(g.mk.filter((m) => m.group === "Result" && m.kind === "win").map((m) => [m.side, m]));
+  // ML: the most likely result
+  const res = ["H", "T", "A"].filter((s) => R[s] && R[s].p != null).sort((a, b) => R[b].p - R[a].p);
+  if (res.length) {
+    const s = res[0], m = R[s], sp = sidePick(m, true);
+    out.push({ type: "ML", text: s === "T" ? "Draw" : `${s === "H" ? g.home : g.away} to win`, m, ...sp });
+  }
+  // Total goals: the 2.5 line (closest line to 2.5 when missing)
+  const tots = g.mk.filter((m) => m.group === "Goals" && m.kind === "total" && m.p != null).sort((a, b) => Math.abs(a.line - 2.5) - Math.abs(b.line - 2.5));
+  if (tots.length) {
+    const m = tots[0], over = m.p >= 0.5, sp = sidePick(m, over);
+    out.push({ type: "Total", text: `${over ? "Over" : "Under"} ${m.line} goals`, m, ...sp });
+  }
+  const bt = g.mk.find((m) => m.group === "Goals" && m.kind === "btts" && m.p != null);
+  if (bt) { const yes = bt.p >= 0.5, sp = sidePick(bt, yes); out.push({ type: "BTTS", text: `Both teams score: ${yes ? "YES" : "NO"}`, m: bt, ...sp }); }
+  return out;
+}
+function pickLine(x, compact) {
+  const [v, cls, why] = verdict(x.e);
+  return `<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13.5px;padding:3px 0">
+    <span><span class="dim" style="font-size:11px;font-weight:700;letter-spacing:.4px">${x.type}</span> <b>${esc(x.text)}</b> <span class="dim">${pct(x.p)}${x.p < 0.5 ? " (lean)" : ""}</span></span>
+    <span style="white-space:nowrap">${x.price != null ? kLink(x.m, cents(x.price)) : "–"} <span class="${cls}" title="${esc(why)}" style="font-size:12px;font-weight:700">${compact ? v.split(" ")[0] : v}</span></span></div>`;
+}
+function viewPicks(app) {
+  const G = games().filter((g) => !started(g) && g.lam);
+  const all = [];
+  G.forEach((g) => gamePicks(g).forEach((x) => all.push({ g, ...x })));
+  const strong = all.filter((x) => x.e != null && x.e >= -0.035 && x.p >= 0.6 && x.price <= 0.9).sort((a, b) => (b.e >= D.minEdge) - (a.e >= D.minEdge) || b.p - a.p).slice(0, 15);
+  app.innerHTML = `<div class="view">${leagueChips()}
+    <section class="panel"><div class="panel-h"><h2>⭐ Strongest picks today</h2><span class="sub">The model's most likely calls (60%+) where Kalshi's price is fair or better · ✅ Value = cheaper than our % · 👍 = fair price, no edge</span></div>
+      <div class="panel-b">${strong.length ? strong.map((x) => `<div data-gid="${esc(x.g.id)}" style="cursor:pointer;border-bottom:1px solid var(--line-soft);padding:4px 0">${pickLine(x)}<div class="dim" style="font-size:12px">${esc(x.g.home)} vs ${esc(x.g.away)} · ${esc(D.leagues[x.g.league] || x.g.league)} · ${tShort(x.g.start)}</div></div>`).join("")
+        : `<div class="empty">No call above 60% at a fair price right now.</div>`}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Every match</h2><span class="sub">Our call for the result, goals and both-teams-to-score · tap for every market</span></div>
+      <div class="panel-b"><div class="sc-cards">${G.map((g) => `<div class="panel sc-card" data-gid="${esc(g.id)}" style="padding:10px 12px;margin:0">
+        <div style="font-weight:700">${esc(g.home)} vs ${esc(g.away)}</div><div class="dim" style="font-size:12px;margin-bottom:4px">${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)} · xG ${g.lam[0].toFixed(1)}–${g.lam[1].toFixed(1)} ${anchorTag(g)}</div>
+        ${gamePicks(g).map((x) => pickLine(x, true)).join("")}</div>`).join("") || `<div class="empty">No matches before kickoff.</div>`}</div></div></section>
+    <p class="dim" style="font-size:12px">A pick is what the model thinks is most likely; it is worth betting only when the price is ✅ or 👍. Kalshi's prices for these markets are usually fair, so most picks are 👍: likely, but with no edge. Paper test: see Record.</p></div>`;
+}
 
 /* ---------- Value */
 function allEdges() {
@@ -114,6 +167,7 @@ function viewGames(app) {
     return `<section class="panel sc-card" data-gid="${esc(g.id)}"><div class="panel-h"><h2 style="font-size:16px">${esc(g.home)} vs ${esc(g.away)}</h2><span class="sub">${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""} ${anchorTag(g)}</span></div>
       <div class="panel-b">${oneX2(g)}
         <div style="font-size:12.5px" class="dim">${g.lam ? `Expected goals <b>${g.lam[0].toFixed(2)}</b> – <b>${g.lam[1].toFixed(2)}</b> · ` : ""}${g.mk.length - np} game props · ${np} player props</div>
+        ${!started(g) && g.lam ? `<div style="margin-top:6px">${gamePicks(g).map((x) => pickLine(x, true)).join("")}</div>` : ""}
         ${top.length ? `<div style="margin-top:8px;font-size:13px;display:grid;gap:3px">${top.map((x) => `<div>💡 ${esc(x.m.label)} <span class="${x.side === "YES" ? "sc-yes" : "sc-no"}">${x.side}</span> ${cents(x.price)} · <span class="pv-pos"><b>${sgn(x.e)}</b></span></div>`).join("")}</div>` : ""}</div></section>`;
   }).join("")}</div>` : `<div class="panel"><div class="empty">No soccer markets open on Kalshi for this league.</div></div>`}</div>`;
 }
@@ -259,9 +313,9 @@ function stampLive() {
 
 /* ---------- routing / boot */
 function route() {
-  let v = (location.hash || "#value").slice(1); if (!VIEWS.includes(v)) v = "value";
+  let v = (location.hash || "#picks").slice(1); if (!VIEWS.includes(v)) v = "picks";
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
+  ({ picks: viewPicks, value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
 }
 document.addEventListener("click", (e) => {
   if (e.target.closest("a")) return;
