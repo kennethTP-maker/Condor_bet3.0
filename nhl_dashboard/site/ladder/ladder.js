@@ -14,10 +14,12 @@ const tShort = (iso) => new Date(ms(iso)).toLocaleString("en-US", { weekday: "sh
 const dShort = (iso) => new Date(ms(iso)).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 let D = null, LP = {};
 
+let NB = null;   // 🏀 NBA paper ladder (fetch_parlays.py)
 async function load() {
   const r = await fetch("data/ladder.json?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("no data");
   D = await r.json();
+  try { const n = await fetch("data/ladder_nba.json?t=" + Date.now(), { cache: "no-store" }); if (n.ok) NB = await n.json(); } catch (e) { /* optional */ }
   await Promise.all([live(), loadCoach()]);
 }
 async function live() {   // Kalshi's live price for the next pick
@@ -40,6 +42,29 @@ const stepRow = (s, i) => `<tr style="cursor:default"><td class="l">${s.won === 
   <td>${Math.round(s.ask * 100)}¢<br><span class="dim" style="font-size:11px">${s.live === false ? "Analyst's price" : s.live ? "live price" : ""}</span></td><td><b>${usd(s.before)}</b>${s.after != null ? `<br><span class="${s.won ? "pos" : "neg"}">→ ${usd(s.after)}</span>` : ""}</td></tr>`;
 const steps = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Entered</th><th>Bank</th></tr></thead><tbody>${v.map(stepRow).join("")}</tbody></table></div>`;
 
+function nbaPanel() {
+  if (!NB) return "";
+  const C = NB.current, S = NB.summary, L = NB.legs, nx = (NB.next || [])[0];
+  const f = Math.max(0, Math.min(1, Math.log(Math.max(C.bank, NB.start) / NB.start) / Math.log(NB.goal / NB.start)));
+  const row = (s, i) => `<tr style="cursor:default"><td class="l">${s.won ? "✅" : "❌"} <b>Step ${i + 1}: ${esc(s.label)}</b><br><span class="dim">${esc(s.game)} · ${tShort(s.start)}</span></td><td>${Math.round(s.ask * 100)}¢</td><td><b>${usd(s.before)}</b><br><span class="${s.won ? "pos" : "neg"}">→ ${usd(s.after)}</span></td></tr>`;
+  let next;
+  if (C.pending) next = `<p style="font-size:14px">⏳ <b>Playing now:</b> ${esc(C.pending.label)} (${esc(C.pending.game)}) with ${usd(C.pending.before)}.</p>`;
+  else if (nx) next = `<article class="pickc"><div class="nm">Step ${C.steps.length + 1}: the whole ${usd(C.bank)} (paper)</div>
+      <div style="font-size:16px;margin:6px 0">🏀 <b>${esc(nx.label)}</b></div>
+      <div class="dim" style="font-size:12.5px">${esc(nx.game)} · ${tShort(nx.start)} · 10/10 last games · our model ${Math.round(nx.p * 100)}% · edge +${Math.round(nx.edge * 100)}</div>
+      <div style="font-size:13.5px;margin-top:6px">Price seen <a href="${esc(nx.url || "#")}" target="_blank" rel="noopener"><b>${Math.round(nx.ask * 100)}¢</b></a></div></article>
+      ${NB.next.length > 1 ? `<div class="dim" style="font-size:12.5px">Other candidates: ${NB.next.slice(1).map((x) => `${esc(x.label)} (${tShort(x.start)}, ${Math.round(x.ask * 100)}¢)`).join(" · ")}</div>` : ""}`;
+  else next = `<div class="empty">No NBA prop fits the rule yet: they appear when tonight's Kalshi props are priced.</div>`;
+  return `<section class="panel" style="border-left:4px solid #d9a400"><div class="panel-h"><h2>🏀 NBA ladder · ${usd(C.bank)}</h2><span class="sub">📝 Paper only, do not bet yet · goal ${usd(NB.goal)} · since ${dShort(NB.since)}</span></div>
+    <div class="panel-b" style="display:grid;gap:10px">
+      <div style="height:12px;border-radius:6px;background:#8883;overflow:hidden"><div style="height:100%;width:${Math.round(f * 100)}%;background:#d9a400"></div></div>
+      <div class="dim" style="display:flex;justify-content:space-between;font-size:12px;margin-top:-6px"><span>${usd(NB.start)}</span><span>${usd(NB.goal)}</span></div>
+      ${next}
+      ${C.steps.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><tbody>${C.steps.map(row).join("")}</tbody></table></div>` : ""}
+      <div style="font-size:13px"><b>Paper record:</b> ${S.attempts} ladders finished · ${S.goal} reached ${usd(NB.goal)} · ${usd(S.spent)} → <b class="${S.won >= S.spent ? "pos" : "neg"}">${usd(S.won)}</b>${L.n ? ` · steps won ${L.won}/${L.n} (${Math.round((100 * L.won) / L.n)}%, needs ${Math.round(L.need * 100)}%)` : ""}</div>
+      <div class="dim" style="font-size:12.5px">Rule: NBA props the player cleared in all of his last 10 games, at 60–92¢, with our model 2+ pts above the price after the fee. One step at a time (a game ~3 h). Backtest Nov 15 – Dec 1: steps won 92% (83% needed), $5 → $25 reached 6 of 14 tries (+$103). Small sample: tracked on paper until the Dec 22 review.</div>
+    </div></section>`;
+}
 function viewLadder(app) {
   const C = D.current, S = D.summary, n = C.steps.length, nx = (D.next || []).find((x) => !x.coach);
   const cs = (D.next || []).filter((x) => x.coach && (!nx || ms(x.start) < ms(nx.start)));
@@ -58,6 +83,7 @@ function viewLadder(app) {
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>🪜 Current ladder: ${usd(C.bank)}</h2><span class="sub">${n ? `${n} win${n > 1 ? "s" : ""} in a row since the last restart` : "Starting from " + usd(D.start)} · goal ${usd(D.goal)}</span></div>
       <div class="panel-b" style="display:grid;gap:10px">${bar(C.bank)}${next}${n ? steps(C.steps) : ""}</div></section>
+    ${nbaPanel()}
     <section class="panel"><div class="panel-h"><h2>How far it got (simulated since ${dShort(D.since)})</h2><span class="sub">Every settled pick replayed at Kalshi's live price when the app showed it</span></div>
       <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><tbody>
         <tr><td class="l">Ladders started</td><td><b>${S.attempts + 1}</b> <span class="dim">(${S.attempts} finished + this one)</span></td></tr>
