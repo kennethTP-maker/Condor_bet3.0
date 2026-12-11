@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""
+Totals Desk: Kalshi over/under (points, goals, games) of every sport, filtered by the price bands that made money in the
+study of ~12,000 settled Kalshi totals (Sep 15 – Dec 11, 2026; real pre-game prices, fee included, one bet per team/game).
+
+Lanes:
+  main  — bettable: the one rule that was positive in every month (NFL team total OVER at 40–60¢).
+  paper — tracked with a paper record before real money: promising mid-price rules, "almost sure" bands, lottos.
+  avoid — bands that lost clearly; shown as a warning only.
+Each run lists the open markets that fall in a rule's band (one per game / team, the line closest to the band's middle),
+stores them once (first price seen) in cache/totals_picks.json and settles them from Kalshi's result.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).parent
+OUT = HERE / "site" / "totals" / "data" / "totals.json"
+BOOK = HERE / "cache" / "totals_picks.json"
+KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
+HDR = json.loads(os.environ.get("KALSHI_HDR", "{}"))
+MAX_SPREAD = 0.06
+START_BEFORE_OCC = 3.0   # Kalshi's occurrence time is about the end of the game: start ≈ occurrence − 3 h
+ENTER_BEFORE = 0.5       # enter at least 30 min before the start
+
+RULES = [
+    dict(id="nflteam_over", lane="main", series="KXNFLTEAMTOTAL", side="yes", lo=0.40, hi=0.60, sport="🏈 NFL",
+         name="NFL team total · OVER at 40–60¢",
+         ev="Study: 100 of 172 team-games won (58%), +10.9%, positive in Oct, Nov and Dec (50–60¢ alone: +14.5%). Unders lost 17%."),
+    dict(id="nfltot_over", lane="paper", group="mid", series="KXNFLTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏈 NFL",
+         name="NFL game total · OVER at 50–60¢", ev="Study: 58 of 99 games, +6.5% (Oct +, Nov +, Dec flat)."),
+    dict(id="nba1h_under", lane="paper", group="mid", series="KXNBA1HTOTAL", side="no", lo=0.40, hi=0.60, sport="🏀 NBA",
+         name="NBA 1st half · UNDER at 40–60¢", ev="Study: 72 of 129 games, +6.8%, positive every month."),
+    dict(id="cbb_over", lane="paper", group="mid", series="KXNCAAMBTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏀 College",
+         name="College basketball total · OVER at 50–60¢", ev="Study: 58 of 92 games, +11.4% (Nov +, Dec +). Unders lost 17%."),
+    dict(id="cfb_over", lane="paper", group="mid", series="KXNCAAFTOTAL", side="yes", lo=0.30, hi=0.40, sport="🏈 College",
+         name="College football total · OVER at 30–40¢", ev="Study: 35 of 76, +25% (both halves +)."),
+    dict(id="nhlteam_safe", lane="paper", group="safe", series="KXNHLTEAMTOTAL", side="any", lo=0.92, hi=0.98, sport="🏒 NHL",
+         name="NHL team total · almost sure (92–98¢)", ev="Study: 51 of 52 won (98%), +4.1%."),
+    dict(id="nba1h_safe", lane="paper", group="safe", series="KXNBA1HTOTAL", side="any", lo=0.85, hi=0.92, sport="🏀 NBA",
+         name="NBA 1st half · almost sure (85–92¢)", ev="Study: 76 of 83 games (92%), +2.9%."),
+    dict(id="atp_safe", lane="paper", group="safe", series="KXATPGTOTAL", side="any", lo=0.85, hi=0.92, sport="🎾 ATP",
+         name="Tennis ATP games · almost sure (85–92¢)", ev="Study: 60 of 66 (91%), +2.1%."),
+    dict(id="nbatot_lotto", lane="paper", group="lotto", series="KXNBATOTAL", side="any", lo=0.02, hi=0.10, sport="🏀 NBA",
+         name="NBA game total · lotto (2–10¢)", ev="Study: 8 of 71 games hit, +40%. Few hits: could be luck."),
+    dict(id="nflteam_lotto", lane="paper", group="lotto", series="KXNFLTEAMTOTAL", side="any", lo=0.10, hi=0.20, sport="🏈 NFL",
+         name="NFL team total · lotto (10–20¢)", ev="Study: 16 of 83 hit, +37%. Few hits: could be luck."),
+]
+AVOID = [
+    ("🏈 NFL unders (game and team) at 40–60¢", "−12% to −18%"),
+    ("🏀 College basketball unders at 40–60¢", "−17%"),
+    ("🏀 College basketball 'almost sure' 92–98¢", "won 84%, −12%"),
+    ("🏀 NBA game total OVER at 40–50¢", "−22%"),
+    ("🏒 NHL 1st period UNDER at 40–60¢", "−12%"),
+    ("⚽ Soccer game total OVER at 40–60¢", "−13%"),
+    ("🎾 Tennis WTA 'almost sure' 85–98¢", "won 78–84%, −12%"),
+    ("🏈 NFL team total 'almost sure' 85–92¢", "won 77%, −13%"),
+    ("🏈 NFL team total lottos 2–10¢", "2 of 193 hit, −67%"),
+]
+
+
+def fee(p):
+    return math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100
+
+
+def get(path, **q):
+    url = f"{KALSHI}/{path}" + ("?" + urllib.parse.urlencode(q) if q else "")
+    for i in range(4):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "radar-totals/1.0", "Accept": "application/json", **HDR})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode())
+        except Exception as e:  # noqa: BLE001
+            if i == 3:
+                print(f"kalshi {path}: {e}", file=sys.stderr)
+                return {}
+            time.sleep(2 * (i + 1))
+
+
+def fnum(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def open_markets(series):
+    out, cur = [], None
+    for _ in range(20):
+        q = dict(series_ticker=series, status="open", limit=1000)
+        if cur:
+            q["cursor"] = cur
+        d = get("markets", **q)
+        out += d.get("markets", [])
+        cur = d.get("cursor")
+        if not cur or not d.get("markets"):
+            break
+    return out
+
+
+def iso(dt):
+    return dt.isoformat(timespec="minutes").replace("+00:00", "Z")
+
+
+def candidates(rule, mk, now):
+    """Open markets in the rule's band, one per game (or team), the line closest to the band's middle."""
+    best = {}
+    for m in mk:
+        occ = m.get("occurrence_datetime") or m.get("expected_expiration_time")
+        ask, bid = fnum(m.get("yes_ask_dollars")), fnum(m.get("yes_bid_dollars"))
+        if not occ or ask is None or bid is None or not 0 < bid < ask < 1 or ask - bid > MAX_SPREAD:
+            continue
+        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=START_BEFORE_OCC)
+        if now > start - timedelta(hours=ENTER_BEFORE):
+            continue
+        sides = [("yes", ask), ("no", round(1 - bid, 2))] if rule["side"] == "any" else [(rule["side"], ask if rule["side"] == "yes" else round(1 - bid, 2))]
+        team = m["ticker"].split("-")[-1].rstrip("0123456789") if "TEAM" in rule["series"] else ""
+        for side, price in sides:
+            if not rule["lo"] <= price < rule["hi"]:
+                continue
+            key = m["event_ticker"] + team
+            mid = (rule["lo"] + rule["hi"]) / 2
+            if key in best and abs(best[key]["price"] - mid) <= abs(price - mid):
+                continue
+            sub = m.get("yes_sub_title") or m.get("title") or m["ticker"]
+            label = sub if side == "yes" else (sub.replace("Over", "Under").replace("over", "under") if "ver" in sub else f"NO · {sub}")
+            best[key] = dict(rule=rule["id"], t=m["ticker"], ev=m["event_ticker"], side=side, price=price, label=label,
+                             title=m.get("title"), start=iso(start), enterBy=iso(start - timedelta(hours=ENTER_BEFORE)),
+                             vol=fnum(m.get("volume_fp") or m.get("volume")))
+    return sorted(best.values(), key=lambda x: x["start"])
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    try:
+        book = json.loads(BOOK.read_text())
+    except Exception:  # noqa: BLE001
+        book = {}
+    series = sorted({r["series"] for r in RULES})
+    mk, slug = {}, {}
+    for s in series:
+        mk[s] = open_markets(s)
+        t = (get(f"series/{s}").get("series") or {}).get("title") or "market"
+        slug[s] = re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "market"   # Kalshi page: /markets/<series>/<slug>/<event>
+        time.sleep(0.3)
+    picks = []
+    for r in RULES:
+        c = candidates(r, mk[r["series"]], now)
+        for x in c:
+            x["url"] = f"https://kalshi.com/markets/{r['series'].lower()}/{slug[r['series']]}/{x['ev'].lower()}"
+        picks += c
+        for x in c:   # paper record: first price seen
+            k = f"{r['id']}|{x['t']}|{x['side']}"
+            if k not in book:
+                book[k] = dict(x, first=iso(now))
+    # settle
+    n = 0
+    for k, b in book.items():
+        if "won" in b or now < datetime.fromisoformat(b["start"].replace("Z", "+00:00")) + timedelta(hours=3):
+            continue
+        if n >= 200:
+            break
+        n += 1
+        m = get(f"markets/{b['t']}").get("market") or {}
+        if m.get("result") in ("yes", "no"):
+            b["won"] = (m["result"] == "yes") == (b["side"] == "yes")
+            b["pnl"] = round((1 - b["price"] if b["won"] else -b["price"]) - fee(b["price"]), 4)
+        time.sleep(0.1)
+    cut = iso(now - timedelta(days=90))
+    book = {k: v for k, v in book.items() if v["start"] >= cut}
+    BOOK.parent.mkdir(parents=True, exist_ok=True)
+    BOOK.write_text(json.dumps(book, separators=(",", ":")))
+
+    def agg(xs):
+        d = [x for x in xs if "won" in x]
+        cost = sum(x["price"] + fee(x["price"]) for x in d)
+        return dict(n=len(d), won=sum(x["won"] for x in d), pnl=round(sum(x["pnl"] for x in d), 2),
+                    roi=round(sum(x["pnl"] for x in d) / cost, 4) if cost else None, open=len(xs) - len(d))
+    rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES}
+    recent = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"], reverse=True)[:120]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(dict(generatedAt=iso(now), rules=RULES, avoid=AVOID, picks=picks, record=rec, recent=recent,
+                                   study="~12,000 settled Kalshi totals, Sep 15 – Dec 11, 2026 · pre-game prices · fee included · one bet per team/game"),
+                              separators=(",", ":")))
+    print(f"OK totals: {len(picks)} open picks ({sum(1 for p in picks if p['rule'] == 'nflteam_over')} main) · "
+          f"{sum(len(v) for v in mk.values())} markets scanned · paper book {len(book)}, settled {n} checked", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
