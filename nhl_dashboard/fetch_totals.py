@@ -111,6 +111,12 @@ def iso(dt):
     return dt.isoformat(timespec="minutes").replace("+00:00", "Z")
 
 
+def game_of(event_ticker):
+    """'KXNBA1HTOTAL-26DEC11SASBOS' -> 'SAS @ BOS' (Kalshi puts the away team first)."""
+    code = re.sub(r"^\d{2}[A-Z]{3}\d{2}(\d{4})?", "", event_ticker.split("-", 1)[-1])
+    return f"{code[:len(code)//2]} @ {code[len(code)//2:]}" if code and len(code) % 2 == 0 else code
+
+
 def candidates(rule, mk, now):
     """Open markets in the rule's band, one per game (or team), the line closest to the band's middle."""
     best = {}
@@ -134,7 +140,7 @@ def candidates(rule, mk, now):
             sub = m.get("yes_sub_title") or m.get("title") or m["ticker"]
             label = sub if side == "yes" else (sub.replace("Over", "Under").replace("over", "under") if "ver" in sub else f"NO · {sub}")
             best[key] = dict(rule=rule["id"], t=m["ticker"], ev=m["event_ticker"], side=side, price=price, label=label,
-                             title=m.get("title"), start=iso(start), enterBy=iso(start - timedelta(hours=ENTER_BEFORE)),
+                             title=f"{game_of(m['event_ticker'])} · {m.get('title') or ''}".strip(" ·"), start=iso(start), enterBy=iso(start - timedelta(hours=ENTER_BEFORE)),
                              vol=fnum(m.get("volume_fp") or m.get("volume")))
     return sorted(best.values(), key=lambda x: x["start"])
 
