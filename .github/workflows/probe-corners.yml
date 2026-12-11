@@ -1,0 +1,15 @@
+name: probe corners books
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: cd nhl_dashboard && python soccer_corners_probe.py
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
