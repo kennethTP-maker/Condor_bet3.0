@@ -111,8 +111,8 @@ def corner_table(C):
         if not tc:
             continue
         (a, ca), (b, cb) = tc
-        T.setdefault(a, []).append((g["d"], ca, cb))
-        T.setdefault(b, []).append((g["d"], cb, ca))
+        T.setdefault(a, []).append((g["d"], ca, cb, g["lg"]))
+        T.setdefault(b, []).append((g["d"], cb, ca, g["lg"]))
         x = L.setdefault(g["lg"], [0, 0])
         x[0] += ca + cb
         x[1] += 1

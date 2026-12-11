@@ -114,7 +114,7 @@ BOOKS = {}     # sportsbook player-prop snapshots (soccer_books), set in main()
 BOOK_STAT = {"GOAL": "g", "ANYGOAL": "g", "FIRSTGOAL": "first", "SOT": "sot", "SHOT": "sh", "AST": "a"}
 ESPN_C = None
 BOOK_STAT_NAME = {"g": "goals", "sh": "shots", "sot": "shots on target", "a": "assists", "first": "first goal"}
-CORNER_MIN_EDGE, CORNER_PRICE = 0.04, (0.50, 0.95)   # corners paper rule (study Oct–Dec: 42 bets, 88% won, +35%)
+CORNER_MIN_EDGE, CORNER_PRICE = 0.04, (0.50, 0.95)   # corners rule (study Oct–Dec: 42 bets, 88% won, +35%; under 50¢ it was flat)
 CORNER_VAR, CORNER_K, CORNER_MIN_GP = 1.3, 5, 4     # variance = 1.3 × mean; form shrunk with 5 league-average matches
 CORNERS = None   # (team history, league averages) from soccer_stats.corner_table, set in main()
 BOOK_MIN_EV = 0.04   # paper bet at a sportsbook when the best price beats the books' consensus by 4 %
@@ -460,14 +460,19 @@ def parse(raw):
     return out
 
 
-def corner_team(name):
-    """ESPN team key for a Kalshi team name: exact name, else the single best fuzzy match."""
+CORNER_ALIAS = {"bilbao": "athletic club", "athletic bilbao": "athletic club"}
+
+
+def corner_team(name, league):
+    """ESPN team key for a Kalshi team name: exact name, else the single best fuzzy match among teams of that league."""
     T = CORNERS[0]
     n = norm(name)
-    for k in T:
+    n = CORNER_ALIAS.get(n, n)
+    pool = [k for k in T if league in ("UCL", "UEL") or any(x[3] == league for x in T[k])]
+    for k in pool:
         if norm(k) == n:
             return k
-    cand = [k for k in T if same_team(k, name)]
+    cand = [k for k in pool if same_team(k, n)]
     if len(cand) == 1:
         return cand[0]
     sc = sorted(((len(set(norm(k).split()) & set(n.split())), k) for k in cand), reverse=True)
@@ -479,7 +484,7 @@ def corner_lam(g):
     if not CORNERS:
         return None
     lc = CORNERS[1].get(g["league"])
-    hk, ak = corner_team(g["homeName"]), corner_team(g["awayName"])
+    hk, ak = corner_team(g["homeName"], g["league"]), corner_team(g["awayName"], g["league"])
     if not lc or not hk or not ak or hk == ak:
         return None
     day = g["start"][:10]
