@@ -18,8 +18,21 @@ function row(x) {
   return `<div class="tt-row"><span><b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${x.title && !x.title.startsWith(x.label) ? esc(x.title) + " · " : ""}starts ~${tShort(x.start)} · enter by ${tShort(x.enterBy)}</span></span>
     <span class="tt-r"><a href="${esc(x.url)}" target="_blank" rel="noopener"><b>${cents(x.price)}</b></a> <span class="dim">${x.side === "yes" ? "YES" : "NO"}</span><br><span class="dim" style="font-size:12px">pays ${pays(x.price)} · max ${cents(rule(x.rule).hi - 0.01)}</span></span></div>`;
 }
+function onePerGame(P) {
+  const score = (x) => (x.price >= 0.50 ? 1 : 0) + x.price;
+  const best = {};
+  P.forEach((x) => { if (!best[x.ev] || score(x) > score(best[x.ev])) best[x.ev] = x; });
+  return Object.values(best).sort((a, b) => a.start.localeCompare(b.start) || b.price - a.price);
+}
+function steps(n) {
+  return `<ol style="margin:4px 0 12px 18px;padding:0;font-size:13.5px;line-height:1.6">
+    <li>Pick your stake once (e.g. $5) and use <b>the same amount on every bet</b>.</li>
+    <li>Tap the price: it opens that game on Kalshi. Buy <b>YES</b> on the team's over shown here.</li>
+    <li>Pay <b>up to the max</b> (59¢). Above it, skip it or leave a limit order at the max.</li>
+    <li>Do it <b>before "enter by"</b> (30 min before kickoff). ${n} game${n === 1 ? "" : "s"} open now: one bet per game, already chosen.</li></ol>`;
+}
 function rulePanel(r, open) {
-  const P = D.picks.filter((x) => x.rule === r.id);
+  const P = r.lane === "main" ? onePerGame(D.picks.filter((x) => x.rule === r.id)) : D.picks.filter((x) => x.rule === r.id);
   return `<div style="margin-bottom:10px"><div style="font-weight:700;font-size:14px">${esc(r.sport)} · ${esc(r.name)}</div>
     <div class="tt-ev">${esc(r.ev)} · live: ${recTxt(D.record[r.id])}</div>
     ${P.length ? (open ? P.map(row).join("") : `<details><summary style="cursor:pointer;font-size:13px">${P.length} open now</summary>${P.map(row).join("")}</details>`) : `<div class="dim" style="font-size:12.5px">Nothing in this band right now.</div>`}</div>`;
@@ -27,8 +40,8 @@ function rulePanel(r, open) {
 function viewToday(app) {
   const main = D.rules.filter((r) => r.lane === "main"), paper = D.rules.filter((r) => r.lane === "paper");
   app.innerHTML = `<div class="view">
-    <section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🟢 Bet these</h2><span class="sub">The one band that won in every month of the study · same small stake on each · teams of the same game tend to win or lose together, so spread it over different games</span></div>
-      <div class="panel-b">${main.map((r) => rulePanel(r, true)).join("")}</div></section>
+    <section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🟢 Bet these</h2><span class="sub">The one band that won in every month of the study · same small stake on each · one team per game (both teams of a game win or lose together)</span></div>
+      <div class="panel-b">${steps(onePerGame(D.picks.filter((x) => x.rule === "nflteam_over")).length)}${main.map((r) => rulePanel(r, true)).join("")}</div></section>
     <section class="panel"><div class="panel-h"><h2>📝 Paper test · do not bet yet</h2><span class="sub">Promising bands tracked with a paper record (first price seen, 1 contract) · one moves to 🟢 when its live record holds over ~50 picks</span></div>
       <div class="panel-b">${Object.entries(GROUPS).map(([g, t]) => `<div class="tt-grp">${t}</div>${paper.filter((r) => r.group === g).map((r) => rulePanel(r, false)).join("")}`).join("")}</div></section>
     <section class="panel" style="border-left:4px solid var(--down)"><div class="panel-h"><h2>🚫 Avoid</h2><span class="sub">Bands that lost clearly in the study, even when they look safe</span></div>

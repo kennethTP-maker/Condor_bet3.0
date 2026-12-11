@@ -61,8 +61,9 @@ function picksOf(src, d) {
   const out = [];
   if (src.key === "nba") return out;   // NBA Analyst in paper mode since Dec 1 (-30%, beat the close 37%)
   if (src.key === "totals") {   // Totals Desk main lane: NFL team total overs at 40–60¢
-    (d.picks || []).forEach((x) => {
-      if (x.rule !== "nflteam_over" || minsTo(x.start) <= 0) return;
+    const best = {}, sc = (x) => (x.price >= 0.50 ? 1 : 0) + x.price;   // one team per game (both teams of a game move together)
+    (d.picks || []).forEach((x) => { if (x.rule === "nflteam_over" && minsTo(x.start) > 0 && (!best[x.ev] || sc(x) > sc(best[x.ev]))) best[x.ev] = x; });
+    Object.values(best).forEach((x) => {
       out.push({ src, r: { label: x.label, game: x.title, start: x.start, p: null, ask: x.price, market: "nflteam_over" }, link: x.url, edge: null, mult: 1 / (x.price + kfee(x.price)) });
     });
     return out;
