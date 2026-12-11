@@ -87,6 +87,16 @@ function cornerPicks() {
   }));
   return out.sort((a, b) => b.m.eYes - a.m.eYes);
 }
+function cornersAll() {   // every upcoming match with a Kalshi corners market: the model's view of each line
+  const G = games().filter((g) => !started(g) && g.mk.some((m) => m.kind === "corners" && !m.side)).sort((a, b) => a.start.localeCompare(b.start));
+  if (!G.length) return "";
+  const line = (m) => { const pick = m.eYes != null && m.eYes >= 0.04 && m.ask >= 0.5 && m.ask <= 0.95;
+    return `<span style="white-space:nowrap">${esc(m.label.replace(" corners", ""))} ${kLink(m, cents(m.ask))} <span class="dim">${m.p != null ? pct(m.p) : "–"}</span>${pick ? " ✅" : ""}</span>`; };
+  return `<section class="panel"><div class="panel-h"><h2>Every match with corners on Kalshi</h2><span class="sub">${G.length} matches · Kalshi opens corners only for the Premier League, La Liga and the Champions League, about 2–3 days before kickoff, so later matches appear as they open · each line: price, then our % (✅ = pick)</span></div>
+    <div class="panel-b">${G.map((g) => `<div data-gid="${esc(g.id)}" style="cursor:pointer;border-bottom:1px solid var(--line-soft);padding:5px 0">
+      <div style="font-size:13.5px"><b>${esc(g.home)} vs ${esc(g.away)}</b> <span class="dim">· ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.clam ? ` · expected ${(g.clam[0] + g.clam[1]).toFixed(1)} corners` : " · no corner history yet"}</span></div>
+      <div style="font-size:12.5px;display:flex;flex-wrap:wrap;gap:2px 12px">${g.mk.filter((m) => m.kind === "corners" && !m.side).sort((a, b) => a.line - b.line).map(line).join("")}</div></div>`).join("")}</div></section>`;
+}
 function cornersPanel() {
   const P = cornerPicks(), A = (D.record && D.record.corners) || { n: 0 };
   const rec = A.n ? `${A.won}/${A.n} won · <span class="${A.pnl >= 0 ? "pos" : "neg"}">${(A.roi >= 0 ? "+" : "") + (A.roi * 100).toFixed(1)}%</span>` : "no settled picks yet";
@@ -96,7 +106,8 @@ function cornersPanel() {
       <span style="white-space:nowrap">${kLink(m, cents(m.ask))} <span class="pv-pos" style="font-size:12px;font-weight:700">${sgn(m.eYes)}</span></span></div>
       <div class="dim" style="font-size:12px">${esc(g.home)} vs ${esc(g.away)} · ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.clam ? ` · expected corners ${g.clam[0].toFixed(1)}–${g.clam[1].toFixed(1)}` : ""}</div></div>`).join("")
       : `<div class="empty">No corners over clears +4¢ right now (Kalshi lists corners for the Premier League, La Liga and the Champions League).</div>`}
-      <p class="dim" style="font-size:12px;margin-top:6px">Small sample: the study had 42 bets, so the live record decides whether this keeps going. Only the over is bet: unders lost in the study.</p></div></section>`;
+      <p class="dim" style="font-size:12px;margin-top:6px">Small sample: the study had 42 bets, so the live record decides whether this keeps going. Only the over is bet: unders lost in the study.</p></div></section>
+    ${cornersAll()}`;
 }
 function viewAnalyst(app) {
   if (!BT || !BT.matches) { app.innerHTML = `<div class="view"><div class="panel"><div class="empty">The simulation is being built (it adds matches on every update). Check back in an hour.</div></div></div>`; return; }
