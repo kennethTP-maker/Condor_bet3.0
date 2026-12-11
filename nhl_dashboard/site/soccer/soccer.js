@@ -97,6 +97,27 @@ function cornersAll() {   // every upcoming match with a Kalshi corners market: 
       <div style="font-size:13.5px"><b>${esc(g.home)} vs ${esc(g.away)}</b> <span class="dim">· ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.clam ? ` · expected ${(g.clam[0] + g.clam[1]).toFixed(1)} corners` : " · no corner history yet"}</span></div>
       <div style="font-size:12.5px;display:flex;flex-wrap:wrap;gap:2px 12px">${g.mk.filter((m) => m.kind === "corners" && !m.side).sort((a, b) => a.line - b.line).map(line).join("")}</div></div>`).join("")}</div></section>`;
 }
+function cornerBooksPanel() {   // sportsbook corners: every league, not only the three Kalshi lists
+  const X = (D.cornerBooks || []).filter((x) => new Date(x.start).getTime() > Date.now());
+  if (!X.length) return "";
+  const bn = (k) => (D.bookNames && D.bookNames[k]) || k;
+  const evTxt = (e) => (e == null ? "–" : (e >= 0 ? "+" : "") + (e * 100).toFixed(1) + "%");
+  const P = X.filter((x) => x.pick).sort((a, b) => b.pick.ev - a.pick.ev);
+  const A = (D.record && D.record.cornerBooks) || { n: 0 };
+  const rec = A.n ? `${A.won}/${A.n} won · <span class="${A.pnl >= 0 ? "pos" : "neg"}">${(A.roi >= 0 ? "+" : "") + (A.roi * 100).toFixed(1)}%</span>` : "no settled bets yet";
+  const meta = (x) => `${esc(x.home)} vs ${esc(x.away)} · ${esc(D.leagues[x.league] || x.league)} · ${tShort(x.start)}${x.clam ? ` · expected ${(x.clam[0] + x.clam[1]).toFixed(1)} corners` : " · no corner history yet"}`;
+  return `<section class="panel" style="border-left:4px solid #0ea5e9"><div class="panel-h"><h2>🏦 Corners at the sportsbooks</h2><span class="sub">Every league (Kalshi only has 3) · best over price among DraftKings, FanDuel, BetMGM, BetRivers, Bovada, Fanatics, Caesars, Pinnacle, Paddy Power, ESPN Bet · pick = our corner model sees +${Math.round((D.cbMinEv || 0.05) * 100)}% EV at odds 1.05–2.00 · 📝 paper test ($1 per bet): ${rec}</span></div>
+    <div class="panel-b">${P.length ? P.map((x) => `<div style="border-bottom:1px solid var(--line-soft);padding:4px 0">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13.5px;padding:3px 0"><span><span class="dim" style="font-size:11px;font-weight:700">CORNERS</span> <b>Over ${x.pick.line}</b> <span class="dim">ours ${pct(x.pick.p)}${x.pick.pin != null ? ` · Pinnacle ${pct(x.pick.pin)}` : ""}</span></span>
+      <span style="white-space:nowrap"><b>${x.pick.price.toFixed(2)}</b> <span class="dim">${esc(bn(x.pick.book))}</span> <span class="pv-pos" style="font-size:12px;font-weight:700">${evTxt(x.pick.ev)}</span></span></div>
+      <div class="dim" style="font-size:12px">${meta(x)}</div></div>`).join("")
+      : `<div class="empty">No sportsbook corners line clears +${Math.round((D.cbMinEv || 0.05) * 100)}% right now.</div>`}
+      <p class="dim" style="font-size:12px;margin-top:6px">The rule was proven on Kalshi prices; sportsbooks keep a bigger margin, so this runs as a paper test first. Books are read about a day before kickoff and again in the last 3 h.</p>
+      <details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px">All ${X.length} matches with sportsbook corners</summary>
+      ${X.map((x) => `<div style="border-bottom:1px solid var(--line-soft);padding:5px 0"><div style="font-size:13px">${meta(x)}</div>
+        <div style="font-size:12.5px;display:flex;flex-wrap:wrap;gap:2px 12px">${x.lines.map((l) => `<span style="white-space:nowrap">${l.line} <b>${l.price.toFixed(2)}</b> <span class="dim">${l.p != null ? pct(l.p) : "–"}</span>${l.pick ? " ✅" : ""}</span>`).join("")}</div></div>`).join("")}
+      </details></div></section>`;
+}
 function cornersPanel() {
   const P = cornerPicks(), A = (D.record && D.record.corners) || { n: 0 };
   const rec = A.n ? `${A.won}/${A.n} won · <span class="${A.pnl >= 0 ? "pos" : "neg"}">${(A.roi >= 0 ? "+" : "") + (A.roi * 100).toFixed(1)}%</span>` : "no settled picks yet";
@@ -107,6 +128,7 @@ function cornersPanel() {
       <div class="dim" style="font-size:12px">${esc(g.home)} vs ${esc(g.away)} · ${esc(D.leagues[g.league] || g.league)} · ${tShort(g.start)}${g.clam ? ` · expected corners ${g.clam[0].toFixed(1)}–${g.clam[1].toFixed(1)}` : ""}</div></div>`).join("")
       : `<div class="empty">No corners over clears +4¢ right now (Kalshi lists corners for the Premier League, La Liga and the Champions League).</div>`}
       <p class="dim" style="font-size:12px;margin-top:6px">Small sample: the study had 42 bets, so the live record decides whether this keeps going. Only the over is bet: unders lost in the study.</p></div></section>
+    ${cornerBooksPanel()}
     ${cornersAll()}`;
 }
 function viewAnalyst(app) {
@@ -335,7 +357,7 @@ function viewRecord(app) {
   const head = `<thead><tr><th class="l">Group</th><th>Bets</th><th>Won</th><th>P/L ($1)</th><th>ROI</th><th>CLV</th></tr></thead>`;
   app.innerHTML = `<div class="view">${banner()}
     <section class="panel"><div class="panel-h"><h2>Paper record</h2><span class="sub">Every prop that cleared +${Math.round(D.minEdge * 100)}¢ before kickoff, bought at the ask once (1 contract = $1 payout) · ${R.open} still open</span></div>
-      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${aggRow("All picks", R.all)}${aggRow("Anchored to Pinnacle / books", R.pinnacle)}${aggRow("Kalshi-fit only", R.kalshiOnly)}${aggRow("🏦 Sportsbook player props ($1 per bet)", R.books)}${aggRow("🚩 Corners overs (+4¢)", R.corners)}</tbody></table></div>
+      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${aggRow("All picks", R.all)}${aggRow("Anchored to Pinnacle / books", R.pinnacle)}${aggRow("Kalshi-fit only", R.kalshiOnly)}${aggRow("🏦 Sportsbook player props ($1 per bet)", R.books)}${aggRow("🚩 Corners overs (+4¢)", R.corners)}${aggRow("🏦 Corners at the sportsbooks ($1 per bet)", R.cornerBooks)}</tbody></table></div>
       <p class="dim" style="font-size:12.5px;margin-top:8px">CLV = how the price moved from our entry to the last price before kickoff (positive = the market came our way; the best early sign of a real edge, long before the win rate means anything).</p></div></section>
     <section class="panel"><div class="panel-h"><h2>By market</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${Object.entries(R.byGroup).map(([k, a]) => aggRow(k, a)).join("") || aggRow("–", null)}</tbody></table></div></div></section>
     <section class="panel"><div class="panel-h"><h2>By league</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%">${head}<tbody>${Object.entries(R.byLeague).map(([k, a]) => aggRow(D.leagues[k] || k, a)).join("") || aggRow("–", null)}</tbody></table></div></div></section>
