@@ -24,6 +24,7 @@ Usage: python fetch_soccer.py            (live, Kalshi public API)
 """
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import os
@@ -33,6 +34,7 @@ import time
 import unicodedata
 
 import soccer_books as sb
+import soccer_corners_books as scb
 import soccer_stats as ss
 import urllib.parse
 import urllib.request
@@ -116,6 +118,7 @@ ESPN_C = None
 BOOK_STAT_NAME = {"g": "goals", "sh": "shots", "sot": "shots on target", "a": "assists", "first": "first goal"}
 CORNER_MIN_EDGE, CORNER_PRICE = 0.04, (0.50, 0.95)   # corners rule (study Oct–Dec: 42 bets, 88% won, +35%; under 50¢ it was flat)
 CORNER_VAR, CORNER_K, CORNER_MIN_GP = 1.3, 5, 4     # variance = 1.3 × mean; form shrunk with 5 league-average matches
+CB_MIN_EV, CB_PRICE = 0.05, (1.05, 2.0)   # sportsbook corners over: EV +5% on our model, decimal 1.05–2.00 (= 50–95¢)
 CORNERS = None   # (team history, league averages) from soccer_stats.corner_table, set in main()
 BOOK_MIN_EV = 0.04   # paper bet at a sportsbook when the best price beats the books' consensus by 4 %
 
@@ -460,13 +463,13 @@ def parse(raw):
     return out
 
 
-CORNER_ALIAS = {"bilbao": "athletic club", "athletic bilbao": "athletic club"}
+CORNER_ALIAS = {"bilbao": "athletic club", "athletic bilbao": "athletic club", "1 fc koln": "fc cologne", "fc koln": "fc cologne", "koln": "fc cologne", "inter milan": "internazionale", "inter": "internazionale"}
 
 
 def corner_team(name, league):
     """ESPN team key for a Kalshi team name: exact name, else the single best fuzzy match among teams of that league."""
     T = CORNERS[0]
-    n = norm(name)
+    n = " ".join(norm(name).split())
     n = CORNER_ALIAS.get(n, n)
     pool = [k for k in T if league in ("UCL", "UEL") or any(x[3] == league for x in T[k])]
     for k in pool:
@@ -475,8 +478,8 @@ def corner_team(name, league):
     cand = [k for k in pool if same_team(k, n)]
     if len(cand) == 1:
         return cand[0]
-    sc = sorted(((len(set(norm(k).split()) & set(n.split())), k) for k in cand), reverse=True)
-    return sc[0][1] if sc and (len(sc) == 1 or sc[0][0] > sc[1][0]) else None
+    sc = sorted(((difflib.SequenceMatcher(None, norm(k), n).ratio(), k) for k in pool), reverse=True)   # closest spelling
+    return sc[0][1] if sc and sc[0][0] >= 0.6 and (len(sc) == 1 or sc[0][0] - sc[1][0] >= 0.1) else None
 
 
 def corner_lam(g):
@@ -500,6 +503,55 @@ def corner_lam(g):
     if not h or not a:
         return None
     return h[0] * a[1] / half, a[0] * h[1] / half
+
+
+def p_corners(cl, line):
+    """P(total corners > line) for a book half line (9.5 -> 10+) or Kalshi n+ (ceil keeps both right)."""
+    L = cl[0] + cl[1]
+    return 0.5 * math.erfc((math.ceil(line) - 0.5 - L) / math.sqrt(2 * CORNER_VAR * L))
+
+
+def corner_books(CB, now):
+    """Every upcoming match with sportsbook corners: per half line the best over price, our %, Pinnacle's no-vig % and EV."""
+    out = []
+    for eid, rec in (CB or {}).get("ev", {}).items():
+        st = datetime.fromisoformat(rec["start"].replace("Z", "+00:00"))
+        snap = scb.latest(rec)
+        if st <= now or not snap or not snap["books"]:
+            continue
+        g = dict(league=rec["league"], homeName=rec["home"], awayName=rec["away"], start=rec["start"])
+        cl = corner_lam(g)
+        lines = []
+        allL = sorted({float(l) for b in snap["books"].values() for l in b if float(l) % 1 == 0.5})
+        for L in allL:
+            offers = [(bk, v[str(L)][0]) for bk, v in snap["books"].items() if str(L) in v and v[str(L)][0]]
+            if not offers:
+                continue
+            bk, price = max(offers, key=lambda x: x[1])
+            pin = (snap["books"].get("pinnacle") or {}).get(str(L))
+            pp = round((1 / pin[0]) / (1 / pin[0] + 1 / pin[1]), 4) if pin and pin[0] and pin[1] else None
+            p = round(p_corners(cl, L), 4) if cl else None
+            ev = round(p * price - 1, 4) if p is not None else None
+            ok = (ev is not None and ev >= CB_MIN_EV and CB_PRICE[0] <= price <= CB_PRICE[1]
+                  and (pp is None or abs(p - pp) <= MAX_GAP))
+            lines.append(dict(line=L, book=bk, price=price, nb=len(offers), p=p, pin=pp, ev=ev, pick=ok))
+        if lines:
+            best = max((x for x in lines if x["pick"]), key=lambda x: x["ev"], default=None)
+            out.append(dict(id=eid, league=rec["league"], home=rec["home"], away=rec["away"], start=rec["start"], at=snap["t"],
+                            clam=[round(cl[0], 2), round(cl[1], 2)] if cl else None, lines=lines, pick=best))
+    return sorted(out, key=lambda x: x["start"])
+
+
+def espn_corners(home, away, start):
+    """Total corners of a finished match from the ESPN cache (None until it is there)."""
+    day = datetime.fromisoformat(start.replace("Z", "+00:00")).date()
+    for G in (ESPN_C or {}).get("games", {}).values():
+        tc = G.get("tc")
+        if not tc or abs((datetime.fromisoformat(G["d"]).date() - day).days) > 1:
+            continue
+        if same_team(tc[0][0], home) and same_team(tc[1][0], away):
+            return tc[0][1] + tc[1][1]
+    return None
 
 
 def mid(m):
@@ -658,7 +710,7 @@ def price_game(g, now=None, offline=False):
 
 
 # ---------------------------------------------------------------- paper record
-def update_picks(games, now):
+def update_picks(games, now, cbooks=()):
     try:
         book = json.loads(PICKS.read_text())
     except Exception:  # noqa: BLE001
@@ -708,6 +760,26 @@ def update_picks(games, now):
                                game=f"{g['homeName']} vs {g['awayName']}", start=g["start"], first=now.isoformat(timespec="minutes"),
                                price=x["price"], cost=1, p=x["p"], edge=x["ev"], espnId=g.get("espnId"), player=x["player"],
                                stat=x["stat"], n=x["n"], v=2)
+    for x in cbooks:   # sportsbook corners: the best over per match, $1 per bet, graded with ESPN's box score
+        b = x["pick"]
+        if not b:
+            continue
+        k = f"cbook|{x['id']}"
+        if k not in book:
+            book[k] = dict(t=k, side="YES", kind="cbook", group="Corners (books)", league=x["league"], anchor="books",
+                           label=f"Over {b['line']:g} corners @ {scb.BOOK_NAME.get(b['book'], b['book'])}", line=b["line"],
+                           game=f"{x['home']} vs {x['away']}", home=x["home"], away=x["away"], start=x["start"],
+                           first=now.isoformat(timespec="minutes"), price=b["price"], cost=1, p=b["p"], pin=b["pin"], edge=b["ev"])
+    for k, b in book.items():
+        if b.get("kind") != "cbook" or "won" in b:
+            continue
+        if now < datetime.fromisoformat(b["start"].replace("Z", "+00:00")) + timedelta(hours=2):
+            continue
+        tot = espn_corners(b["home"], b["away"], b["start"])
+        if tot is None:
+            continue
+        b["won"], b["actual"] = tot > b["line"], tot
+        b["pnl"] = round(b["price"] - 1 if b["won"] else -1.0, 4)
     games_espn = (ESPN_C or {}).get("games", {})
     for k, b in book.items():
         if b.get("kind") != "book" or "won" in b or "void" in b or not b.get("espnId"):
@@ -724,7 +796,7 @@ def update_picks(games, now):
         b["pnl"] = round(b["price"] - 1 if b["won"] else -1.0, 4)
     # closing line (last price seen before kickoff) and results
     for k, b in book.items():
-        if b.get("kind") == "book":
+        if b.get("kind") in ("book", "cbook"):
             continue
         gm = by_t.get(b["t"])
         if not gm:
@@ -745,7 +817,7 @@ def update_picks(games, now):
 
 def record(book):
     done = [b for b in book.values() if "won" in b]
-    kal_done = [b for b in done if b.get("kind") not in ("book", "corners")]
+    kal_done = [b for b in done if b.get("kind") not in ("book", "corners", "cbook")]
 
     def agg(xs):
         if not xs:
@@ -764,7 +836,9 @@ def record(book):
         leagues.setdefault(x["league"], []).append(x)
     return dict(all=agg(kal_done), books=agg([x for x in done if x.get("kind") == "book"]),
                 corners=agg([x for x in done if x.get("kind") == "corners"]),
-                cornersOpen=[x for x in book.values() if x.get("kind") == "corners" and "won" not in x], byGroup={k: agg(v) for k, v in sorted(groups.items())},
+                cornersOpen=[x for x in book.values() if x.get("kind") == "corners" and "won" not in x],
+                cornerBooks=agg([x for x in done if x.get("kind") == "cbook"]),
+                cornerBooksList=sorted([x for x in done if x.get("kind") == "cbook"], key=lambda x: x["start"], reverse=True)[:40], byGroup={k: agg(v) for k, v in sorted(groups.items())},
                 byLeague={k: agg(v) for k, v in sorted(leagues.items())},
                 pinnacle=agg([x for x in kal_done if x.get("anchor") not in (None, "kalshi")]),
                 kalshiOnly=agg([x for x in kal_done if x.get("anchor") == "kalshi"]),
@@ -817,10 +891,16 @@ def main():
         print(f"books failed: {e}", file=sys.stderr)
         BOOKS = sb.load()
     games = [price_game(g, now, offline) for g in parsed]
+    try:
+        CB = scb.load() if offline else scb.snapshot({k: v[1] for k, v in LEAGUES.items()})
+        cbooks = corner_books(CB, now)
+    except Exception as e:  # noqa: BLE001
+        print(f"corner books failed: {e}", file=sys.stderr)
+        cbooks = []
     if not offline:
         cut = (now - timedelta(days=5)).isoformat()
         LAMS.write_text(json.dumps({k: v for k, v in FROZEN.items() if v["start"] >= cut}, separators=(",", ":")))
-    book = update_picks(games, now) if not offline else (json.loads(PICKS.read_text()) if PICKS.exists() else {})
+    book = update_picks(games, now, cbooks) if not offline else (json.loads(PICKS.read_text()) if PICKS.exists() else {})
     upcoming = []
     for g in sorted(games, key=lambda g: (g["live"], g["start"])):
         st = datetime.fromisoformat(g["start"].replace("Z", "+00:00"))
@@ -844,7 +924,7 @@ def main():
                              mk=mk))
     out = dict(generatedAt=now.isoformat(timespec="seconds"), minEdge=MIN_EDGE, maxSpread=MAX_SPREAD, maxGap=MAX_GAP,
                leagues={k: v[0] for k, v in LEAGUES.items()}, games=upcoming, record=record(book),
-               slugs=slugs, bookNames=sb.BOOK_NAME, bookMinEv=BOOK_MIN_EV)   # Kalshi page: kalshi.com/markets/<series>/<slug>/<event>
+               slugs=slugs, bookNames=scb.BOOK_NAME, cornerBooks=cbooks, cbMinEv=CB_MIN_EV, bookMinEv=BOOK_MIN_EV)   # Kalshi page: kalshi.com/markets/<series>/<slug>/<event>
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     nm = sum(len(g["mk"]) for g in upcoming)
