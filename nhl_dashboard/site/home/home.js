@@ -44,6 +44,7 @@ async function boot() {
       { name: "Alert Picks", href: "../alerts/", icon: "📲", bg: "#0aac2322", badge: ["b-edge", "EDGE"], desc: "The bot's picks with the live price. Your phone gets an alert when one is ready.",
         live: `⚽ ${esF.length} eSoccer 🔥 in the next 2 h · 🏀 ${ebF.length} eBasketball 🔥 in 3 h` },
       { name: "Best Bets", href: "../best/", icon: "⭐", bg: "#f2a60022", desc: "Only the picks that follow the bot rules, with results (✅ Results tab)." },
+      { name: "Totals Desk", href: "../totals/", icon: "📊", bg: "#b4530922", badge: ["b-edge", "NEW"], desc: "Overs/unders of every sport, only in the price bands that won: 🟢 NFL team overs 40–60¢, plus almost-sure and lotto bands on paper." },
       { name: "Ladder Challenge", href: "../ladder/", icon: "🪜", bg: "#15803d22", desc: "$5 → $100, the whole bank on one safe pick at a time.",
         live: C ? `Bank now <b>${usd(C.bank)}</b> · ${C.steps.length} win${C.steps.length === 1 ? "" : "s"} in a row · ${lad.summary.goal} of ${lad.summary.attempts} ladders reached $100` : "" },
     ]],

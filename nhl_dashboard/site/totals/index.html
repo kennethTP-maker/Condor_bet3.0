@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Totals Desk</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Totals">
+<meta name="theme-color" content="#b45309">
+<meta name="description" content="Kalshi over/under markets of every sport, filtered by the price bands that made money in a study of 12,000 settled totals.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  .tt-row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; }
+  .tt-row:last-child { border-bottom: 0; }
+  .tt-r { white-space: nowrap; text-align: right; }
+  .tt-ev { font-size: 12px; color: var(--fg-3); margin: 2px 0 8px; }
+  .tt-grp { font-family: var(--f-display); text-transform: uppercase; letter-spacing: 1px; font-size: 13px; color: var(--fg-3); margin: 14px 0 4px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">📊</div>
+        <div><h1>Totals Desk</h1><small id="sub-lbl">Overs / unders of every sport · only the price bands that won</small></div>
+      </div>
+      <div class="meta" id="meta"><span>Loading data…</span></div>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a class="tab" href="#today">Today</a>
+      <a class="tab" href="#record">Record</a>
+      <a class="tab" href="#how">How it works</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><div class="loading">Loading totals…</div></main>
+<script src="totals.js"></script>
+</body>
+</html>

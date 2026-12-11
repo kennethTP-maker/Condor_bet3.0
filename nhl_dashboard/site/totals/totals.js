@@ -1,0 +1,66 @@
+/* Totals Desk: Kalshi over/under markets filtered by the price bands that made money in the totals study. */
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cents = (x) => (x == null ? "–" : Math.round(x * 100) + "¢");
+const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
+const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+const VIEWS = ["today", "record", "how"];
+const GROUPS = { mid: "Mid prices (40–60¢ and similar)", safe: "✅ Almost sure (85–98¢)", lotto: "🎟️ Lottos (2–20¢) · $1 tickets only" };
+let D = null;
+const rule = (id) => D.rules.find((r) => r.id === id);
+const pays = (p) => (1 / (p + kfee(p))).toFixed(2) + "x";
+function recTxt(a) {
+  if (!a || !a.n) return `no settled picks yet${a && a.open ? ` · ${a.open} open` : ""}`;
+  return `${a.won} of ${a.n} won · <span class="${a.pnl >= 0 ? "pos" : "neg"}">${a.roi >= 0 ? "+" : ""}${(a.roi * 100).toFixed(1)}%</span>${a.open ? ` · ${a.open} open` : ""}`;
+}
+function row(x) {
+  return `<div class="tt-row"><span><b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${x.title && !x.title.startsWith(x.label) ? esc(x.title) + " · " : ""}starts ~${tShort(x.start)} · enter by ${tShort(x.enterBy)}</span></span>
+    <span class="tt-r"><a href="${esc(x.url)}" target="_blank" rel="noopener"><b>${cents(x.price)}</b></a> <span class="dim">${x.side === "yes" ? "YES" : "NO"}</span><br><span class="dim" style="font-size:12px">pays ${pays(x.price)} · max ${cents(rule(x.rule).hi - 0.01)}</span></span></div>`;
+}
+function rulePanel(r, open) {
+  const P = D.picks.filter((x) => x.rule === r.id);
+  return `<div style="margin-bottom:10px"><div style="font-weight:700;font-size:14px">${esc(r.sport)} · ${esc(r.name)}</div>
+    <div class="tt-ev">${esc(r.ev)} · live: ${recTxt(D.record[r.id])}</div>
+    ${P.length ? (open ? P.map(row).join("") : `<details><summary style="cursor:pointer;font-size:13px">${P.length} open now</summary>${P.map(row).join("")}</details>`) : `<div class="dim" style="font-size:12.5px">Nothing in this band right now.</div>`}</div>`;
+}
+function viewToday(app) {
+  const main = D.rules.filter((r) => r.lane === "main"), paper = D.rules.filter((r) => r.lane === "paper");
+  app.innerHTML = `<div class="view">
+    <section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🟢 Bet these</h2><span class="sub">The one band that won in every month of the study · same small stake on each · teams of the same game tend to win or lose together, so spread it over different games</span></div>
+      <div class="panel-b">${main.map((r) => rulePanel(r, true)).join("")}</div></section>
+    <section class="panel"><div class="panel-h"><h2>📝 Paper test · do not bet yet</h2><span class="sub">Promising bands tracked with a paper record (first price seen, 1 contract) · one moves to 🟢 when its live record holds over ~50 picks</span></div>
+      <div class="panel-b">${Object.entries(GROUPS).map(([g, t]) => `<div class="tt-grp">${t}</div>${paper.filter((r) => r.group === g).map((r) => rulePanel(r, false)).join("")}`).join("")}</div></section>
+    <section class="panel" style="border-left:4px solid var(--down)"><div class="panel-h"><h2>🚫 Avoid</h2><span class="sub">Bands that lost clearly in the study, even when they look safe</span></div>
+      <div class="panel-b">${D.avoid.map(([a, b]) => `<div class="tt-row"><span>${esc(a)}</span><span class="neg tt-r">${esc(b)}</span></div>`).join("")}</div></section>
+    <p class="dim" style="font-size:12px">${esc(D.study)}. Prices are a snapshot: tap one to see Kalshi's live price; above the max, skip it or leave a limit order.</p></div>`;
+}
+function viewRecord(app) {
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Live record by band</h2><span class="sub">Every pick at the first price seen, 1 contract ($1 payout), Kalshi fee included</span></div>
+    <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Band</th><th>Record</th></tr></thead><tbody>
+    ${D.rules.map((r) => `<tr style="cursor:default"><td class="l">${r.lane === "main" ? "🟢" : "📝"} ${esc(r.sport)} · ${esc(r.name)}</td><td>${recTxt(D.record[r.id])}</td></tr>`).join("")}</tbody></table></div></div></section>
+    <section class="panel"><div class="panel-h"><h2>Settled picks</h2></div><div class="panel-b">${D.recent.length ? D.recent.map((x) => `<div class="tt-row"><span>${x.won ? "✅" : "❌"} <b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${esc((rule(x.rule) || {}).name || x.rule)} · ${tShort(x.start)}</span></span><span class="tt-r">${cents(x.price)} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${x.pnl >= 0 ? "+" : "−"}$${Math.abs(x.pnl).toFixed(2)}</span></span></div>`).join("") : `<div class="empty">No settled picks yet: results arrive when Kalshi settles each game.</div>`}</div></section></div>`;
+}
+function viewHow(app) {
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.55;display:grid;gap:8px">
+    <p><b>The study.</b> ~12,000 settled Kalshi over/under markets (NFL, NBA, college football and basketball, tennis, plus NHL and soccer) from Sep 15 to Dec 11, 2026, each bought at its last pre-game price with the fee, one bet per game (or team). A band counts only if it also held month by month.</p>
+    <p><b>What it found.</b> Lottos (2–20¢) usually lose (−10% to −67%): people overpay for big payouts. "Almost sure" bands are close to fair (−3% to +4%) and pay little: one miss erases about eight wins. The clearest band is the <b>NFL team total OVER at 40–60¢</b>: 58% won, +10.9%, positive in October, November and December, while the unders lost 17%.</p>
+    <p><b>Lanes.</b> 🟢 = bet with a small fixed stake. 📝 = tracked on paper until its live record holds. 🚫 = bands that lost clearly.</p>
+    <p><b>Max price.</b> The top of the band: above it the edge was not there. <b>Enter by</b> = 30 minutes before the start (start ≈ Kalshi's event time − 3 h).</p>
+    <p><b>Limits.</b> A few months of data: an edge can fade as the market adjusts, so the live record decides.</p></div></section></div>`;
+}
+function route() {
+  let v = (location.hash || "#today").slice(1); if (!VIEWS.includes(v)) v = "today";
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  ({ today: viewToday, record: viewRecord, how: viewHow })[v]($("#app"));
+}
+async function boot() {
+  try { D = await (await fetch("data/totals.json?t=" + Date.now(), { cache: "no-store" })).json(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the data.</div></div>`; return; }
+  $("#meta").innerHTML = `<span><span class="live-dot" aria-hidden="true"></span>Updated <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
+    <span><a class="nhl-link" href="../best/">⭐ Entry Desk ↗</a></span><span><a class="nhl-link" href="../home/">🏠 Home ↗</a></span><button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
+  $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} });
+  window.addEventListener("hashchange", route);
+  route();
+}
+try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+boot();

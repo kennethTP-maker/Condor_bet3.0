@@ -10,6 +10,7 @@ const SRC = [
   { key: "nhl", url: "../data/nhl.json", icon: "🏒", name: "NHL", app: "../#analyst" },
   { key: "nba", url: "../nba/data/nba.json", icon: "🏀", name: "NBA", app: "../nba/#analyst" },
   { key: "soccer", url: "../soccer/data/soccer.json", icon: "⚽", name: "Soccer", app: "../soccer/#analyst" },
+  { key: "totals", url: "../totals/data/totals.json", icon: "🏈", name: "NFL totals", app: "../totals/" },
 ];
 // Entry desk: the rules with evidence, the price band they won in and the smallest edge they need.
 // maxPrice = the highest price at which the pick still clears that edge after Kalshi's fee (and stays in the band).
@@ -19,9 +20,11 @@ const ENTRY = {
   nhl: { lo: 0.05, hi: 0.35, e: 0.03, why: "Strong goals under 35¢ · live: 16 of 56, +30%" },
   cs2: { lo: 0.25, hi: 0.60, e: 0.03, why: "Goes to map 3 · live: 18 of 37, +16%" },
   soccer: { lo: 0.50, hi: 0.95, e: 0.04, why: "Corners over, +4¢ · study: 37 of 42, +35%" },
+  totals: { lo: 0.40, hi: 0.59, band: true, why: "NFL team total OVER 40–60¢ · study: 100 of 172, +10.9%, + every month" },
 };
 function maxPrice(key, p) {
   const R = ENTRY[key];
+  if (R && R.band) return R.hi;   // band-only rule: no model price, the edge is the band itself
   if (!R || p == null) return null;
   for (let c = Math.round(R.hi * 100); c >= Math.round(R.lo * 100); c--) { const q = c / 100; if (p - q - kfee(q) >= R.e - 1e-9) return q; }
   return null;
@@ -43,6 +46,7 @@ function botRule(x) {
   const k = x.src.key, a = x.r.ask;
   if (k === "esoccer" || k === "ebasketball") return !!x.r.fire && a >= 0.40 && a <= 0.80;
   if (k === "cs2") return x.r.market === "over" && a >= 0.25 && a <= 0.60;   // Dec 6: CS2 winners out (-20%); Dec 11: map-3 overs in (18 of 37, +16%)
+  if (k === "totals") return x.r.market === "nflteam_over" && a >= 0.40 && a < 0.60;   // Dec 11: NFL team total overs 40–60¢ (study 172 bets, +10.9%)
   if (k === "soccer") return x.r.market === "corners";   // Dec 11: Kalshi corners overs, +4¢ (study 42 bets, +35%)
   if (k === "nhl") return a <= 0.35 && x.r.market === "goal" && x.r.rating === "Strong";   // Dec 6: Strong goals only (Nov 27 - Dec 6: 16 of 56, +30%, + in both halves; other goals -4%, assists -4%, points -21%)
   return false;
@@ -56,6 +60,13 @@ function soccerUrl(d, t) {
 function picksOf(src, d) {
   const out = [];
   if (src.key === "nba") return out;   // NBA Analyst in paper mode since Dec 1 (-30%, beat the close 37%)
+  if (src.key === "totals") {   // Totals Desk main lane: NFL team total overs at 40–60¢
+    (d.picks || []).forEach((x) => {
+      if (x.rule !== "nflteam_over" || minsTo(x.start) <= 0) return;
+      out.push({ src, r: { label: x.label, game: x.title, start: x.start, p: null, ask: x.price, market: "nflteam_over" }, link: x.url, edge: null, mult: 1 / (x.price + kfee(x.price)) });
+    });
+    return out;
+  }
   if (src.key === "soccer") {   // Kalshi corners overs that clear the rule now
     (d.games || []).forEach((g) => {
       if (g.live || minsTo(g.start) <= 0) return;
@@ -89,6 +100,10 @@ function picksOf(src, d) {
 function settledOf(src, d) {
   const out = [];
   if (src.key === "nba") return out;
+  if (src.key === "totals") {
+    (d.recent || []).forEach((b) => { if (b.rule === "nflteam_over" && b.won != null) out.push({ src, r: { label: b.label, game: b.title, start: b.start, ask: b.price, won: b.won, pnl: b.pnl, market: "nflteam_over" } }); });
+    return out;
+  }
   if (src.key === "soccer") {
     ((d.record && d.record.list) || []).forEach((b) => { if (b.kind === "corners" && b.won != null) out.push({ src, r: { label: b.label, game: b.game, start: b.start, ask: b.price, won: b.won, pnl: b.pnl, market: "corners" } }); });
     return out;
