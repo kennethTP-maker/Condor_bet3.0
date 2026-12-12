@@ -58,7 +58,7 @@ RULES = [
          name="NFL team total · lotto (10–20¢)", ev="Study: 16 of 83 hit, +37%. Few hits: could be luck."),
 ]
 AVOID = [
-    ("🏀 NBA 1st quarter OVER, any price 10–70¢", "−15% to −65%, lost every month (345 games at 40–60¢: −19%)"),
+    ("🏀 NBA 1st quarter OVER, any price 10–70¢", "−15% to −65%"),
     ("🏈 NFL unders (game and team) at 40–60¢", "−12% to −18%"),
     ("🏀 College basketball unders at 40–60¢", "−17%"),
     ("🏀 College basketball 'almost sure' 92–98¢", "won 84%, −12%"),
@@ -117,7 +117,13 @@ def iso(dt):
 def game_of(event_ticker):
     """'KXNBA1HTOTAL-26DEC11SASBOS' -> 'SAS @ BOS' (Kalshi puts the away team first)."""
     code = re.sub(r"^\d{2}[A-Z]{3}\d{2}(\d{4})?", "", event_ticker.split("-", 1)[-1])
-    return f"{code[:len(code)//2]} @ {code[len(code)//2:]}" if code and len(code) % 2 == 0 else code
+    if code and len(code) % 2 == 0:
+        return f"{code[:len(code)//2]} @ {code[len(code)//2:]}"
+    two = {"KC", "TB", "NE", "NO", "SF", "GB", "LV", "LA", "NY", "SA", "GS", "OK", "UT", "PH", "NJ", "DC"}
+    if code and len(code) % 2 == 1:   # one 2-letter team code (KCCIN, TBBAL, BALKC)
+        k = 2 if code[:2] in two else len(code) - 2
+        return f"{code[:k]} @ {code[k:]}"
+    return code
 
 
 def candidates(rule, mk, now):
@@ -143,7 +149,7 @@ def candidates(rule, mk, now):
             sub = m.get("yes_sub_title") or m.get("title") or m["ticker"]
             label = sub if side == "yes" else (sub.replace("Over", "Under").replace("over", "under") if "ver" in sub else f"NO · {sub}")
             best[key] = dict(rule=rule["id"], t=m["ticker"], ev=m["event_ticker"], side=side, price=price, label=label,
-                             title=f"{game_of(m['event_ticker'])} · {m.get('title') or ''}".strip(" ·"), start=iso(start), enterBy=iso(start - timedelta(hours=ENTER_BEFORE)),
+                             title=game_of(m["event_ticker"]) or m.get("title"), start=iso(start), enterBy=iso(start - timedelta(hours=ENTER_BEFORE)),
                              vol=fnum(m.get("volume_fp") or m.get("volume")))
     return sorted(best.values(), key=lambda x: x["start"])
 
