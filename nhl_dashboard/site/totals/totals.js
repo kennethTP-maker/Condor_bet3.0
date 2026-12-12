@@ -7,7 +7,7 @@ const kfee = (p) => Math.ceil(0.07 * p * (1 - p) * 100 - 1e-9) / 100;
 const tShort = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const VIEWS = ["today", "record", "avoid", "how"];
 let D = null;
-const rule = (id) => D.rules.find((r) => r.id === id);
+const rule = (id) => D.rules.concat(D.comboRules || []).find((r) => r.id === id);
 const pays = (p) => (1 / (p + kfee(p))).toFixed(2) + "x";
 function recTxt(a) {
   if (!a || !a.n) return `no settled picks yet${a && a.open ? ` · ${a.open} open` : ""}`;
@@ -44,6 +44,18 @@ function rulePanel(r) {
     <div class="tt-ev">${esc(r.ev)}${D.record[r.id] && D.record[r.id].n ? " · live: " + recTxt(D.record[r.id]) : ""}</div>${P.slice(0, 6).map(row).join("")}
     ${P.length > 6 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${P.length - 6} more</summary>${P.slice(6).map(row).join("")}</details>` : ""}</div>`;
 }
+function comboPanel() {
+  const C = D.combos || [], R = (D.comboRules || [])[0];
+  if (!R || !C.length) return "";
+  const card = (c, i) => `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px;margin:8px 0">
+    <div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px"><b>Combo ${i + 1}</b><span class="tt-r">≈ <b>${cents(c.price)}</b> · pays ≈ ${pays(c.price)}</span></div>
+    ${c.legs.map((l) => `<div class="tt-row"><span><b>${esc(l.title)}</b> · ${esc(l.label)}<br><span class="dim" style="font-size:12px">starts ~${tShort(l.start)}</span></span>
+      <span class="tt-r"><a href="${esc(l.url)}" target="_blank" rel="noopener"><b>${cents(l.price)}</b></a> <span class="dim">YES</span><br><span class="dim" style="font-size:12px">max 89¢</span></span></div>`).join("")}
+    <div class="dim" style="font-size:12px">Enter by ${tShort(c.enterBy)}. In Kalshi add the 3 overs to one combo; if a leg went to 90¢+, lower its price by picking the next line up.</div></div>`;
+  return `<div class="tt-grp">🎯 Daily combo · 3 college basketball overs</div>
+    <div class="tt-ev">${esc(R.ev)}${D.record[R.id] && D.record[R.id].n ? " · live: " + recTxt(D.record[R.id]) : ""}</div>
+    ${C.slice(0, 3).map(card).join("")}${C.length > 3 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${C.length - 3} more combos</summary>${C.slice(3).map((c, i) => card(c, i + 3)).join("")}</details>` : ""}`;
+}
 function viewToday(app) {
   const total = D.rules.reduce((n, r) => n + picksOfRule(r).length, 0);
   const groups = ENTER.map(([t, f]) => [t, D.rules.filter(f).filter((r) => picksOfRule(r).length)]).filter(([, R]) => R.length);
@@ -51,7 +63,7 @@ function viewToday(app) {
   app.innerHTML = `<div class="view">
     <section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🟢 Enter these</h2><span class="sub">Only bands that made money in the study (overs and unders, every sport) · same small stake on each</span></div>
       <div class="panel-b">${steps(total)}
-      ${groups.length ? groups.map(([t, R]) => `<div class="tt-grp">${t}</div>${R.map(rulePanel).join("")}`).join("") : `<div class="empty">Nothing to enter right now. New games appear as Kalshi opens them (updated every hour).</div>`}
+      ${groups.length ? groups.map(([t, R], gi) => `<div class="tt-grp">${t}</div>${R.map(rulePanel).join("")}${gi === 0 ? comboPanel() : ""}`).join("") : comboPanel() + `<div class="empty">Nothing to enter right now. New games appear as Kalshi opens them (updated every hour).</div>`}
       ${empty.length ? `<p class="dim" style="font-size:12px;margin-top:10px">No open picks right now for: ${empty.map((r) => esc(r.sport.replace(/^\S+\s/, "") + " " + r.name.split(" · ")[1].toLowerCase())).join(" · ")}.</p>` : ""}</div></section>
     <p class="dim" style="font-size:12px">${esc(D.study)}. Prices are a snapshot: tap one to see Kalshi's live price.</p></div>`;
 }
@@ -62,7 +74,8 @@ function viewAvoid(app) {
 function viewRecord(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Live record by band</h2><span class="sub">Every pick at the first price seen, 1 contract ($1 payout), Kalshi fee included</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Band</th><th>Record</th></tr></thead><tbody>
-    ${D.rules.map((r) => `<tr style="cursor:default"><td class="l">${r.lane === "main" ? "⭐" : "✅"} ${esc(r.sport)} · ${esc(r.name)}</td><td>${recTxt(D.record[r.id])}</td></tr>`).join("")}</tbody></table></div></div></section>
+    ${D.rules.map((r) => `<tr style="cursor:default"><td class="l">${r.lane === "main" ? "⭐" : "✅"} ${esc(r.sport)} · ${esc(r.name)}</td><td>${recTxt(D.record[r.id])}</td></tr>`).join("")}
+    ${(D.comboRules || []).map((r) => `<tr style="cursor:default"><td class="l">🎯 ${esc(r.sport)} · ${esc(r.name)} <span class="dim">(price ≈ legs × 1.05)</span></td><td>${recTxt(D.record[r.id])}</td></tr>`).join("")}</tbody></table></div></div></section>
     <section class="panel"><div class="panel-h"><h2>Settled picks</h2></div><div class="panel-b">${D.recent.length ? D.recent.map((x) => `<div class="tt-row"><span>${x.won ? "✅" : "❌"} <b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${esc((rule(x.rule) || {}).name || x.rule)} · ${tShort(x.start)}</span></span><span class="tt-r">${cents(x.price)} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${x.pnl >= 0 ? "+" : "−"}$${Math.abs(x.pnl).toFixed(2)}</span></span></div>`).join("") : `<div class="empty">No settled picks yet: results arrive when Kalshi settles each game.</div>`}</div></section></div>`;
 }
 function viewHow(app) {

@@ -57,6 +57,36 @@ RULES = [
     dict(id="nflteam_lotto", lane="paper", group="lotto", series="KXNFLTEAMTOTAL", side="any", lo=0.10, hi=0.20, sport="🏈 NFL",
          name="NFL team total · lotto (10–20¢)", ev="Study: 16 of 83 hit, +37%. Few hits: could be luck."),
 ]
+# Daily combos (paper record): 3 college-basketball overs from different games, each line lowered until the over costs
+# 70-89c. Study Nov 1 - Dec 11: 21 combos, 65% hit, +20% with a 5% combo margin; 2-leg +7%; any leg at 90c+ lost every time;
+# legs at 60-70c lost (-4% to -54%). The combo price shown is the product of the legs (Kalshi's own combo quote may differ).
+COMBOS = [dict(id="cbb3_low", series="KXNCAAMBTOTAL", lo=0.70, hi=0.90, mid=0.80, legs=3, sport="🏀 College",
+               name="College basketball · 3 overs, each line lowered to 70–89¢",
+               ev="Study: 14 of 21 combos hit (65%), +20%. Keep every leg under 90¢ (90¢+ lost every time) and avoid 60–70¢ legs.")]
+COMBO_MARGIN = 0.05
+
+
+def combo_legs(cb, mk, now, used):
+    """One over per game, the line whose YES costs 70-89c closest to 80c; games already in an open combo are skipped."""
+    best = {}
+    for m in mk:
+        occ = m.get("occurrence_datetime") or m.get("expected_expiration_time")
+        ask, bid = fnum(m.get("yes_ask_dollars")), fnum(m.get("yes_bid_dollars"))
+        if not occ or ask is None or bid is None or not 0 < bid < ask < 1 or ask - bid > MAX_SPREAD:
+            continue
+        if not cb["lo"] <= ask < cb["hi"] or m["event_ticker"] in used:
+            continue
+        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=START_BEFORE_OCC)
+        if now > start - timedelta(hours=ENTER_BEFORE) or start > now + timedelta(hours=30):
+            continue
+        ev = m["event_ticker"]
+        if ev in best and abs(best[ev]["price"] - cb["mid"]) <= abs(ask - cb["mid"]):
+            continue
+        best[ev] = dict(t=m["ticker"], ev=ev, side="yes", price=ask, label=m.get("yes_sub_title") or m["ticker"],
+                        title=game_of(ev), start=iso(start))
+    return sorted(best.values(), key=lambda x: x["start"])
+
+
 AVOID = [
     ("🏀 NBA 1st quarter OVER, any price 10–70¢", "−15% to −65%"),
     ("🏈 NFL unders (game and team) at 40–60¢", "−12% to −18%"),
@@ -114,7 +144,28 @@ def iso(dt):
     return dt.isoformat(timespec="minutes").replace("+00:00", "Z")
 
 
+NAMES = {}   # event ticker -> "Georgia Tech vs Florida" (from Kalshi's open events)
+
+
+def load_names(series):
+    cur = None
+    for _ in range(10):
+        q = dict(series_ticker=series, status="open", limit=200)
+        if cur:
+            q["cursor"] = cur
+        d = get("events", **q)
+        for e in d.get("events", []):
+            t = (e.get("title") or "").split(":")[0].strip()
+            if t:
+                NAMES[e["event_ticker"]] = t
+        cur = d.get("cursor")
+        if not cur or not d.get("events"):
+            break
+
+
 def game_of(event_ticker):
+    if event_ticker in NAMES:
+        return NAMES[event_ticker]
     """'KXNBA1HTOTAL-26DEC11SASBOS' -> 'SAS @ BOS' (Kalshi puts the away team first)."""
     code = re.sub(r"^\d{2}[A-Z]{3}\d{2}(\d{4})?", "", event_ticker.split("-", 1)[-1])
     if code and len(code) % 2 == 0:
@@ -164,6 +215,10 @@ def main():
     mk, slug = {}, {}
     for s in series:
         mk[s] = open_markets(s)
+        try:
+            load_names(s)
+        except Exception:  # noqa: BLE001
+            pass
         t = (get(f"series/{s}").get("series") or {}).get("title") or "market"
         slug[s] = re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "market"   # Kalshi page: /markets/<series>/<slug>/<event>
         time.sleep(0.3)
@@ -177,6 +232,19 @@ def main():
             k = f"{r['id']}|{x['t']}|{x['side']}"
             if k not in book:
                 book[k] = dict(x, first=iso(now))
+    # daily combos: new combos only from games not already in an open (unsettled) combo
+    for cb in COMBOS:
+        used = {l["ev"] for b in book.values() if b.get("rule") == cb["id"] and "won" not in b for l in b["legs"]}
+        L = combo_legs(cb, mk.setdefault(cb["series"], []) or open_markets(cb["series"]), now, used)
+        for i in range(0, len(L) - cb["legs"] + 1, cb["legs"]):
+            legs = L[i:i + cb["legs"]]
+            for l in legs:
+                l["url"] = f"https://kalshi.com/markets/{cb['series'].lower()}/{slug.get(cb['series'], 'market')}/{l['ev'].lower()}"
+            price = round(min(0.99, math.prod(l["price"] for l in legs) * (1 + COMBO_MARGIN)), 3)
+            k = "combo|" + "|".join(l["t"] for l in legs)
+            book[k] = dict(rule=cb["id"], combo=True, legs=legs, price=price, start=legs[0]["start"], end=legs[-1]["start"],
+                           enterBy=iso(datetime.fromisoformat(legs[0]["start"].replace("Z", "+00:00")) - timedelta(hours=ENTER_BEFORE)),
+                           label=" + ".join(f"{l['title']} {l['label'].lower()}" for l in legs), first=iso(now))
     # settle
     n = 0
     for k, b in book.items():
@@ -185,6 +253,17 @@ def main():
         if n >= 200:
             break
         n += 1
+        if b.get("combo"):   # combo: lost as soon as one leg loses, won when every leg won
+            for l in b["legs"]:
+                if "won" not in l and now >= datetime.fromisoformat(l["start"].replace("Z", "+00:00")) + timedelta(hours=3):
+                    m = get(f"markets/{l['t']}").get("market") or {}
+                    if m.get("result") in ("yes", "no"):
+                        l["won"] = m["result"] == "yes"
+                    time.sleep(0.1)
+            if any(l.get("won") is False for l in b["legs"]) or all(l.get("won") for l in b["legs"]):
+                b["won"] = all(l.get("won") for l in b["legs"])
+                b["pnl"] = round((1 - b["price"] if b["won"] else -b["price"]) - fee(b["price"]), 4)
+            continue
         m = get(f"markets/{b['t']}").get("market") or {}
         if m.get("result") in ("yes", "no"):
             b["won"] = (m["result"] == "yes") == (b["side"] == "yes")
@@ -200,10 +279,12 @@ def main():
         cost = sum(x["price"] + fee(x["price"]) for x in d)
         return dict(n=len(d), won=sum(x["won"] for x in d), pnl=round(sum(x["pnl"] for x in d), 2),
                     roi=round(sum(x["pnl"] for x in d) / cost, 4) if cost else None, open=len(xs) - len(d))
-    rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES}
+    rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES + COMBOS}
+    combos = sorted([b for b in book.values() if b.get("combo") and "won" not in b and b["enterBy"] > iso(now)], key=lambda b: b["start"])
     recent = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"], reverse=True)[:120]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=iso(now), rules=RULES, avoid=AVOID, picks=picks, record=rec, recent=recent,
+                                   combos=combos, comboRules=COMBOS,
                                    study="~12,000 settled Kalshi totals, Sep 15 – Dec 11, 2026 · pre-game prices · fee included · one bet per team/game"),
                               separators=(",", ":")))
     print(f"OK totals: {len(picks)} open picks ({sum(1 for p in picks if p['rule'] == 'nflteam_over')} main) · "
