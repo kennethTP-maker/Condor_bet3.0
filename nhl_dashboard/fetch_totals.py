@@ -62,7 +62,11 @@ RULES = [
 # legs at 60-70c lost (-4% to -54%). The combo price shown is the product of the legs (Kalshi's own combo quote may differ).
 COMBOS = [dict(id="cbb3_low", series="KXNCAAMBTOTAL", lo=0.70, hi=0.90, mid=0.80, legs=3, sport="🏀 College",
                name="College basketball · 3 overs, each line lowered to 70–89¢",
-               ev="Study: 14 of 21 combos hit (65%), +20%. Keep every leg under 90¢ (90¢+ lost every time) and avoid 60–70¢ legs.")]
+               ev="Study: 14 of 21 combos hit (65%), +20%. Keep every leg under 90¢ (90¢+ lost every time) and avoid 60–70¢ legs."),
+          # record only (not shown in Enter): the user's own method, legs lowered to 60-70c. Study: -4% (3-leg), Dec 11 night 2 of 4 won.
+          dict(id="cbb3_mid", series="KXNCAAMBTOTAL", lo=0.60, hi=0.70, mid=0.65, legs=3, sport="🏀 College", show=False,
+               name="College basketball · 3 overs, each line lowered to 60–70¢",
+               ev="Record only: study −4% (13 combos), Dec 11 night +$13.77 on four $5 combos. Compared live against the 70–89¢ combo.")]
 COMBO_MARGIN = 0.05
 
 
