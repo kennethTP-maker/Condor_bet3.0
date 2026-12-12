@@ -6,6 +6,8 @@ study of ~12,000 settled Kalshi totals (Sep 15 – Dec 11, 2026; real pre-game p
 Lanes:
   main  — bettable: the one rule that was positive in every month (NFL team total OVER at 40–60¢).
   paper — tracked with a paper record before real money: promising mid-price rules, "almost sure" bands, lottos.
+  test  — ideas on trial, shown in their own Test tab only (never in Enter): e.g. college OVER when Kalshi's line is
+          1–2 points below the sportsbook line (ESPN / DraftKings).
   avoid — bands that lost clearly; shown as a warning only.
 Each run lists the open markets that fall in a rule's band (one per game / team, the line closest to the band's middle),
 stores them once (first price seen) in cache/totals_picks.json and settles them from Kalshi's result.
@@ -57,6 +59,72 @@ RULES = [
     dict(id="nflteam_lotto", lane="paper", group="lotto", series="KXNFLTEAMTOTAL", side="any", lo=0.10, hi=0.20, sport="🏈 NFL",
          name="NFL team total · lotto (10–20¢)", ev="Study: 16 of 83 hit, +37%. Few hits: could be luck."),
 ]
+# Test tab (record only, never in Enter): Kalshi's 50c line vs the sportsbook total (ESPN scoreboard, DraftKings).
+TESTS = [
+    dict(id="cbb_book", lane="test", kind="book", series="KXNCAAMBTOTAL", side="yes", lo=0.40, hi=0.65, dmin=-2.0, dmax=-0.75,
+         sport="🏀 College", name="College basketball · OVER when Kalshi is 1–2 pts below the sportsbook",
+         ev="Study (746 games matched to the sportsbook line): 41 of 63 won (65%), +25%, Nov +31%, Dec +15%. "
+            "But 0.5–0.75 pts below lost, so it may be luck: paper only until the live record confirms it."),
+]
+ESPN_CBB = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+
+
+def norm_team(s):
+    s = s.lower().replace("st.", "state").replace("&", "").replace("'", "")
+    return re.sub(r"[^a-z ]", "", s).strip()
+
+
+def sportsbook_totals(now):
+    """Pre-game sportsbook over/unders from ESPN's scoreboard (today and tomorrow, US Eastern dates)."""
+    out = []
+    for d in (0, 1):
+        day = (now - timedelta(hours=5) + timedelta(days=d)).strftime("%Y%m%d")
+        try:
+            req = urllib.request.Request(f"{ESPN_CBB}?dates={day}&groups=50&limit=500", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                evs = json.loads(r.read().decode()).get("events", [])
+        except Exception as e:  # noqa: BLE001
+            print(f"espn {day}: {e}", file=sys.stderr)
+            continue
+        for e in evs:
+            c = e["competitions"][0]
+            ou = fnum(((c.get("odds") or [{}])[0] or {}).get("overUnder"))
+            if ou and c["status"]["type"]["state"] == "pre":
+                out.append(([norm_team(x["team"].get("displayName", "")) for x in c["competitors"]], ou))
+    return out
+
+
+def book_candidates(rule, mk, now, book_lines):
+    """OVER at the line nearest 50c when Kalshi's 50c line sits dmin..dmax points from the sportsbook total."""
+    by_ev = {}
+    for m in mk:
+        by_ev.setdefault(m["event_ticker"], []).append(m)
+    out = []
+    for ev, ms in by_ev.items():
+        teams = [norm_team(x) for x in re.split(r" vs\.? | at ", NAMES.get(ev, ""))]
+        if len(teams) != 2:
+            continue
+        ou = next((o for names, o in book_lines if all(any(n == t or n.startswith(t + " ") for n in names) for t in teams)), None)
+        if ou is None:
+            continue
+        pts = []
+        for m in ms:
+            k = fnum(m.get("floor_strike"))
+            ask, bid = fnum(m.get("yes_ask_dollars")), fnum(m.get("yes_bid_dollars"))
+            if k is not None and ask is not None and bid is not None and 0 < bid < ask < 1 and ask - bid <= MAX_SPREAD:
+                pts.append((k, (ask + bid) / 2, m))
+        pts.sort(key=lambda x: x[0])
+        kl = next((a[0] + (a[1] - 0.5) / (a[1] - b[1]) * (b[0] - a[0]) for a, b in zip(pts, pts[1:]) if a[1] >= 0.5 >= b[1] and a[1] != b[1]), None)
+        if kl is None or not rule["dmin"] <= kl - ou < rule["dmax"]:
+            continue
+        c = candidates(dict(rule, side="yes"), [p[2] for p in pts], now)
+        if c:
+            x = min(c, key=lambda x: abs(x["price"] - 0.5))
+            x["title"] = f"{x['title']} · Kalshi {kl:.1f} vs book {ou:g}"
+            out.append(x)
+    return sorted(out, key=lambda x: x["start"])
+
+
 # Daily combos (paper record): 3 college-basketball overs from different games, each line lowered until the over costs
 # 70-89c. Study Nov 1 - Dec 11: 21 combos, 65% hit, +20% with a 5% combo margin; 2-leg +7%; any leg at 90c+ lost every time;
 # legs at 60-70c lost (-4% to -54%). The combo price shown is the product of the legs (Kalshi's own combo quote may differ).
@@ -215,7 +283,7 @@ def main():
         book = json.loads(BOOK.read_text())
     except Exception:  # noqa: BLE001
         book = {}
-    series = sorted({r["series"] for r in RULES})
+    series = sorted({r["series"] for r in RULES + TESTS})
     mk, slug = {}, {}
     for s in series:
         mk[s] = open_markets(s)
@@ -227,8 +295,9 @@ def main():
         slug[s] = re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "market"   # Kalshi page: /markets/<series>/<slug>/<event>
         time.sleep(0.3)
     picks = []
-    for r in RULES:
-        c = candidates(r, mk[r["series"]], now)
+    book_lines = sportsbook_totals(now) if TESTS else []
+    for r in RULES + TESTS:
+        c = book_candidates(r, mk[r["series"]], now, book_lines) if r.get("kind") == "book" else candidates(r, mk[r["series"]], now)
         for x in c:
             x["url"] = f"https://kalshi.com/markets/{r['series'].lower()}/{slug[r['series']]}/{x['ev'].lower()}"
         picks += c
@@ -283,11 +352,11 @@ def main():
         cost = sum(x["price"] + fee(x["price"]) for x in d)
         return dict(n=len(d), won=sum(x["won"] for x in d), pnl=round(sum(x["pnl"] for x in d), 2),
                     roi=round(sum(x["pnl"] for x in d) / cost, 4) if cost else None, open=len(xs) - len(d))
-    rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES + COMBOS}
+    rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES + TESTS + COMBOS}
     combos = sorted([b for b in book.values() if b.get("combo") and "won" not in b and b["enterBy"] > iso(now)], key=lambda b: b["start"])
     recent = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"], reverse=True)[:120]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(dict(generatedAt=iso(now), rules=RULES, avoid=AVOID, picks=picks, record=rec, recent=recent,
+    OUT.write_text(json.dumps(dict(generatedAt=iso(now), rules=RULES + TESTS, avoid=AVOID, picks=picks, record=rec, recent=recent,
                                    combos=combos, comboRules=COMBOS,
                                    study="~12,000 settled Kalshi totals, Sep 15 – Dec 11, 2026 · pre-game prices · fee included · one bet per team/game"),
                               separators=(",", ":")))
