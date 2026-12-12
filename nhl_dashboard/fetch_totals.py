@@ -40,6 +40,8 @@ RULES = [
          name="NFL game total · OVER at 50–60¢", ev="Study: 58 of 99 games, +6.5% (Oct +, Nov +, Dec flat)."),
     dict(id="nba1h_under", lane="paper", group="mid", series="KXNBA1HTOTAL", side="no", lo=0.40, hi=0.60, sport="🏀 NBA",
          name="NBA 1st half · UNDER at 40–60¢", ev="Study: 72 of 129 games, +6.8%, positive every month."),
+    dict(id="nba1q_under", lane="paper", group="mid", series="KXNBA1QTOTAL", side="no", lo=0.50, hi=0.70, sport="🏀 NBA",
+         name="NBA 1st quarter · UNDER at 50–70¢", ev="Study: 198 of 310 games (64%), +5.9%, positive in Oct, Nov and Dec. The OVER lost at every price."),
     dict(id="cbb_over", lane="paper", group="mid", series="KXNCAAMBTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏀 College",
          name="College basketball total · OVER at 50–60¢", ev="Study: 58 of 92 games, +11.4% (Nov +, Dec +). Unders lost 17%."),
     dict(id="cfb_over", lane="paper", group="mid", series="KXNCAAFTOTAL", side="yes", lo=0.30, hi=0.40, sport="🏈 College",
@@ -56,6 +58,7 @@ RULES = [
          name="NFL team total · lotto (10–20¢)", ev="Study: 16 of 83 hit, +37%. Few hits: could be luck."),
 ]
 AVOID = [
+    ("🏀 NBA 1st quarter OVER, any price 10–70¢", "−15% to −65%, lost every month (345 games at 40–60¢: −19%)"),
     ("🏈 NFL unders (game and team) at 40–60¢", "−12% to −18%"),
     ("🏀 College basketball unders at 40–60¢", "−17%"),
     ("🏀 College basketball 'almost sure' 92–98¢", "won 84%, −12%"),
