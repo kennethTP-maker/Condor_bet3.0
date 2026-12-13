@@ -9,10 +9,12 @@ const VIEWS = ["today", "test", "record", "avoid", "how"];
 const live = () => D.rules.filter((r) => r.lane !== "test");
 let D = null;
 const rule = (id) => D.rules.concat(D.comboRules || []).find((r) => r.id === id);
+const usd = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
+const usd5 = (x) => 5 * x.pnl / (x.price + kfee(x.price));
 const pays = (p) => (1 / (p + kfee(p))).toFixed(2) + "x";
 function recTxt(a) {
   if (!a || !a.n) return `no settled picks yet${a && a.open ? ` · ${a.open} open` : ""}`;
-  return `${a.won} of ${a.n} won · <span class="${a.pnl >= 0 ? "pos" : "neg"}">${a.roi >= 0 ? "+" : ""}${(a.roi * 100).toFixed(1)}%</span>${a.open ? ` · ${a.open} open` : ""}`;
+  return `${a.won} of ${a.n} won · <span class="${a.pnl >= 0 ? "pos" : "neg"}">${a.roi >= 0 ? "+" : ""}${(a.roi * 100).toFixed(1)}%</span>${a.usd5 != null ? ` · <span class="${a.usd5 >= 0 ? "pos" : "neg"}">${usd(a.usd5)}</span> at $5 each` : ""}${a.open ? ` · ${a.open} open` : ""}`;
 }
 function row(x) {
   return `<div class="tt-row"><span><b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${x.title && !x.title.startsWith(x.label) ? esc(x.title) + " · " : ""}starts ~${tShort(x.start)} · enter by ${tShort(x.enterBy)}</span></span>
@@ -78,11 +80,11 @@ function viewAvoid(app) {
     <div class="panel-b">${D.avoid.map(([a, b]) => `<div class="tt-row"><span>${esc(a)}</span><span class="neg tt-r">${esc(b)}</span></div>`).join("")}</div></section></div>`;
 }
 function viewRecord(app) {
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Live record by band</h2><span class="sub">Every pick at the first price seen, 1 contract ($1 payout), Kalshi fee included</span></div>
-    <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Band</th><th>Record</th></tr></thead><tbody>
-    ${D.rules.map((r) => `<tr style="cursor:default"><td class="l">${r.lane === "main" ? "⭐" : r.lane === "test" ? "🧪" : "✅"} ${esc(r.sport)} · ${esc(r.name)}</td><td>${recTxt(D.record[r.id])}</td></tr>`).join("")}
-    ${(D.comboRules || []).map((r) => `<tr style="cursor:default"><td class="l">${r.show === false ? "🧪" : "🎯"} ${esc(r.sport)} · ${esc(r.name)} <span class="dim">(price ≈ legs × 1.05)</span></td><td>${recTxt(D.record[r.id])}</td></tr>`).join("")}</tbody></table></div></div></section>
-    <section class="panel"><div class="panel-h"><h2>Settled picks</h2></div><div class="panel-b">${D.recent.length ? D.recent.map((x) => `<div class="tt-row"><span>${x.won ? "✅" : "❌"} <b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${esc((rule(x.rule) || {}).name || x.rule)} · ${tShort(x.start)}</span></span><span class="tt-r">${cents(x.price)} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${x.pnl >= 0 ? "+" : "−"}$${Math.abs(x.pnl).toFixed(2)}</span></span></div>`).join("") : `<div class="empty">No settled picks yet: results arrive when Kalshi settles each game.</div>`}</div></section></div>`;
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Live record by band</h2><span class="sub">Every pick at the first price seen, Kalshi fee included · % = return · $ = profit if you put $5 on each pick</span></div>
+    <div class="panel-b">
+    ${D.rules.map((r) => `<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div style="font-size:13.5px">${r.lane === "main" ? "⭐" : r.lane === "test" ? "🧪" : "✅"} ${esc(r.sport)} · ${esc(r.name)}</div><div style="font-size:13px;margin-top:2px">${recTxt(D.record[r.id])}</div></div>`).join("")}
+    ${(D.comboRules || []).map((r) => `<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div style="font-size:13.5px">${r.show === false ? "🧪" : "🎯"} ${esc(r.sport)} · ${esc(r.name)} <span class="dim">(price ≈ legs × 1.05)</span></div><div style="font-size:13px;margin-top:2px">${recTxt(D.record[r.id])}</div></div>`).join("")}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Settled picks</h2></div><div class="panel-b">${D.recent.length ? D.recent.map((x) => `<div class="tt-row"><span>${x.won ? "✅" : "❌"} <b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${esc((rule(x.rule) || {}).name || x.rule)} · ${tShort(x.start)}</span></span><span class="tt-r">${cents(x.price)} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${usd(usd5(x))}</span><br><span class="dim" style="font-size:12px">on $5</span></span></div>`).join("") : `<div class="empty">No settled picks yet: results arrive when Kalshi settles each game.</div>`}</div></section></div>`;
 }
 function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.55;display:grid;gap:8px">
