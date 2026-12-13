@@ -351,10 +351,17 @@ def main():
                     roi=round(sum(x["pnl"] for x in d) / cost, 4) if cost else None, open=len(xs) - len(d),
                     usd5=round(sum(5 * x["pnl"] / (x["price"] + fee(x["price"])) for x in d), 2))
     rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES + TESTS + COMBOS}
+    # yesterday only (US Eastern day of the game start, UTC-5)
+    lday = lambda b: (datetime.fromisoformat(b["start"].replace("Z", "+00:00")) - timedelta(hours=5)).date()
+    yday = (now - timedelta(hours=5)).date() - timedelta(days=1)
+    ybook = [b for b in book.values() if "won" in b and lday(b) == yday]
+    rec_y = {r["id"]: agg([b for b in ybook if b["rule"] == r["id"]]) for r in RULES + TESTS + COMBOS}
+    recent_y = sorted(ybook, key=lambda b: b["start"])
     combos = sorted([b for b in book.values() if b.get("combo") and "won" not in b and b["enterBy"] > iso(now)], key=lambda b: b["start"])
     recent = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"], reverse=True)[:120]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=iso(now), rules=RULES + TESTS, avoid=AVOID, picks=picks, record=rec, recent=recent,
+                                   yday=yday.isoformat(), recordY=rec_y, recentY=recent_y,
                                    combos=combos, comboRules=COMBOS,
                                    study="~12,000 settled Kalshi totals, Sep 15 – Dec 11, 2026 · pre-game prices · fee included · one bet per team/game"),
                               separators=(",", ":")))
