@@ -44,8 +44,8 @@ RULES = [
          name="NBA 1st half · UNDER at 40–60¢", ev="Study: 72 of 129 games, +6.8%, positive every month."),
     dict(id="nba1q_under", lane="paper", group="mid", series="KXNBA1QTOTAL", side="no", lo=0.50, hi=0.70, sport="🏀 NBA",
          name="NBA 1st quarter · UNDER at 50–70¢", ev="Study: 198 of 310 games (64%), +5.9%, positive in Oct, Nov and Dec. The OVER lost at every price."),
-    dict(id="cbb_over", lane="paper", group="mid", series="KXNCAAMBTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏀 College",
-         name="College basketball total · OVER at 50–60¢", ev="Study: 58 of 92 games, +11.4% (Nov +, Dec +). Unders lost 17%."),
+    dict(id="cbb_over", lane="test", group="mid", series="KXNCAAMBTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏀 College",
+         name="College basketball total · OVER at 50–60¢", ev="Moved to Test on Dec 13: the first study (92 games) gave +11%, but the full history (~850 games) gives 54% won, −5%. Live: Dec 11 12 of 16, Dec 12 79 of 146 (54%)."),
     dict(id="cfb_over", lane="paper", group="mid", series="KXNCAAFTOTAL", side="yes", lo=0.30, hi=0.40, sport="🏈 College",
          name="College football total · OVER at 30–40¢", ev="Study: 35 of 76, +25% (both halves +)."),
     dict(id="nhlteam_safe", lane="paper", group="safe", series="KXNHLTEAMTOTAL", side="any", lo=0.92, hi=0.98, sport="🏒 NHL",
@@ -130,11 +130,8 @@ def book_candidates(rule, mk, now, book_lines):
 # legs at 60-70c lost (-4% to -54%). The combo price shown is the product of the legs (Kalshi's own combo quote may differ).
 COMBOS = [dict(id="cbb3_low", series="KXNCAAMBTOTAL", lo=0.70, hi=0.90, mid=0.80, legs=3, sport="🏀 College",
                name="College basketball · 3 overs, each line lowered to 70–89¢",
-               ev="Study: 14 of 21 combos hit (65%), +20%. Keep every leg under 90¢ (90¢+ lost every time) and avoid 60–70¢ legs."),
-          # record only (not shown in Enter): the user's own method, legs lowered to 60-70c. Study: -4% (3-leg), Dec 11 night 2 of 4 won.
-          dict(id="cbb3_mid", series="KXNCAAMBTOTAL", lo=0.60, hi=0.70, mid=0.65, legs=3, sport="🏀 College", show=False,
-               name="College basketball · 3 overs, each line lowered to 60–70¢",
-               ev="Record only: study −4% (13 combos), Dec 11 night +$13.77 on four $5 combos. Compared live against the 70–89¢ combo.")]
+               ev="Study: 14 of 21 combos hit (65%), +20%. Keep every leg under 90¢ (90¢+ lost every time) and avoid 60–70¢ legs.")]
+# cbb3_mid (legs 60-70c) removed Dec 13: live 3 of 21 combos, -53%.
 COMBO_MARGIN = 0.05
 
 
