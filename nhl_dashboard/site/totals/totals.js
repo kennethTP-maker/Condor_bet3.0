@@ -71,7 +71,7 @@ function viewToday(app) {
 function viewTest(app) {
   const T = D.rules.filter((r) => r.lane === "test");
   app.innerHTML = `<div class="view"><section class="panel" style="border-left:4px solid var(--accent, #8b5cf6)"><div class="panel-h"><h2>🧪 Test · new ideas on trial</h2><span class="sub">Record only. Not proven yet: they never show in Enter until the live record confirms them.</span></div>
-    <div class="panel-b">${T.map((r) => rulePanel(r) + (picksOfRule(r).length ? "" : `<div class="empty" style="margin-bottom:12px">No game matches right now. Checked every hour against the sportsbook line.</div>`)).join("") || `<div class="empty">No tests running.</div>`}</div></section></div>`;
+    <div class="panel-b">${T.map((r) => rulePanel(r) + (picksOfRule(r).length ? "" : `<div class="empty" style="margin-bottom:12px">No open picks right now. Checked every hour.</div>`)).join("") || `<div class="empty">No tests running.</div>`}</div></section></div>`;
 }
 function viewAvoid(app) {
   app.innerHTML = `<div class="view"><section class="panel" style="border-left:4px solid var(--down)"><div class="panel-h"><h2>🚫 Don't play</h2><span class="sub">Bands that lost clearly in the study, even when they look safe or cheap. They never show in Enter.</span></div>
