@@ -65,6 +65,10 @@ TESTS = [
          sport="🏀 College", name="College basketball · OVER when Kalshi is 1–2 pts below the sportsbook",
          ev="Study (746 games matched to the sportsbook line): 41 of 63 won (65%), +25%, Nov +31%, Dec +15%. "
             "But 0.5–0.75 pts below lost, so it may be luck: paper only until the live record confirms it."),
+    dict(id="rl_dog", lane="test", series="KXRLGAME", side="yes", lo=0.20, hi=0.40, occ_h=4.0, winner=True,
+         sport="🚀 Rocket League", name="Rocket League · UNDERDOG at 20–40¢ (match winner)",
+         ev="Kalshi's first 40 Rocket League matches (Dec 9–12): favorites at 60–80¢ won only 8 of 16; their underdogs +41%. "
+            "Far too few matches to trust: record only."),
 ]
 ESPN_CBB = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
 
@@ -145,7 +149,7 @@ def combo_legs(cb, mk, now, used):
             continue
         if not cb["lo"] <= ask < cb["hi"] or m["event_ticker"] in used:
             continue
-        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=START_BEFORE_OCC)
+        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=rule.get("occ_h", START_BEFORE_OCC))
         if now > start - timedelta(hours=ENTER_BEFORE) or start > now + timedelta(hours=30):
             continue
         ev = m["event_ticker"]
@@ -254,7 +258,7 @@ def candidates(rule, mk, now):
         ask, bid = fnum(m.get("yes_ask_dollars")), fnum(m.get("yes_bid_dollars"))
         if not occ or ask is None or bid is None or not 0 < bid < ask < 1 or ask - bid > MAX_SPREAD:
             continue
-        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=START_BEFORE_OCC)
+        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=rule.get("occ_h", START_BEFORE_OCC))
         if now > start - timedelta(hours=ENTER_BEFORE):
             continue
         sides = [("yes", ask), ("no", round(1 - bid, 2))] if rule["side"] == "any" else [(rule["side"], ask if rule["side"] == "yes" else round(1 - bid, 2))]
@@ -267,7 +271,7 @@ def candidates(rule, mk, now):
             if key in best and abs(best[key]["price"] - mid) <= abs(price - mid):
                 continue
             sub = m.get("yes_sub_title") or m.get("title") or m["ticker"]
-            label = sub if side == "yes" else (sub.replace("Over", "Under").replace("over", "under") if "ver" in sub else f"NO · {sub}")
+            label = f"{sub} to win" if rule.get("winner") else sub if side == "yes" else (sub.replace("Over", "Under").replace("over", "under") if "ver" in sub else f"NO · {sub}")
             best[key] = dict(rule=rule["id"], t=m["ticker"], ev=m["event_ticker"], side=side, price=price, label=label,
                              title=game_of(m["event_ticker"]) or m.get("title"), start=iso(start), enterBy=iso(start - timedelta(hours=ENTER_BEFORE)),
                              vol=fnum(m.get("volume_fp") or m.get("volume")))
