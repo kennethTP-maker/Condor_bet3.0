@@ -44,7 +44,7 @@ const picksOfRule = (r) => onePerGame(D.picks.filter((x) => x.rule === r.id));
 function rulePanel(r) {
   const P = picksOfRule(r);
   return `<div style="margin-bottom:12px"><div style="font-weight:700;font-size:14px">${esc(r.sport)} · ${esc(r.name)}</div>
-    <div class="tt-ev">${esc(r.ev)}${D.record[r.id] && D.record[r.id].n ? " · live: " + recTxt(D.record[r.id]) : ""}</div>${P.slice(0, 6).map(row).join("")}
+    <div class="tt-ev">${esc(r.ev)}${RY()[r.id] && RY()[r.id].n ? " · yesterday: " + recTxt(RY()[r.id]) : ""}</div>${P.slice(0, 6).map(row).join("")}
     ${P.length > 6 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${P.length - 6} more</summary>${P.slice(6).map(row).join("")}</details>` : ""}</div>`;
 }
 function comboPanel() {
@@ -56,7 +56,7 @@ function comboPanel() {
       <span class="tt-r"><a href="${esc(l.url)}" target="_blank" rel="noopener"><b>${cents(l.price)}</b></a> <span class="dim">YES</span><br><span class="dim" style="font-size:12px">max 89¢</span></span></div>`).join("")}
     <div class="dim" style="font-size:12px">Enter by ${tShort(c.enterBy)}. In Kalshi add the 3 overs to one combo; if a leg went to 90¢+, lower its price by picking the next line up.</div></div>`;
   return `<div class="tt-grp">🎯 Daily combo · 3 college basketball overs</div>
-    <div class="tt-ev">${esc(R.ev)}${D.record[R.id] && D.record[R.id].n ? " · live: " + recTxt(D.record[R.id]) : ""}</div>
+    <div class="tt-ev">${esc(R.ev)}${RY()[R.id] && RY()[R.id].n ? " · yesterday: " + recTxt(RY()[R.id]) : ""}</div>
     ${C.slice(0, 3).map(card).join("")}${C.length > 3 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${C.length - 3} more combos</summary>${C.slice(3).map((c, i) => card(c, i + 3)).join("")}</details>` : ""}`;
 }
 function viewToday(app) {
@@ -79,18 +79,25 @@ function viewAvoid(app) {
   app.innerHTML = `<div class="view"><section class="panel" style="border-left:4px solid var(--down)"><div class="panel-h"><h2>🚫 Don't play</h2><span class="sub">Bands that lost clearly in the study, even when they look safe or cheap. They never show in Enter.</span></div>
     <div class="panel-b">${D.avoid.map(([a, b]) => `<div class="tt-row"><span>${esc(a)}</span><span class="neg tt-r">${esc(b)}</span></div>`).join("")}</div></section></div>`;
 }
+const RY = () => D.recordY || {};
+const ydayTxt = () => D.yday ? new Date(D.yday + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "yesterday";
 function viewRecord(app) {
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Live record by band</h2><span class="sub">Every pick at the first price seen, Kalshi fee included · % = return · $ = profit if you put $5 on each pick</span></div>
+  const rows = D.rules.map((r) => [r, r.lane === "main" ? "⭐" : r.lane === "test" ? "🧪" : "✅", ""])
+    .concat((D.comboRules || []).map((r) => [r, r.show === false ? "🧪" : "🎯", ` <span class="dim">(price ≈ legs × 1.05)</span>`]))
+    .filter(([r]) => RY()[r.id] && RY()[r.id].n);
+  const tot = rows.reduce((t, [r]) => t + (RY()[r.id].usd5 || 0), 0);
+  const Y = D.recentY || [];
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>Yesterday · ${esc(ydayTxt())}</h2><span class="sub">Only the games of that day · Kalshi fee included · % = return · $ = profit if you put $5 on each pick</span></div>
     <div class="panel-b">
-    ${D.rules.map((r) => `<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div style="font-size:13.5px">${r.lane === "main" ? "⭐" : r.lane === "test" ? "🧪" : "✅"} ${esc(r.sport)} · ${esc(r.name)}</div><div style="font-size:13px;margin-top:2px">${recTxt(D.record[r.id])}</div></div>`).join("")}
-    ${(D.comboRules || []).map((r) => `<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div style="font-size:13.5px">${r.show === false ? "🧪" : "🎯"} ${esc(r.sport)} · ${esc(r.name)} <span class="dim">(price ≈ legs × 1.05)</span></div><div style="font-size:13px;margin-top:2px">${recTxt(D.record[r.id])}</div></div>`).join("")}</div></section>
-    <section class="panel"><div class="panel-h"><h2>Settled picks</h2></div><div class="panel-b">${D.recent.length ? D.recent.map((x) => `<div class="tt-row"><span>${x.won ? "✅" : "❌"} <b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${esc((rule(x.rule) || {}).name || x.rule)} · ${tShort(x.start)}</span></span><span class="tt-r">${cents(x.price)} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${usd(usd5(x))}</span><br><span class="dim" style="font-size:12px">on $5</span></span></div>`).join("") : `<div class="empty">No settled picks yet: results arrive when Kalshi settles each game.</div>`}</div></section></div>`;
+    ${rows.length ? rows.map(([r, ic, extra]) => `<div style="padding:8px 0;border-bottom:1px solid var(--line-soft)"><div style="font-size:13.5px">${ic} ${esc(r.sport)} · ${esc(r.name)}${extra}</div><div style="font-size:13px;margin-top:2px">${recTxt(RY()[r.id])}</div></div>`).join("")
+      + `<div style="padding:10px 0 2px;font-size:14px"><b>Day total at $5 each: <span class="${tot >= 0 ? "pos" : "neg"}">${usd(tot)}</span></b></div>` : `<div class="empty">No settled picks for that day.</div>`}</div></section>
+    <section class="panel"><div class="panel-h"><h2>Settled picks · ${esc(ydayTxt())}</h2></div><div class="panel-b">${Y.length ? Y.map((x) => `<div class="tt-row"><span>${x.won ? "✅" : "❌"} <b>${esc(x.label)}</b><br><span class="dim" style="font-size:12px">${esc(x.title && !String(x.title).startsWith(x.label) ? x.title + " · " : "")}${esc((rule(x.rule) || {}).name || x.rule)}</span></span><span class="tt-r">${cents(x.price)} <span class="${x.pnl >= 0 ? "pos" : "neg"}">${usd(usd5(x))}</span><br><span class="dim" style="font-size:12px">on $5</span></span></div>`).join("") : `<div class="empty">No settled picks for that day.</div>`}</div></section></div>`;
 }
 function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.55;display:grid;gap:8px">
     <p><b>The study.</b> ~12,000 settled Kalshi over/under markets (NFL, NBA, college football and basketball, tennis, plus NHL and soccer) from Sep 15 to Dec 11, 2026, each bought at its last pre-game price with the fee, one bet per game (or team). A band counts only if it also held month by month.</p>
     <p><b>What it found.</b> Lottos (2–20¢) usually lose (−10% to −67%): people overpay for big payouts. "Almost sure" bands are close to fair (−3% to +4%) and pay little: one miss erases about eight wins. The clearest band is the <b>NFL team total OVER at 40–60¢</b>: 58% won, +10.9%, positive in October, November and December, while the unders lost 17%.</p>
-    <p><b>Tabs.</b> <b>Enter</b> = only the bands that made money (⭐ = strongest, won every month; ✅ = positive). <b>Record</b> = how each band does live. <b>Test</b> = new ideas on trial, record only (e.g. college OVER when Kalshi's line is 1–2 points below the sportsbook). <b>Don't play</b> = bands that lost clearly; they never show in Enter.</p>
+    <p><b>Tabs.</b> <b>Enter</b> = only the bands that made money (⭐ = strongest, won every month; ✅ = positive). <b>Yesterday</b> = results of yesterday's games only. <b>Test</b> = new ideas on trial, record only (e.g. college OVER when Kalshi's line is 1–2 points below the sportsbook). <b>Don't play</b> = bands that lost clearly; they never show in Enter.</p>
     <p><b>Max price.</b> The top of the band: above it the edge was not there. <b>Enter by</b> = 30 minutes before the start (start ≈ Kalshi's event time − 3 h).</p>
     <p><b>Limits.</b> A few months of data: an edge can fade as the market adjusts, so the live record decides.</p></div></section></div>`;
 }
