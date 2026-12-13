@@ -348,7 +348,8 @@ def main():
         d = [x for x in xs if "won" in x]
         cost = sum(x["price"] + fee(x["price"]) for x in d)
         return dict(n=len(d), won=sum(x["won"] for x in d), pnl=round(sum(x["pnl"] for x in d), 2),
-                    roi=round(sum(x["pnl"] for x in d) / cost, 4) if cost else None, open=len(xs) - len(d))
+                    roi=round(sum(x["pnl"] for x in d) / cost, 4) if cost else None, open=len(xs) - len(d),
+                    usd5=round(sum(5 * x["pnl"] / (x["price"] + fee(x["price"])) for x in d), 2))
     rec = {r["id"]: agg([b for b in book.values() if b["rule"] == r["id"]]) for r in RULES + TESTS + COMBOS}
     combos = sorted([b for b in book.values() if b.get("combo") and "won" not in b and b["enterBy"] > iso(now)], key=lambda b: b["start"])
     recent = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"], reverse=True)[:120]
