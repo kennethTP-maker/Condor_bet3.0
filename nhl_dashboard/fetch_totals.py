@@ -65,12 +65,21 @@ TESTS = [
          sport="🏀 College", name="College basketball · OVER when Kalshi is 1–2 pts below the sportsbook",
          ev="Study (746 games matched to the sportsbook line): 41 of 63 won (65%), +25%, Nov +31%, Dec +15%. "
             "But 0.5–0.75 pts below lost, so it may be luck: paper only until the live record confirms it."),
+    dict(id="nba_book", lane="test", kind="book", book="nba", series="KXNBATOTAL", side="yes", lo=0.40, hi=0.65, dmin=-2.0, dmax=-0.75,
+         sport="🏀 NBA", name="NBA game total · OVER when Kalshi is 1–2 pts below the sportsbook",
+         ev="Study (NBA games matched to the sportsbook line): 20 of 35 won (57%), +10%. Few games: record only."),
+    dict(id="nbateam_under", lane="test", series="KXNBATEAMTOTAL", side="no", lo=0.20, hi=0.35, sport="🏀 NBA",
+         name="NBA team total · cheap UNDER at 20–35¢",
+         ev="Study (370 games, Sep–Dec): 45% won at ~30¢, +39%, positive in Oct, Nov and Dec; the same lines' overs at 65–80¢ "
+            "won only 55%. But those lines trade thinly and the study used the last trade, not the price you can buy: "
+            "record only until live prices confirm it."),
     dict(id="rl_dog", lane="test", series="KXRLGAME", side="yes", lo=0.20, hi=0.40, occ_h=4.0, winner=True,
          sport="🚀 Rocket League", name="Rocket League · UNDERDOG at 20–40¢ (match winner)",
          ev="Kalshi's first 40 Rocket League matches (Dec 9–12): favorites at 60–80¢ won only 8 of 16; their underdogs +41%. "
             "Far too few matches to trust: record only."),
 ]
-ESPN_CBB = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+ESPN = {"cbb": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?groups=50&limit=500",
+        "nba": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?limit=100"}
 
 
 def norm_team(s):
@@ -78,17 +87,17 @@ def norm_team(s):
     return re.sub(r"[^a-z ]", "", s).strip()
 
 
-def sportsbook_totals(now):
+def sportsbook_totals(now, league="cbb"):
     """Pre-game sportsbook over/unders from ESPN's scoreboard (today and tomorrow, US Eastern dates)."""
     out = []
     for d in (0, 1):
         day = (now - timedelta(hours=5) + timedelta(days=d)).strftime("%Y%m%d")
         try:
-            req = urllib.request.Request(f"{ESPN_CBB}?dates={day}&groups=50&limit=500", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(f"{ESPN[league]}&dates={day}", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 evs = json.loads(r.read().decode()).get("events", [])
         except Exception as e:  # noqa: BLE001
-            print(f"espn {day}: {e}", file=sys.stderr)
+            print(f"espn {league} {day}: {e}", file=sys.stderr)
             continue
         for e in evs:
             c = e["competitions"][0]
@@ -108,7 +117,7 @@ def book_candidates(rule, mk, now, book_lines):
         teams = [norm_team(x) for x in re.split(r" vs\.? | at ", NAMES.get(ev, ""))]
         if len(teams) != 2:
             continue
-        ou = next((o for names, o in book_lines if all(any(n == t or n.startswith(t + " ") for n in names) for t in teams)), None)
+        ou = next((o for names, o in book_lines if all(any(n == t or n.startswith(t + " ") or (len(t.split()[-1]) == 1 and n.startswith(t)) for n in names) for t in teams)), None)
         if ou is None:
             continue
         pts = []
@@ -296,9 +305,9 @@ def main():
         slug[s] = re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "market"   # Kalshi page: /markets/<series>/<slug>/<event>
         time.sleep(0.3)
     picks = []
-    book_lines = sportsbook_totals(now) if TESTS else []
+    book_lines = {lg: sportsbook_totals(now, lg) for lg in {r.get("book", "cbb") for r in TESTS if r.get("kind") == "book"}}
     for r in RULES + TESTS:
-        c = book_candidates(r, mk[r["series"]], now, book_lines) if r.get("kind") == "book" else candidates(r, mk[r["series"]], now)
+        c = book_candidates(r, mk[r["series"]], now, book_lines[r.get("book", "cbb")]) if r.get("kind") == "book" else candidates(r, mk[r["series"]], now)
         for x in c:
             x["url"] = f"https://kalshi.com/markets/{r['series'].lower()}/{slug[r['series']]}/{x['ev'].lower()}"
         picks += c
