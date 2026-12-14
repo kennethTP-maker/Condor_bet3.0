@@ -1,7 +1,7 @@
 {
   // Cloudflare Worker: read-only live proxy for the Radar pages (Kalshi + Drafted.gg),
   // plus a cron that asks GitHub to rebuild the data every 20 minutes (secret GH_TOKEN).
-  // Every 2 minutes: eSoccer 🔥 phone alerts (alerts.js; secret NTFY_TOPIC). Discord bets (bets.js) are paused.
+  // Every 2 minutes: eSoccer 🔥 phone alerts (alerts.js; secret NTFY_TOPIC). Discord bets (bets.js): eSoccer and eBasketball only (since Dec 14).
   // Every minute (cron removed while paused): Kalshi bets -> Discord (bets.js; secrets DISCORD_WEBHOOK, KALSHI_KEY_ID, KALSHI_PRIVATE_KEY).
   // STATUS (KV) keeps the outcome of the last cron call for troubleshooting.
   "name": "radar-live",

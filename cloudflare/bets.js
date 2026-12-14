@@ -152,7 +152,7 @@ function betCard(d, price, conf) {
   };
 }
 export async function discord(env, content, embeds) {
-  if (env.STATUS && (await env.STATUS.get("bets-paused"))) return;   // paused: send nothing
+  if (env.STATUS && (await env.STATUS.get("bets-stop"))) return;   // stopped: send nothing
   var r = await fetch(String(env.DISCORD_WEBHOOK).trim(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -234,8 +234,13 @@ async function confidence(ticker, side, priceC, d) {
 // skipped and the old open bets are forgotten (no WIN/LOSS for them). Messages start at START_AFTER, when KV's daily
 // write limit resets (it was used up on Dec 2; without saving its state the bot could post a bet twice). Bets made in
 // between are posted then.
-var RESUME_FROM = 1796238966;                  // 2026-12-02 19:16 UTC
+// Resumed again on Dec 14 (≈11:15 am the user's time), eSoccer and eBasketball only: the buys made while paused are
+// skipped (never posted) and the old open bets are forgotten. The old KV switch "bets-paused" is no longer read;
+// KV "bets-stop" (any value) stops every message.
+var RESUME_FROM = 1797264808;                  // 2026-12-14 16:13 UTC
 var START_AFTER = Date.parse("2026-12-03T00:05:00Z");
+// only these Kalshi series reach Discord (the user's choice, Dec 14): eSoccer and eBasketball matches
+export function allowedSeries(ticker) { return /^KX(ESOCCER|EBASKETBALL)/.test(String(ticker || "")); }
 
 function cap(c) { return c ? c.charAt(0).toUpperCase() + c.slice(1) : "N/A"; }
 
@@ -244,7 +249,7 @@ export async function checkBets(env) {
   if (!env.DISCORD_WEBHOOK) return connectionCheck(env);
   // pause switch: KV key "bets-paused" (any value) stops every Discord message. To resume: set "bets-resume-from"
   // to the current unix time, then delete "bets-paused", so the bets made while paused are never posted
-  if (await env.STATUS.get("bets-paused")) return "paused";
+  if (await env.STATUS.get("bets-stop")) return "stopped";
   if (Date.now() < START_AFTER) return "waiting for " + new Date(START_AFTER).toISOString();
   var raw = await env.STATUS.get("bets-state");
   var st = raw ? JSON.parse(raw) : null;
@@ -282,7 +287,7 @@ export async function checkBets(env) {
     var id = f.fill_id || f.trade_id || (f.ticker + f.created_time);
     var t = Math.floor(new Date(f.created_time).getTime() / 1000);
     if (t > maxTs) maxTs = t;
-    if (seen.indexOf(id) >= 0 || f.action !== "buy") return;
+    if (seen.indexOf(id) >= 0 || f.action !== "buy" || !allowedSeries(f.ticker)) return;
     seen.push(id);
     var g0 = groups[f.ticker + "|" + f.side] || { ticker: f.ticker, side: f.side, w: 0, px: 0 };
     var px = priceCents(f);
@@ -311,7 +316,7 @@ export async function checkBets(env) {
   if (only) {
     await env.STATUS.delete("bets-resend");
     for (var tk in st.pending) {
-      if (only !== "1" && only !== tk) continue;
+      if ((only !== "1" && only !== tk) || !allowedSeries(tk)) continue;
       var pp = st.pending[tk];
       var pc = pp.price ? parseFloat(pp.price) : null;
       var cf = await confidence(tk, pp.side, pc, { side: (pp.line || "").split(" — ").slice(-1)[0].replace(/ @ .*$/, "") });
@@ -331,7 +336,7 @@ export async function checkBets(env) {
     for (var i = 0; i < sets.length; i++) {
       var s = sets[i];
       var p = st.pending[s.ticker];
-      if (!p || !s.market_result) continue;
+      if (!p || !s.market_result || !allowedSeries(s.ticker)) continue;
       var won = s.market_result === p.side;
       var voided = s.market_result !== "yes" && s.market_result !== "no";
       await discord(env, (p.line ? p.line.split("\n")[0] : "🎯 KALSHI PICK | " + p.game) + " | " + (voided ? "VOID" : won ? "WIN" : "LOSS") + "\n<" + p.link + ">");
