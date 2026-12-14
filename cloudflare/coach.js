@@ -6,7 +6,7 @@
 // its price. The detail goes to the Discord channel (only when the bet messages are not paused; kept until then).
 // KV (STATUS) "coach-state" = { cursor, seen, queue, days: { "YYYY-MM-DD": { checked, ok, offLadder, ... } }, outbox }.
 // Public summary (counts only): GET /coach.
-import { signer, kalshi, priceCents, discord } from "./bets.js";
+import { signer, kalshi, priceCents, discord, allowedSeries } from "./bets.js";
 
 var LADDER = "https://kennethtp-maker.github.io/Condor_bet3.0/ladder/data/ladder.json";
 var SERIES = ["KXESOCCERGAME", "KXEBASKETBALLGAME", "KXCS2GAME"];
@@ -67,7 +67,7 @@ export async function checkCoach(env) {
         day.checked++;
         if (!flags.length) day.ok++;
         flags.forEach(function (k) { day[k] = (day[k] || 0) + 1; });
-        if (flags.length) st.outbox.push("🧠 LADDER COACH | " + (c ? c.label : q.tk) + (q.px ? " @ " + q.px + "¢" : "") + " | " +
+        if (flags.length && allowedSeries(q.tk)) st.outbox.push("🧠 LADDER COACH | " + (c ? c.label : q.tk) + (q.px ? " @ " + q.px + "¢" : "") + " | " +
           flags.map(function (k) { return TEXT[k] + (k === "overpaid" && c ? " (" + c.top + "¢)" : ""); }).join(" · "));
       });
       st.queue = st.queue.filter(function (q) { return nowS - q.t < WAIT_S; });
@@ -75,7 +75,8 @@ export async function checkCoach(env) {
     }
   }
   // 3) detail to Discord (respects the pause), at most 10 lines per message
-  if (st.outbox.length && env.DISCORD_WEBHOOK && !(await env.STATUS.get("bets-paused"))) {
+  if (!st.outboxReset1214) { st.outbox = []; st.outboxReset1214 = true; changed = true; }   // drop what piled up while paused
+  if (st.outbox.length && env.DISCORD_WEBHOOK && !(await env.STATUS.get("bets-stop"))) {
     await discord(env, st.outbox.slice(0, 10).join("\n"));
     st.outbox = st.outbox.slice(10);
     changed = true;
