@@ -149,7 +149,7 @@ def combo_legs(cb, mk, now, used):
             continue
         if not cb["lo"] <= ask < cb["hi"] or m["event_ticker"] in used:
             continue
-        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=rule.get("occ_h", START_BEFORE_OCC))
+        start = datetime.fromisoformat(occ.replace("Z", "+00:00")) - timedelta(hours=START_BEFORE_OCC)
         if now > start - timedelta(hours=ENTER_BEFORE) or start > now + timedelta(hours=30):
             continue
         ev = m["event_ticker"]
