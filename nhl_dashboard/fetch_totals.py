@@ -73,11 +73,79 @@ TESTS = [
          ev="Study (370 games, Sep–Dec): 45% won at ~30¢, +39%, positive in Oct, Nov and Dec; the same lines' overs at 65–80¢ "
             "won only 55%. But those lines trade thinly and the study used the last trade, not the price you can buy: "
             "record only until live prices confirm it."),
+    dict(id="nfl_hot_td", lane="test", kind="hot_td", series="KXNFLTD", side="yes", lo=0.20, hi=0.95, streak=3, per_market=True,
+         sport="🏈 NFL", name="NFL anytime TD · HOT player (scored in each of his last 3+ games) at 20–95¢",
+         ev="Study (2026 season, full ESPN game logs): 78 bets, every price band positive (20–35¢ +4%, 35–50¢ +21%, 50–65¢ +8%, "
+            "65–95¢ +7%), about +10% overall. Few bets and December flat: record only. Cheap TDs (<20¢) lose 12–31% in every band."),
     dict(id="rl_dog", lane="test", series="KXRLGAME", side="yes", lo=0.20, hi=0.40, occ_h=4.0, winner=True,
          sport="🚀 Rocket League", name="Rocket League · UNDERDOG at 20–40¢ (match winner)",
          ev="Kalshi's first 40 Rocket League matches (Dec 9–12): favorites at 60–80¢ won only 8 of 16; their underdogs +41%. "
             "Far too few matches to trust: record only."),
 ]
+TD_LOG = HERE / "cache" / "nfl_td_log.json"
+ESPN_NFL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/"
+
+
+def td_key(name):
+    return " ".join(re.sub(r"\b(jr|sr|ii|iii|iv|v)\b", "", re.sub(r"[^a-z ]", "", name.lower().replace("-", " "))).split())
+
+
+def nfl_td_streaks(now):
+    """Player -> games in a row (most recent first) with a rushing/receiving/return TD, from ESPN box scores (cached)."""
+    def espn(u):
+        req = urllib.request.Request(ESPN_NFL + u, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode())
+    try:
+        log = json.loads(TD_LOG.read_text())
+    except Exception:  # noqa: BLE001
+        log = {"games": {}, "through": "20260901"}
+    day = datetime.strptime(log["through"], "%Y%m%d").date() - timedelta(days=3)
+    while day <= (now - timedelta(hours=5)).date():
+        try:
+            for e in espn(f"scoreboard?dates={day:%Y%m%d}").get("events", []):
+                if e["id"] in log["games"] or not e["status"]["type"]["completed"] or e["season"]["type"] not in (2, 3):
+                    continue
+                P = {}
+                for t in espn(f"summary?event={e['id']}")["boxscore"].get("players", []):
+                    for st in t["statistics"]:
+                        if st["name"] not in ("rushing", "receiving", "kickReturns", "puntReturns", "interceptions", "defensive", "fumbles"):
+                            continue
+                        for a in st["athletes"]:
+                            k = td_key(a["athlete"]["displayName"])
+                            td = int(fnum(a["stats"][st["labels"].index("TD")]) or 0) if "TD" in st["labels"] else 0
+                            P[k] = P.get(k, 0) + td
+                log["games"][e["id"]] = {"date": e["date"], "p": P}
+            log["through"] = f"{day:%Y%m%d}"
+        except Exception as ex:  # noqa: BLE001
+            print(f"espn nfl {day}: {ex}", file=sys.stderr)
+            break
+        day += timedelta(days=1)
+    TD_LOG.write_text(json.dumps(log, separators=(",", ":")))
+    games = {}
+    for g in sorted(log["games"].values(), key=lambda g: g["date"]):
+        for k, td in g["p"].items():
+            games.setdefault(k, []).append(td > 0)
+    out = {}
+    for k, h in games.items():
+        n = 0
+        for x in reversed(h):
+            if not x:
+                break
+            n += 1
+        out[k] = n
+    return out
+
+
+def hot_td_candidates(rule, mk, now, streaks):
+    ms = [m for m in mk if m["ticker"].endswith("-1") and streaks.get(td_key((m.get("yes_sub_title") or "").split(":")[0]), 0) >= rule["streak"]]
+    c = candidates(rule, ms, now)
+    for x in c:
+        name = x["label"].split(":")[0]
+        x["label"] = f"{name} TD · {streaks[td_key(name)]} games in a row"
+    return c
+
+
 ESPN = {"cbb": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?groups=50&limit=500",
         "nba": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?limit=100"}
 
@@ -275,7 +343,7 @@ def candidates(rule, mk, now):
         for side, price in sides:
             if not rule["lo"] <= price < rule["hi"]:
                 continue
-            key = m["event_ticker"] + team
+            key = m["ticker"] if rule.get("per_market") else m["event_ticker"] + team
             mid = (rule["lo"] + rule["hi"]) / 2
             if key in best and abs(best[key]["price"] - mid) <= abs(price - mid):
                 continue
@@ -306,8 +374,16 @@ def main():
         time.sleep(0.3)
     picks = []
     book_lines = {lg: sportsbook_totals(now, lg) for lg in {r.get("book", "cbb") for r in TESTS if r.get("kind") == "book"}}
+    streaks = None
     for r in RULES + TESTS:
-        c = book_candidates(r, mk[r["series"]], now, book_lines[r.get("book", "cbb")]) if r.get("kind") == "book" else candidates(r, mk[r["series"]], now)
+        if r.get("kind") == "book":
+            c = book_candidates(r, mk[r["series"]], now, book_lines[r.get("book", "cbb")])
+        elif r.get("kind") == "hot_td":
+            if streaks is None:
+                streaks = nfl_td_streaks(now) if mk[r["series"]] else {}
+            c = hot_td_candidates(r, mk[r["series"]], now, streaks)
+        else:
+            c = candidates(r, mk[r["series"]], now)
         for x in c:
             x["url"] = f"https://kalshi.com/markets/{r['series'].lower()}/{slug[r['series']]}/{x['ev'].lower()}"
         picks += c
