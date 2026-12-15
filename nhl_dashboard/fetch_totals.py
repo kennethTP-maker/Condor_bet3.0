@@ -77,6 +77,14 @@ TESTS = [
          sport="🏈 NFL", name="NFL anytime TD · HOT player (scored in each of his last 3+ games) at 20–95¢",
          ev="Study (2026 season, full ESPN game logs): 78 bets, every price band positive (20–35¢ +4%, 35–50¢ +21%, 50–65¢ +8%, "
             "65–95¢ +7%), about +10% overall. Few bets and December flat: record only. Cheap TDs (<20¢) lose 12–31% in every band."),
+    dict(id="soc_tcorners", lane="test", series="KXEPLTCORNERS", multi=["KXEPLTCORNERS", "KXLALIGATCORNERS", "KXUCLTCORNERS"], team=True,
+         side="yes", lo=0.40, hi=0.50, sport="⚽ Soccer", name="Soccer team corners · YES at 40–50¢ (EPL, LaLiga, UCL)",
+         ev="Study (281 games, Aug–Dec): 233 team-games, 54% won, +13% (40–45¢ +25%, 45–50¢ +7%), positive in Oct, Nov, Dec and in all 3 leagues. "
+            "Fragile: on the most-traded lines it drops to +1–16%, and 50–55¢ lost 10%."),
+    dict(id="soc_team_under", lane="test", series="KXEPLTEAMTOTAL", team=True,
+         multi=["KXEPLTEAMTOTAL", "KXLALIGATEAMTOTAL", "KXSERIEATEAMTOTAL", "KXBUNDESLIGATEAMTOTAL", "KXLIGUE1TEAMTOTAL", "KXUCLTEAMTOTAL", "KXMLSTEAMTOTAL", "KXLIGAMXTEAMTOTAL"],
+         side="no", lo=0.60, hi=0.75, sport="⚽ Soccer", name="Soccer team goals · UNDER at 60–75¢",
+         ev="Study (752 games, 8 leagues, Aug–Dec): 626 team-games, ~70% won, +4%, positive in Oct, Nov and Dec and in 6 of 8 leagues. Small edge."),
     dict(id="rl_dog", lane="test", series="KXRLGAME", side="yes", lo=0.20, hi=0.40, occ_h=4.0, winner=True,
          sport="🚀 Rocket League", name="Rocket League · UNDERDOG at 20–40¢ (match winner)",
          ev="Kalshi's first 40 Rocket League matches (Dec 9–12): favorites at 60–80¢ won only 8 of 16; their underdogs +41%. "
@@ -238,6 +246,7 @@ def combo_legs(cb, mk, now, used):
 
 
 AVOID = [
+    ("⚽ Soccer team goals OVER at 20–50¢", "−9% to −17% (1,191 bets)"),
     ("🏀 NBA 1st quarter OVER, any price 10–70¢", "−15% to −65%"),
     ("🏈 NFL unders (game and team) at 40–60¢", "−12% to −18%"),
     ("🏀 College basketball unders at 40–60¢", "−17%"),
@@ -339,7 +348,7 @@ def candidates(rule, mk, now):
         if now > start - timedelta(hours=ENTER_BEFORE):
             continue
         sides = [("yes", ask), ("no", round(1 - bid, 2))] if rule["side"] == "any" else [(rule["side"], ask if rule["side"] == "yes" else round(1 - bid, 2))]
-        team = m["ticker"].split("-")[-1].rstrip("0123456789") if "TEAM" in rule["series"] else ""
+        team = m["ticker"].split("-")[-1].rstrip("0123456789") if ("TEAM" in rule["series"] or rule.get("team")) else ""
         for side, price in sides:
             if not rule["lo"] <= price < rule["hi"]:
                 continue
@@ -361,7 +370,7 @@ def main():
         book = json.loads(BOOK.read_text())
     except Exception:  # noqa: BLE001
         book = {}
-    series = sorted({r["series"] for r in RULES + TESTS})
+    series = sorted({s for r in RULES + TESTS for s in r.get("multi", [r["series"]])})
     mk, slug = {}, {}
     for s in series:
         mk[s] = open_markets(s)
@@ -383,9 +392,10 @@ def main():
                 streaks = nfl_td_streaks(now) if mk[r["series"]] else {}
             c = hot_td_candidates(r, mk[r["series"]], now, streaks)
         else:
-            c = candidates(r, mk[r["series"]], now)
+            c = candidates(r, [m for s in r.get("multi", [r["series"]]) for m in mk[s]], now)
         for x in c:
-            x["url"] = f"https://kalshi.com/markets/{r['series'].lower()}/{slug[r['series']]}/{x['ev'].lower()}"
+            xs = x["ev"].split("-")[0]
+            x["url"] = f"https://kalshi.com/markets/{xs.lower()}/{slug.get(xs, 'market')}/{x['ev'].lower()}"
         picks += c
         for x in c:   # paper record: first price seen
             k = f"{r['id']}|{x['t']}|{x['side']}"
