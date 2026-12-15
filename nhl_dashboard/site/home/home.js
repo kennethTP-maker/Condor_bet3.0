@@ -20,8 +20,8 @@ function tile(t) {
     <div class="d">${esc(t.desc)}</div>${t.live ? `<div class="live">${t.live}</div>` : ""}</div></a>`;
 }
 async function boot() {
-  const [es, eb, cs, lad, par, lin, sp] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
-    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../soccer/data/soccer.json"].map(J));
+  const [es, eb, cs, lad, par, lin, sp, rad] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
+    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../soccer/data/soccer.json", "../radar/data/radar.json"].map(J));
   const h = new Date().getHours();
   const night = h < 11;
   $("#hello").textContent = (h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening") + " · " + new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -44,6 +44,8 @@ async function boot() {
       { name: "Alert Picks", href: "../alerts/", icon: "📲", bg: "#0aac2322", badge: ["b-edge", "EDGE"], desc: "The bot's picks with the live price. Your phone gets an alert when one is ready.",
         live: `⚽ ${esF.length} eSoccer 🔥 in the next 2 h · 🏀 ${ebF.length} eBasketball 🔥 in 3 h` },
       { name: "Best Bets", href: "../best/", icon: "⭐", bg: "#f2a60022", desc: "Only the picks that follow the bot rules, with results (✅ Results tab)." },
+      { name: "Opportunity Radar", href: "../radar/", icon: "🛰️", bg: "#0e749022", badge: ["b-edge", "NEW"], desc: "One list of every bet type that is making money live (all apps), plus a sure-profit scan of all Kalshi markets.",
+        live: rad ? `${rad.types.length} proven types · ${rad.types.reduce((n, t) => n + t.picks.length, 0)} open picks · sure-profit scan: ${(rad.arb && rad.arb.found || []).length} found` : "" },
       { name: "Totals Desk", href: "../totals/", icon: "📊", bg: "#b4530922", badge: ["b-edge", "NEW"], desc: "Overs/unders of every sport, only in the price bands that won: 🟢 NFL team overs 40–60¢, plus almost-sure and lotto bands on paper." },
       { name: "Ladder Challenge", href: "../ladder/", icon: "🪜", bg: "#15803d22", desc: "$5 → $100, the whole bank on one safe pick at a time.",
         live: C ? `Bank now <b>${usd(C.bank)}</b> · ${C.steps.length} win${C.steps.length === 1 ? "" : "s"} in a row · ${lad.summary.goal} of ${lad.summary.attempts} ladders reached $100` : "" },

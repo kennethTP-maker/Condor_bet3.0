@@ -76,6 +76,11 @@ jobs:
         timeout-minutes: 6
         continue-on-error: true
 
+      - name: Opportunity Radar (proven edges from every app + sure-profit scan of all Kalshi)
+        run: python nhl_dashboard/fetch_radar.py
+        timeout-minutes: 10
+        continue-on-error: true
+
       - name: Soccer Analyst simulation (last 30 days, adds new matches each run)
         run: cd nhl_dashboard && python soccer_backtest.py
         timeout-minutes: 6
@@ -121,8 +126,8 @@ jobs:
         run: |
           V=${GITHUB_SHA::8}
           cd nhl_dashboard/site
-          sed -i -E "s#(href=\"(\.\./)?(styles|esports)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|home|soccer|totals)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html soccer/index.html totals/index.html
-          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html soccer/index.html totals/index.html
+          sed -i -E "s#(href=\"(\.\./)?(styles|esports)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./esoccer/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|home|soccer|totals|radar)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html soccer/index.html totals/index.html radar/index.html
+          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html soccer/index.html totals/index.html radar/index.html
 
       - uses: actions/configure-pages@v5
 
