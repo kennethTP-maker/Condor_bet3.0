@@ -7,6 +7,7 @@
   "name": "radar-live",
   "main": "worker.js",
   "compatibility_date": "2026-11-27",
+  "keep_vars": true,   // a deploy from GitHub keeps the variables set in the Cloudflare dashboard
   "triggers": { "crons": ["*/20 * * * *", "*/2 * * * *"] },
   "kv_namespaces": [{ "binding": "STATUS", "id": "dc89756cb8304a939d70f59eff791153" }]
 }
