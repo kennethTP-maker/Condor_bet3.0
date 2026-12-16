@@ -281,7 +281,9 @@ def main():
             continue
         k = str(p.get("key") or "")
         link = f"https://kalshi.com/markets/{SLUG[p['sp']]}/{k.lower()}" if k.startswith("KX") else None
-        nxt.append(dict(step(p, bank), top=max_price(p["p"], BAND[p["sp"]][1]), link=link, coach=coach_skip(p, on_now)))
+        # tk: the market ticker, so the Worker's auto-entry (cloudflare/auto.js) can buy the step itself
+        nxt.append(dict(step(p, bank), top=max_price(p["p"], BAND[p["sp"]][1]), link=link, coach=coach_skip(p, on_now),
+                        tk=E.ticker(p) if k.startswith("KX") else None))
         if len(nxt) >= 5:
             break
     # every candidate pick around now, with its market ticker: the Worker compares your real Kalshi buys with them

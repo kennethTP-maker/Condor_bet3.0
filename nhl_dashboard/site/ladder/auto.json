@@ -1,0 +1,7 @@
+{
+  "mode": "paper",
+  "start": 5,
+  "goal": 100,
+  "maxRunsPerDay": 3,
+  "note": "Auto-entry for the ladder (cloudflare/auto.js). mode: off | paper (simulated, no real orders) | live (real Kalshi orders)."
+}
