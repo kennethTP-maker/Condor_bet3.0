@@ -31,6 +31,12 @@ MIN_EDGE = 0.03
 # positive in both halves (+$253 / +$284), worst losing streak 13 ladders (vs 26). Valkyrie Cup steps: 58% won, -13%.
 RULE_FROM = "2026-12-16T16:00"
 SKIP_TOURS = {("esoccer", "Valkyrie Cup")}
+# Dec 16 (user's call): players who keep breaking ladders are blocked from then on (their 🔥 picks at 60-80¢ since Nov 28:
+# Nyvex 24/37 -4% and -14% lately, 9 ladders broken; Tyler 5/11 -30%; Francesco 12 picks -9%; Millie 26/44 -11%, 16 broken).
+# A player on a hot run passes even if blocked or in a skipped league: 5+ 🔥 picks at 60-80¢ before this one, 85%+ won, ROI +10%+.
+PLAYER_FROM = "2026-12-16T19:00"
+BLOCK_PLAYERS = {("esoccer", "Nyvex"), ("ebasketball", "Tyler"), ("esoccer", "Francesco"), ("esoccer", "Millie")}
+HOT = dict(n=5, hit=0.85, roi=0.10)
 # Dec 4: each step is priced at Kalshi's live price when the app showed it as the next step (the user buys right away and
 # never skips one), not at the price the Analyst saw when the pick was made (e.g. Elmatador seen at 72¢ while it was 55¢).
 WIN = {"esoccer": (3, 35), "ebasketball": (15, 180), "cs2": (30, 1440)}   # minutes before the start, as the alerts
@@ -86,11 +92,58 @@ def picks():
         for pl in (load(HERE / "site" / sp / "data" / f"{sp}.json") or {}).get("players") or []:
             if pl.get("tours"):
                 tour[(sp, pl["name"])] = pl["tours"][0]
+    base = [p for p in out if ok(p) and p["start"][:16] >= SINCE]
+    def form(p):
+        """the player's 🔥 picks at 60-80¢ settled before this one: (n, hit rate, ROI)"""
+        who = (p["sp"], p["label"])
+        L = [x for x in base if (x["sp"], x["label"]) == who and x["start"] < p["start"] and x.get("status") == "settled" and x.get("won") is not None]
+        if not L:
+            return 0, 0.0, 0.0
+        cost = sum(x["ask"] + fee(x["ask"]) for x in L)
+        return len(L), sum(1 for x in L if x["won"]) / len(L), sum((1 - x["ask"] if x["won"] else -x["ask"]) - fee(x["ask"]) for x in L) / cost
+    def hot(p):
+        n, h, r = form(p)
+        return n >= HOT["n"] and h >= HOT["hit"] and r >= HOT["roi"]
     def allowed(p):
         if p["start"][:16] < RULE_FROM:
             return True
-        return p["sp"] != "cs2" and (p["sp"], tour.get((p["sp"], p["label"].replace(" wins", "")))) not in SKIP_TOURS
-    return [p for p in out if ok(p) and p["start"][:16] >= SINCE and allowed(p)]
+        if p["sp"] == "cs2":
+            return False
+        name = p["label"].replace(" wins", "")
+        if p["start"][:16] >= PLAYER_FROM and hot(p):
+            return True    # 🔥 hot player: passes even from a skipped league or the block list
+        if p["start"][:16] >= PLAYER_FROM and (p["sp"], name) in BLOCK_PLAYERS:
+            return False
+        return (p["sp"], tour.get((p["sp"], name))) not in SKIP_TOURS
+    return [p for p in base if allowed(p)]
+
+
+def players_now():
+    """for the app: blocked players and players on a hot run right now (with their 🔥 60-80¢ record)"""
+    ps = []
+    for sp, f in (("esoccer", "esoccer"), ("ebasketball", "ebasketball")):
+        for key, p in (load(CACHE / f"picks_{f}.json") or {}).items():
+            if p.get("start") and p.get("ask") is not None:
+                ps.append(dict(p, sp=sp))
+    seen, rows = set(), []
+    for p in sorted(ps, key=lambda p: p["start"]):
+        k = (p["sp"], p["label"], p["start"][:16])
+        if k in seen or not ok(p) or p["start"][:16] < SINCE or p.get("status") != "settled" or p.get("won") is None:
+            continue
+        seen.add(k)
+        rows.append(p)
+    rec = {}
+    for p in rows:
+        a = rec.setdefault((p["sp"], p["label"].replace(" wins", "")), [0, 0, 0.0, 0.0])
+        a[0] += 1; a[1] += bool(p["won"]); a[2] += p["ask"] + fee(p["ask"]); a[3] += (1 - p["ask"] if p["won"] else -p["ask"]) - fee(p["ask"])
+    out = dict(hot=[], blocked=[])
+    for (sp, name), (n, w, cost, pnl) in sorted(rec.items(), key=lambda kv: -kv[1][1]):
+        row = dict(sport=sp, name=name, n=n, won=w, roi=round(pnl / cost, 3))
+        if n >= HOT["n"] and w / n >= HOT["hit"] and pnl / cost >= HOT["roi"]:
+            out["hot"].append(row)
+        elif (sp, name) in BLOCK_PLAYERS:
+            out["blocked"].append(row)
+    return out
 
 
 def kget(path, **q):
@@ -320,7 +373,7 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(
         generatedAt=now.isoformat(timespec="seconds"), start=START, goal=GOAL, since=SINCE, priced="live",
-        rules={k: list(v) for k, v in BAND.items()}, dur=DUR, ruleFrom=RULE_FROM, skipTours=sorted(t for _, t in SKIP_TOURS),
+        rules={k: list(v) for k, v in BAND.items()}, dur=DUR, ruleFrom=RULE_FROM, skipTours=sorted(t for _, t in SKIP_TOURS), players=players_now(), hotRule=HOT,
         summary=dict(attempts=done, goal=sum(1 for r in runs if r["goal"]), spent=round(done * START, 2),
                      won=round(sum(r["best"] for r in runs if r["goal"]), 2),
                      best=max([r["best"] for r in runs] + [round(bank, 2)]),

@@ -83,6 +83,7 @@ function viewLadder(app) {
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>🪜 Current ladder: ${usd(C.bank)}</h2><span class="sub">${n ? `${n} win${n > 1 ? "s" : ""} in a row since the last restart` : "Starting from " + usd(D.start)} · goal ${usd(D.goal)}</span></div>
       <div class="panel-b" style="display:grid;gap:10px">${bar(C.bank)}${next}${n ? steps(C.steps) : ""}</div></section>
+    ${playersPanel()}
     ${nbaPanel()}
     <section class="panel"><div class="panel-h"><h2>How far it got (simulated since ${dShort(D.since)})</h2><span class="sub">Every settled pick replayed at Kalshi's live price when the app showed it</span></div>
       <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><tbody>
@@ -128,6 +129,15 @@ function viewCoach(app) {   // 🧠 what the coach learned + your bets vs the la
       : `<div class="empty">Starting: your next buys will be checked here.</div>`}</div></section>
   </div>`;
 }
+// 🔥 / 🚫 players (Dec 16): hot players pass even from a skipped league; blocked ones are skipped
+function playersPanel() {
+  const P = D.players; if (!P || !(P.hot.length || P.blocked.length)) return "";
+  const row = (x) => `${ICON[x.sport] || ""} <b>${esc(x.name)}</b> <span class="dim">${x.won}/${x.n} · ${x.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(x.roi * 100))}%</span>`;
+  return `<section class="panel"><div class="panel-h"><h2>🔥 Hot players · 🚫 blocked</h2><span class="sub">Their 🔥 picks at 60–80¢ since ${dShort(D.since)} · hot = ${D.hotRule.n}+ picks, ${Math.round(D.hotRule.hit * 100)}%+ won, +${Math.round(D.hotRule.roi * 100)}%+</span></div>
+    <div class="panel-b" style="display:grid;gap:8px;font-size:13.5px">
+      <div>🔥 <b>Always in</b> (even from a league the ladder skips): ${P.hot.map(row).join(" · ") || "none"}</div>
+      <div>🚫 <b>Blocked</b> (they kept breaking ladders): ${P.blocked.map(row).join(" · ") || "none"}</div></div></section>`;
+}
 function totalBox() {   // 💰 the whole challenge so far: every $5 put in vs every cash-out at the goal
   const S = D.summary, C = D.current, inC = C.steps.length || C.pending ? D.start : 0;
   const put = S.spent + inC, net = S.won - S.spent;
@@ -163,6 +173,7 @@ function viewHow(app) {
     <p>🪜 Start with <b>${usd(D.start)}</b>. Bet the <b>whole bank</b> on one pick. If it wins, the next step bets everything again. Stop when the bank reaches <b>${usd(D.goal)}</b> (cash out) or at the first loss (start again with ${usd(D.start)}).</p>
     <p><b>Only the safest picks:</b> ⚽ eSoccer and 🏀 eBasketball 🔥 picks at ${R.esoccer[0] * 100}–${R.esoccer[1] * 100}¢. Cheaper picks pay more but lose too often for a ladder.</p>
     <p><b>Since Dec 16: no CS2 and no eSoccer Valkyrie Cup.</b> Valkyrie Cup steps won 58% at ~65¢ (−13%). Replayed since Nov 28 without them: 7 goals and +$537 instead of 6 and +$401, positive in both halves, and the worst losing streak drops from 26 ladders to 13. Steps before Dec 16 are kept as they were.</p>
+    <p><b>Players (since Dec 16):</b> 🚫 blocked: Nyvex, Tyler, Francesco and Millie, who kept breaking ladders (Millie alone broke 16, Nyvex 9). 🔥 A player on a hot run (5+ 🔥 picks at 60–80¢, 85%+ won, +10% or better) always passes, even from a league the ladder skips, and even if blocked. Note: a version of this rule that picked the players by itself, day by day, did not beat the plain ladder in the replay; the block list is a live trial, reviewed with the rest.</p>
     <p><b>One at a time:</b> the next step is the first ladder pick that starts after the last game is over (about ${D.dur.esoccer} min for eSoccer, ${D.dur.ebasketball} for eBasketball, ${D.dur.cs2 / 60} h for CS2).</p>
     <p><b>Enter up to</b> = our probability − Kalshi's fee − 3 points. If the live price is higher, wait or skip to the next pick.</p>
     <p><b>Prices in the history:</b> each step shows the live Kalshi price when the app showed it as the next step (the first trade from that moment), not the price the Analyst saw when the pick was made. If nothing traded before the start, the Analyst's price is used and the step says so.</p>
