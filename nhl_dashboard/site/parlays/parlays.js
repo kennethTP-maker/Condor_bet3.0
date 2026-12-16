@@ -1,6 +1,8 @@
 /* Parlay Radar: Kalshi combos built by the Analyst from legs that have been winning. */
 "use strict";
-const DATA_URL = "data/parlays.json";
+// 🔗 share page (site/parlay/): the same app without links to the other apps; its data stays in parlays/
+const SHARE = !!window.PARLAY_SHARE, BASE = SHARE ? "../parlays/" : "";
+const DATA_URL = BASE + "data/parlays.json";
 const VIEWS = ["cards", "record", "seen", "method"];
 let SEEN_Q = "", SEEN_ONLY = "";
 const KIND = {
@@ -253,15 +255,15 @@ async function load() {
   const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   D = await r.json();
-  if (!RB) { try { const b = await fetch("data/rebpra_bt.json", { cache: "no-store" }); if (b.ok) RB = await b.json(); } catch (e) { /* optional */ } }
-  if (!BT) { try { const b = await fetch("data/backtest.json", { cache: "no-store" }); if (b.ok) BT = await b.json(); } catch (e) { /* optional */ } }
+  if (!RB) { try { const b = await fetch(BASE + "data/rebpra_bt.json", { cache: "no-store" }); if (b.ok) RB = await b.json(); } catch (e) { /* optional */ } }
+  if (!BT) { try { const b = await fetch(BASE + "data/backtest.json", { cache: "no-store" }); if (b.ok) BT = await b.json(); } catch (e) { /* optional */ } }
   const g = $("#gen-at"); if (g) g.textContent = new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }
 async function boot() {
   try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">Could not load the parlays.</div></div>`; return; }
   $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button>
     <span><span class="live-dot" aria-hidden="true"></span>Updated <b id="gen-at">${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b></span>
-    <span><a class="nhl-link" href="../best/">⭐ Best Bets ↗</a></span><span><a class="nhl-link" href="../">NHL Radar ↗</a></span><span><a class="nhl-link" href="../nba/">NBA Radar ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 Radar ↗</a></span>
+    ${SHARE ? "" : `<span><a class="nhl-link" href="../best/">⭐ Best Bets ↗</a></span><span><a class="nhl-link" href="../">NHL Radar ↗</a></span><span><a class="nhl-link" href="../nba/">NBA Radar ↗</a></span><span><a class="nhl-link" href="../cs2/">CS2 Radar ↗</a></span>`}
     <button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} route(); });
   $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); route(); } catch (e) { /* keep */ } });
