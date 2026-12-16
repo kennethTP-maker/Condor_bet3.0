@@ -240,6 +240,23 @@ async function confidence(ticker, side, priceC, d) {
 var RESUME_FROM = 1797264808;                  // 2026-12-14 16:13 UTC
 var START_AFTER = Date.parse("2026-12-03T00:05:00Z");
 // only these Kalshi series reach Discord (the user's choice, Dec 14): eSoccer and eBasketball matches
+export var BETS_VERSION = "2026-12-16a";   // shown by /bets-status, to confirm Cloudflare runs this code
+
+// /bets-status: counts and switches only (never tickers, games, prices or amounts)
+export async function betsStatus(env) {
+  if (!env.STATUS) return { version: BETS_VERSION, kv: false };
+  var raw = await env.STATUS.get("bets-state"), st = raw ? JSON.parse(raw) : null;
+  var j = async function (k) { var v = await env.STATUS.get(k); try { return v ? JSON.parse(v) : null; } catch (e) { return v; } };
+  return {
+    version: BETS_VERSION, now: new Date().toISOString(),
+    configured: { kalshiKey: !!env.KALSHI_KEY_ID, kalshiPrivateKey: !!env.KALSHI_PRIVATE_KEY, discordWebhook: !!env.DISCORD_WEBHOOK },
+    switches: { stop: !!(await env.STATUS.get("bets-stop")), oldPausedKey: !!(await env.STATUS.get("bets-paused")), resumeFrom: (await env.STATUS.get("bets-resume-from")) || null },
+    state: st ? { cursor: new Date(st.cursor * 1000).toISOString(), open: Object.keys(st.pending || {}).length, webhookChecked: !!st.webhookChecked } : null,
+    resumeFrom: new Date(RESUME_FROM * 1000).toISOString(),
+    last: await j("bets-last"), lastError: await j("last-bets-error"), webhook: await j("bets-webhook")
+  };
+}
+
 export function allowedSeries(ticker) { return /^KX(ESOCCER|EBASKETBALL)/.test(String(ticker || "")); }
 
 function cap(c) { return c ? c.charAt(0).toUpperCase() + c.slice(1) : "N/A"; }
