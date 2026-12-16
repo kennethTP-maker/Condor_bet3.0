@@ -79,7 +79,7 @@ function viewLadder(app) {
       <div style="font-size:13.5px;margin-top:6px">Enter up to <a href="${esc(nx.link || "#")}" target="_blank" rel="noopener"><b>${nx.top}¢</b></a> · ${st}</div></article>
       ${cs.length ? `<div style="font-size:12.5px;margin-top:8px">🧠 <b>Coach skipped:</b> ${cs.map((x) => `${ICON[x.sport]} ${esc(x.label)} (${tShort(x.start)}): ${esc(x.coach)}`).join(" · ")}</div>` : ""}
       ${D.next.length > 1 ? `<div class="dim" style="font-size:12.5px;margin-top:8px">After it: ${D.next.filter((x) => x !== nx && !x.coach && ms(x.start) > ms(nx.start)).map((x) => `${ICON[x.sport]} ${esc(x.label)} (${tShort(x.start)}, up to ${x.top}¢)`).join(" · ")}</div>` : ""}`;
-  } else next = `<div class="empty">No ladder pick coming up yet: they appear as the Radars find 🔥 eSoccer / eBasketball picks at 60–80¢ or CS2 picks at 55–65¢.</div>`;
+  } else next = `<div class="empty">No ladder pick coming up yet: they appear as the Radars find 🔥 eSoccer / eBasketball picks at 60–80¢ (no Valkyrie Cup).</div>`;
   app.innerHTML = `<div class="view">
     <section class="panel"><div class="panel-h"><h2>🪜 Current ladder: ${usd(C.bank)}</h2><span class="sub">${n ? `${n} win${n > 1 ? "s" : ""} in a row since the last restart` : "Starting from " + usd(D.start)} · goal ${usd(D.goal)}</span></div>
       <div class="panel-b" style="display:grid;gap:10px">${bar(C.bank)}${next}${n ? steps(C.steps) : ""}</div></section>
@@ -161,7 +161,8 @@ function viewHow(app) {
   const R = D.rules;
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>The ladder rules</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
     <p>🪜 Start with <b>${usd(D.start)}</b>. Bet the <b>whole bank</b> on one pick. If it wins, the next step bets everything again. Stop when the bank reaches <b>${usd(D.goal)}</b> (cash out) or at the first loss (start again with ${usd(D.start)}).</p>
-    <p><b>Only the safest picks:</b> ⚽ eSoccer and 🏀 eBasketball 🔥 picks at ${R.esoccer[0] * 100}–${R.esoccer[1] * 100}¢, and 🔫 CS2 picks at ${R.cs2[0] * 100}–${R.cs2[1] * 100}¢. Cheaper picks pay more but lose too often for a ladder.</p>
+    <p><b>Only the safest picks:</b> ⚽ eSoccer and 🏀 eBasketball 🔥 picks at ${R.esoccer[0] * 100}–${R.esoccer[1] * 100}¢. Cheaper picks pay more but lose too often for a ladder.</p>
+    <p><b>Since Dec 16: no CS2 and no eSoccer Valkyrie Cup.</b> Valkyrie Cup steps won 58% at ~65¢ (−13%). Replayed since Nov 28 without them: 7 goals and +$537 instead of 6 and +$401, positive in both halves, and the worst losing streak drops from 26 ladders to 13. Steps before Dec 16 are kept as they were.</p>
     <p><b>One at a time:</b> the next step is the first ladder pick that starts after the last game is over (about ${D.dur.esoccer} min for eSoccer, ${D.dur.ebasketball} for eBasketball, ${D.dur.cs2 / 60} h for CS2).</p>
     <p><b>Enter up to</b> = our probability − Kalshi's fee − 3 points. If the live price is higher, wait or skip to the next pick.</p>
     <p><b>Prices in the history:</b> each step shows the live Kalshi price when the app showed it as the next step (the first trade from that moment), not the price the Analyst saw when the pick was made. If nothing traded before the start, the Analyst's price is used and the step says so.</p>

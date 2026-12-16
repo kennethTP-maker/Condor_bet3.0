@@ -27,6 +27,10 @@ BAND = {"esoccer": (0.60, 0.80), "ebasketball": (0.60, 0.80), "cs2": (0.55, 0.65
 NAME = {"esoccer": "eSoccer", "ebasketball": "eBasketball", "cs2": "CS2"}
 SLUG = {"esoccer": "kxesoccergame/esoccer-game", "ebasketball": "kxebasketballgame/ebasketball-game", "cs2": "kxcs2game/counter-strike-2-game"}
 MIN_EDGE = 0.03
+# Dec 16: from now on no CS2 and no eSoccer Valkyrie Cup steps. Replay since Nov 28: 7 goals, +$537 (vs 6, +$401),
+# positive in both halves (+$253 / +$284), worst losing streak 13 ladders (vs 26). Valkyrie Cup steps: 58% won, -13%.
+RULE_FROM = "2026-12-16T16:00"
+SKIP_TOURS = {("esoccer", "Valkyrie Cup")}
 # Dec 4: each step is priced at Kalshi's live price when the app showed it as the next step (the user buys right away and
 # never skips one), not at the price the Analyst saw when the pick was made (e.g. Elmatador seen at 72¢ while it was 55¢).
 WIN = {"esoccer": (3, 35), "ebasketball": (15, 180), "cs2": (30, 1440)}   # minutes before the start, as the alerts
@@ -77,7 +81,16 @@ def picks():
         if k not in seen:
             seen.add(k)
             out.append(p)
-    return [p for p in out if ok(p) and p["start"][:16] >= SINCE]
+    tour = {}
+    for sp in ("esoccer", "ebasketball"):
+        for pl in (load(HERE / "site" / sp / "data" / f"{sp}.json") or {}).get("players") or []:
+            if pl.get("tours"):
+                tour[(sp, pl["name"])] = pl["tours"][0]
+    def allowed(p):
+        if p["start"][:16] < RULE_FROM:
+            return True
+        return p["sp"] != "cs2" and (p["sp"], tour.get((p["sp"], p["label"].replace(" wins", "")))) not in SKIP_TOURS
+    return [p for p in out if ok(p) and p["start"][:16] >= SINCE and allowed(p)]
 
 
 def kget(path, **q):
@@ -307,7 +320,7 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(
         generatedAt=now.isoformat(timespec="seconds"), start=START, goal=GOAL, since=SINCE, priced="live",
-        rules={k: list(v) for k, v in BAND.items()}, dur=DUR,
+        rules={k: list(v) for k, v in BAND.items()}, dur=DUR, ruleFrom=RULE_FROM, skipTours=sorted(t for _, t in SKIP_TOURS),
         summary=dict(attempts=done, goal=sum(1 for r in runs if r["goal"]), spent=round(done * START, 2),
                      won=round(sum(r["best"] for r in runs if r["goal"]), 2),
                      best=max([r["best"] for r in runs] + [round(bank, 2)]),
