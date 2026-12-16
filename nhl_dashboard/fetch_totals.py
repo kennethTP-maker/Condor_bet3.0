@@ -40,16 +40,12 @@ RULES = [
          ev="Study: 100 of 172 team-games won (58%), +10.9%, positive in Oct, Nov and Dec (50–60¢ alone: +14.5%). Unders lost 17%."),
     dict(id="nfltot_over", lane="paper", group="mid", series="KXNFLTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏈 NFL",
          name="NFL game total · OVER at 50–60¢", ev="Study: 58 of 99 games, +6.5% (Oct +, Nov +, Dec flat)."),
-    dict(id="nba1h_under", lane="paper", group="mid", series="KXNBA1HTOTAL", side="no", lo=0.40, hi=0.60, sport="🏀 NBA",
-         name="NBA 1st half · UNDER at 40–60¢", ev="Study: 72 of 129 games, +6.8%, positive every month."),
     dict(id="nba1q_under", lane="paper", group="mid", series="KXNBA1QTOTAL", side="no", lo=0.50, hi=0.70, sport="🏀 NBA",
          name="NBA 1st quarter · UNDER at 50–70¢", ev="Study: 198 of 310 games (64%), +5.9%, positive in Oct, Nov and Dec. The OVER lost at every price."),
     dict(id="cbb_over", lane="test", group="mid", series="KXNCAAMBTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏀 College",
          name="College basketball total · OVER at 50–60¢", ev="Moved to Test on Dec 13: the first study (92 games) gave +11%, but the full history (~850 games) gives 54% won, −5%. Live: Dec 11 12 of 16, Dec 12 79 of 146 (54%)."),
     dict(id="cfb_over", lane="paper", group="mid", series="KXNCAAFTOTAL", side="yes", lo=0.30, hi=0.40, sport="🏈 College",
          name="College football total · OVER at 30–40¢", ev="Study: 35 of 76, +25% (both halves +)."),
-    dict(id="nhlteam_safe", lane="paper", group="safe", series="KXNHLTEAMTOTAL", side="any", lo=0.92, hi=0.98, sport="🏒 NHL",
-         name="NHL team total · almost sure (92–98¢)", ev="Study: 51 of 52 won (98%), +4.1%."),
     dict(id="nba1h_safe", lane="paper", group="safe", series="KXNBA1HTOTAL", side="any", lo=0.85, hi=0.92, sport="🏀 NBA",
          name="NBA 1st half · almost sure (85–92¢)", ev="Study: 76 of 83 games (92%), +2.9%."),
     dict(id="atp_safe", lane="paper", group="safe", series="KXATPGTOTAL", side="any", lo=0.85, hi=0.92, sport="🎾 ATP",
@@ -68,11 +64,6 @@ TESTS = [
     dict(id="nba_book", lane="test", kind="book", book="nba", series="KXNBATOTAL", side="yes", lo=0.40, hi=0.65, dmin=-2.0, dmax=-0.75,
          sport="🏀 NBA", name="NBA game total · OVER when Kalshi is 1–2 pts below the sportsbook",
          ev="Study (NBA games matched to the sportsbook line): 20 of 35 won (57%), +10%. Few games: record only."),
-    dict(id="nbateam_under", lane="test", series="KXNBATEAMTOTAL", side="no", lo=0.20, hi=0.35, sport="🏀 NBA",
-         name="NBA team total · cheap UNDER at 20–35¢",
-         ev="Study (370 games, Sep–Dec): 45% won at ~30¢, +39%, positive in Oct, Nov and Dec; the same lines' overs at 65–80¢ "
-            "won only 55%. But those lines trade thinly and the study used the last trade, not the price you can buy: "
-            "record only until live prices confirm it."),
     dict(id="nfl_hot_td", lane="test", kind="hot_td", series="KXNFLTD", side="yes", lo=0.20, hi=0.95, streak=3, per_market=True,
          sport="🏈 NFL", name="NFL anytime TD · HOT player (scored in each of his last 3+ games) at 20–95¢",
          ev="Study (2026 season, full ESPN game logs): 78 bets, every price band positive (20–35¢ +4%, 35–50¢ +21%, 50–65¢ +8%, "
@@ -246,6 +237,10 @@ def combo_legs(cb, mk, now, used):
 
 
 AVOID = [
+    # Dec 16: removed after losing live
+    ("🏀 NBA team total cheap UNDER at 20–35¢", "live 4 of 49, −72%"),
+    ("🏀 NBA 1st half UNDER at 40–60¢", "live 26 of 53, −6%"),
+    ("🏒 NHL team total 'almost sure' 92–98¢", "live 53 of 57, −2%"),
     ("⚽ Soccer team goals OVER at 20–50¢", "−9% to −17% (1,191 bets)"),
     ("🏀 NBA 1st quarter OVER, any price 10–70¢", "−15% to −65%"),
     ("🏈 NFL unders (game and team) at 40–60¢", "−12% to −18%"),
