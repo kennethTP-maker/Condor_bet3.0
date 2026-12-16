@@ -13,12 +13,12 @@ const KIND = {
   starter2: { name: "🟢 Starters-only safe · 2x", hint: "New · same safe legs, only players who started all of their last 5 games (props hit ~85% vs ~80% for bench players)" },
   rebpra2: { name: "🧱 Rebounds / PRA · 26+ min · 2x", hint: "New · only rebounds and pts+reb+ast safe legs of players with 26+ min a game (past days: 9 of 10 legs hit, 2x cards won 12 of 15)" },
   rebpra5: { name: "🧱 Rebounds / PRA · 26+ min · 5x", hint: "New · same legs, more of them · past days: 4 of 8 cards won · some days it can't be built" },
-  starter5: { name: "🟢 Starters-only safe · 5x", hint: "New · same safe legs, only steady starters · fewer legs, so some days it can't be built" },
+  starter5: { name: "🟢 Starters-only safe · 5x", hint: "Hidden Dec 16 after 0 of 5 (updated ones 1 of 6) · history kept" },
   test5: { name: "🧪 Test parlay · 5x", hint: "Stopped Dec 8 after 0/11 · history kept" },
   mix9: { name: "🎰 1 value + 3 safe with edge · ~9x", hint: "📝 Paper since Dec 9, do not bet yet · 1 value leg + 3 safe legs whose model is 2+ pts above the price · review Dec 29" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["starter2", "rebpra2", "starter5", "rebpra5", "single1", "value5", "value10", "mix9"];   // Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
+const SHOW = ["starter2", "rebpra2", "rebpra5", "single1", "value5", "value10", "mix9"];   // Dec 16: starter5 (0-5 first, 1-6 updated) hidden. Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",
@@ -234,7 +234,8 @@ function viewMethod(app) {
     <p><b>Building a card:</b> legs are added from the best down, one per player and at most 3 per game, until the combined price reaches the target. Up to 3 cards per type, without reusing legs.</p>
     <p>🔒 <b>First of the day:</b> the first cards of each type built each day stay fixed. The bot rebuilds the cards every 20 min as prices move, and on Nov 30 – Dec 2 those later versions won clearly less (value 2 of 23 vs 6 of 23, singles 2 of 10 vs 5 of 10): a price that falls during the day usually means the market knows something. Later versions still show, marked 🔄 Updated.</p>
     <p>🚫 <b>Set aside since Dec 6:</b> Safe 2x (5 of 15 won) and the safe / starters / rebounds legs of ${asidePlayers().map(esc).join(", ")}. They are shown at the very bottom of the Parlays tab, apart from the main cards, and the Record shows the result without them.</p>
-    <p>🗑️ <b>Hidden since Dec 3:</b> Safe 5x (1 of 9 won), Safe 10x (0 of 2), Solo 1x (6 of 17, the same picks as Single 1x, which wins) and the paper tests (0 of 15). The bot still tracks them in the Record, so they can come back if they start winning.</p>
+    <p>🗑️ <b>Hidden since Dec 3:</b> Safe 5x (1 of 9 won), Safe 10x (0 of 2), Solo 1x (6 of 17, the same picks as Single 1x, which wins) and the paper tests (0 of 15). Since Dec 16 also Starters-only safe 5x (0 of 5; updated ones 1 of 6). The bot still tracks them in the Record, so they can come back if they start winning.</p>
+    <p>🔒 <b>Bet the first cards, not the updated ones:</b> the Top 3 singles first shown each day won 12 of 23 (+$32 at $5); the later updated versions won 6 of 23 (−$38). Buy them when they first appear.</p>
     <p><b>Be realistic:</b> most parlays lose; a few winners pay for the rest. Stake small and the same every time. The Record tab tracks every card.</p>
     <p>${SHOW.map((k) => esc(KIND[k].name + ": " + SIM[k])).join("<br>")}</p></div></section></div>`;
 }
