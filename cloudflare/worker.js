@@ -1,4 +1,4 @@
-import { checkBets } from "./bets.js";
+import { checkBets, betsStatus } from "./bets.js";
 import { checkAlerts } from "./alerts.js";
 import { checkCoach, coachSummary } from "./coach.js";
 // Radar live proxy (Cloudflare Worker). Read-only for visitors. No keys in the code.
@@ -68,7 +68,11 @@ export default {
       try { if (env.STATUS) await env.STATUS.put("coach-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
     }));
     // Kalshi bets -> Discord every 2 minutes (the old 1-minute schedule is gone)
-    if (event.cron === "*/2 * * * *") ctx.waitUntil(checkBets(env).catch(async function (e) {
+    if (event.cron === "*/2 * * * *") ctx.waitUntil(checkBets(env).then(async function (res) {
+      // remember the outcome (no bet details) only when it changes, to spare KV writes
+      var note = String(res).replace(/KX[A-Z0-9.-]+/g, "•").slice(0, 200);
+      try { if (env.STATUS && note !== "no news" && (await env.STATUS.get("bets-last-note")) !== note) { await env.STATUS.put("bets-last-note", note); await env.STATUS.put("bets-last", JSON.stringify({ at: new Date().toISOString(), result: note })); } } catch (x) { /* KV limit */ }
+    }).catch(async function (e) {
       try { if (env.STATUS) await env.STATUS.put("last-bets-error", JSON.stringify({ at: new Date().toISOString(), error: String(e).slice(0, 300) })); } catch (x) { /* KV limit */ }
     }));
   },
@@ -87,6 +91,11 @@ export default {
       var cs = await coachSummary(env);
       var hc = cors(origin); hc["Content-Type"] = "application/json"; hc["Cache-Control"] = "no-store";
       return new Response(JSON.stringify(cs), { status: 200, headers: hc });
+    }
+    if (url.pathname === "/bets-status") {   // Discord bot health: counts and switches only
+      var bs = await betsStatus(env);
+      var hb = cors(origin); hb["Content-Type"] = "application/json"; hb["Cache-Control"] = "no-store";
+      return new Response(JSON.stringify(bs), { status: 200, headers: hb });
     }
     if (url.pathname === "/avatar.jpg") {  // profile picture for the Discord bets bot (stored in KV)
       var img = env.STATUS ? await env.STATUS.get("avatar", "arrayBuffer") : null;
