@@ -32,6 +32,10 @@ jobs:
           python-version: "3.12"
 
       - name: Descargar datos oficiales NHL y calcular tendencias
+        # Dec 17: the NHL stats API started refusing per-game queries ("Unsupported request"); a failure here
+        # must not stop the other apps (the NHL page keeps its last data until fetch_nhl.py is fixed)
+        timeout-minutes: 10
+        continue-on-error: true
         run: python nhl_dashboard/fetch_nhl.py
 
       - name: Datos de eSoccer (Kalshi)
