@@ -50,10 +50,6 @@ RULES = [
          name="NBA 1st half · almost sure (85–92¢)", ev="Study: 76 of 83 games (92%), +2.9%."),
     dict(id="atp_safe", lane="paper", group="safe", series="KXATPGTOTAL", side="any", lo=0.85, hi=0.92, sport="🎾 ATP",
          name="Tennis ATP games · almost sure (85–92¢)", ev="Study: 60 of 66 (91%), +2.1%."),
-    dict(id="nbatot_lotto", lane="paper", group="lotto", series="KXNBATOTAL", side="any", lo=0.02, hi=0.10, sport="🏀 NBA",
-         name="NBA game total · lotto (2–10¢)", ev="Study: 8 of 71 games hit, +40%. Few hits: could be luck."),
-    dict(id="nflteam_lotto", lane="paper", group="lotto", series="KXNFLTEAMTOTAL", side="any", lo=0.10, hi=0.20, sport="🏈 NFL",
-         name="NFL team total · lotto (10–20¢)", ev="Study: 16 of 83 hit, +37%. Few hits: could be luck."),
 ]
 # Test tab (record only, never in Enter): Kalshi's 50c line vs the sportsbook total (ESPN scoreboard, DraftKings).
 TESTS = [
@@ -237,6 +233,9 @@ def combo_legs(cb, mk, now, used):
 
 
 AVOID = [
+    # Dec 19: lottos removed after losing live
+    ("🏀 NBA game total lottos 2–10¢", "live 7 of 175 hit, −49%"),
+    ("🏈 NFL team total lottos 10–20¢", "live 8 of 52 hit, −11%"),
     # Dec 16: removed after losing live
     ("🏀 NBA team total cheap UNDER at 20–35¢", "live 4 of 49, −72%"),
     ("🏀 NBA 1st half UNDER at 40–60¢", "live 26 of 53, −6%"),
