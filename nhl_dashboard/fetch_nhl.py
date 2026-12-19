@@ -296,10 +296,10 @@ def main():
     # ---- stats por partido
     season_start = date(int(season[:4]), 9, 25)
     end_d = today + timedelta(days=1)
-    sk_rows = fetch_games("skater/summary", season, season_start, end_d, pool)
-    rt_rows = fetch_games("skater/realtime", season, season_start, end_d, pool)
-    go_rows = fetch_games("goalie/summary", season, season_start, end_d, pool)
-    tm_rows = fetch_games("team/summary", season, season_start, end_d, pool)
+    # Dec 17: the stats REST API refuses every query now -> the same rows from the official boxscores (nhl_box.py)
+    import nhl_box
+    full = {pid: f'{b["first"]} {b["last"]}' for pid, b in bio.items()}
+    sk_rows, rt_rows, go_rows, tm_rows = nhl_box.season_rows(season, season_start, end_d, get_json, pool, full)
     print(f"filas: skaters={len(sk_rows)} realtime={len(rt_rows)} goalies={len(go_rows)}", file=sys.stderr)
 
     rt = {(r["gameId"], r["playerId"]): r for r in rt_rows}
@@ -307,9 +307,8 @@ def main():
     last_game_date = max((r["gameDate"] for r in sk_rows), default=None)
 
     # ---- resultados de equipo por partido (reporte oficial team/summary)
-    name2abbr = {t["name"]: ab for ab, t in teams.items()}
     for r in sorted(tm_rows, key=lambda r: (r["gameDate"], r["gameId"])):
-        ab = name2abbr.get(r.get("teamFullName"))
+        ab = r.get("teamAbbrev") if r.get("teamAbbrev") in teams else None
         if not ab:
             continue
         res = "W" if r.get("wins") else "OTL" if r.get("otLosses") else "L"
@@ -558,7 +557,7 @@ def main():
         kalshi=kal,
         model=dict(calibration=calib, dataPicks=model.data_pick_record(per, pp, priors, calib), pos={k: {kk: r2(vv, 4) for kk, vv in v.items()} for k, v in pp.items()}),
         sources=[f"{WEB}/standings/now", f"{WEB}/roster/{{TEAM}}/current", f"{WEB}/schedule/now",
-                 f"{STATS}/skater/summary", f"{STATS}/skater/realtime", f"{STATS}/goalie/summary"],
+                 f"{WEB}/schedule/{{date}}", f"{WEB}/gamecenter/{{id}}/boxscore"],
     )
     # ---- jugador vs portero (salida)
     if caches:
