@@ -53,10 +53,15 @@ RULES = [
 ]
 # Test tab (record only, never in Enter): Kalshi's 50c line vs the sportsbook total (ESPN scoreboard, DraftKings).
 TESTS = [
-    dict(id="cbb_book", lane="test", kind="book", series="KXNCAAMBTOTAL", side="yes", lo=0.40, hi=0.65, dmin=-2.0, dmax=-0.75,
-         sport="🏀 College", name="College basketball · OVER when Kalshi is 1–2 pts below the sportsbook",
-         ev="Study (746 games matched to the sportsbook line): 41 of 63 won (65%), +25%, Nov +31%, Dec +15%. "
-            "But 0.5–0.75 pts below lost, so it may be luck: paper only until the live record confirms it."),
+    # Dec 20: cbb_book (Dec 12-19: 89 of 155, +5%) narrowed to its winning part -> cbb_fresh. Same 155 picks split in
+    # two halves: first seen <=12 h before tip, volume >= $500 and the line >= 1 pt under the book: 33 of 43 (77%), +40%
+    # (+31% / +47%); first seen 12 h+ before tip -15%, no volume -24%, line at/above the book 6 of 21.
+    dict(id="cbb_fresh", lane="test", kind="book", series="KXNCAAMBTOTAL", side="yes", lo=0.40, hi=0.65, dmin=-2.0, dmax=-0.75,
+         maxLead=12, minVol=500, minBelow=1.0, onePerGame=True,
+         sport="🏀 College", name="College basketball · OVER when Kalshi is 1–2 pts below the sportsbook (fresh lines only)",
+         ev="Only within 12 h of tip, $500+ traded on Kalshi, and the line you buy 1+ pt under the sportsbook. "
+            "Dec 12–19 replay: 33 of 43 won (77%), +40%, both halves positive. The same idea without these filters: 89 of 155, +5%. "
+            "Few days: record only."),
     dict(id="nba_book", lane="test", kind="book", book="nba", series="KXNBATOTAL", side="yes", lo=0.40, hi=0.65, dmin=-2.0, dmax=-0.75,
          sport="🏀 NBA", name="NBA game total · OVER when Kalshi is 1–2 pts below the sportsbook",
          ev="Study (NBA games matched to the sportsbook line): 20 of 35 won (57%), +10%. Few games: record only."),
@@ -196,6 +201,11 @@ def book_candidates(rule, mk, now, book_lines):
         c = candidates(dict(rule, side="yes"), [p[2] for p in pts], now)
         if c:
             x = min(c, key=lambda x: abs(x["price"] - 0.5))
+            k = next(p[0] for p in pts if p[2]["ticker"] == x["t"])
+            st = datetime.fromisoformat(x["start"].replace("Z", "+00:00"))
+            if "maxLead" in rule and (st - now > timedelta(hours=rule["maxLead"]) or (x.get("vol") or 0) < rule["minVol"]
+                                      or ou - k < rule["minBelow"]):
+                continue
             x["title"] = f"{x['title']} · Kalshi {kl:.1f} vs book {ou:g}"
             out.append(x)
     return sorted(out, key=lambda x: x["start"])
@@ -207,6 +217,11 @@ def book_candidates(rule, mk, now, book_lines):
 COMBOS = [dict(id="cbb3_low", series="KXNCAAMBTOTAL", lo=0.70, hi=0.90, mid=0.80, legs=3, sport="🏀 College",
                name="College basketball · 3 overs, each line lowered to 70–89¢",
                ev="Study: 14 of 21 combos hit (65%), +20%. Keep every leg under 90¢ (90¢+ lost every time) and avoid 60–70¢ legs.")]
+# Dec 20 test: 2 cbb_fresh legs from different games in one combo. Replay Dec 12-19 (25 legs, one per game): 9 pairs,
+# 6 hit, +124% with a 5% combo margin -- far too few to trust, record only.
+COMBOS.append(dict(id="cbbfresh2", kind="pair", src="cbb_fresh", legs=2, lane="test", show=False, sport="🏀 College",
+                   name="College basketball · 2 fresh-line overs (the test above) in one combo",
+                   ev="Dec 12–19 replay: 6 of 9 pairs hit, +124% (5% combo margin). Only 9 pairs: record only, $1 at most."))
 # cbb3_mid (legs 60-70c) removed Dec 13: live 3 of 21 combos, -53%.
 COMBO_MARGIN = 0.05
 
@@ -393,11 +408,27 @@ def main():
         picks += c
         for x in c:   # paper record: first price seen
             k = f"{r['id']}|{x['t']}|{x['side']}"
+            if r.get("onePerGame") and any(b.get("rule") == r["id"] and b.get("ev") == x["ev"] for b in book.values()):
+                continue
             if k not in book:
                 book[k] = dict(x, first=iso(now))
     # daily combos: new combos only from games not already in an open (unsettled) combo
     for cb in COMBOS:
         used = {l["ev"] for b in book.values() if b.get("rule") == cb["id"] and "won" not in b for l in b["legs"]}
+        if cb.get("kind") == "pair":   # legs = today's open picks of the source test, each game in one pair only
+            L = sorted([dict(t=b["t"], ev=b["ev"], side="yes", price=b["price"], label=b["label"], title=b["title"].split(" · ")[0],
+                             start=b["start"], url=b.get("url")) for b in book.values()
+                        if b.get("rule") == cb["src"] and "won" not in b and b["ev"] not in used
+                        and datetime.fromisoformat(b["start"].replace("Z", "+00:00")) - timedelta(hours=ENTER_BEFORE) > now],
+                       key=lambda l: l["start"])
+            for i in range(0, len(L) - 1, 2):
+                legs = L[i:i + 2]
+                price = round(min(0.99, math.prod(l["price"] for l in legs) * (1 + COMBO_MARGIN)), 3)
+                book["combo|" + "|".join(l["t"] for l in legs)] = dict(
+                    rule=cb["id"], combo=True, legs=legs, price=price, start=legs[0]["start"], end=legs[-1]["start"],
+                    enterBy=iso(datetime.fromisoformat(legs[0]["start"].replace("Z", "+00:00")) - timedelta(hours=ENTER_BEFORE)),
+                    label=" + ".join(f"{l['title']} {l['label'].lower()}" for l in legs), first=iso(now))
+            continue
         L = combo_legs(cb, mk.setdefault(cb["series"], []) or open_markets(cb["series"]), now, used)
         for i in range(0, len(L) - cb["legs"] + 1, cb["legs"]):
             legs = L[i:i + cb["legs"]]

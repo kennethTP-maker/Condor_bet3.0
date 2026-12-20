@@ -47,15 +47,15 @@ function rulePanel(r) {
     <div class="tt-ev">${esc(r.ev)}${RY()[r.id] && RY()[r.id].n ? " · yesterday: " + recTxt(RY()[r.id]) : ""}</div>${P.slice(0, 6).map(row).join("")}
     ${P.length > 6 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${P.length - 6} more</summary>${P.slice(6).map(row).join("")}</details>` : ""}</div>`;
 }
-function comboPanel() {
-  const R = (D.comboRules || []).find((r) => r.show !== false), C = (D.combos || []).filter((c) => R && c.rule === R.id);
+function comboPanel(R = (D.comboRules || []).find((r) => r.show !== false)) {
+  const C = (D.combos || []).filter((c) => R && c.rule === R.id), n = R ? R.legs : 3;
   if (!R || !C.length) return "";
   const card = (c, i) => `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px;margin:8px 0">
     <div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px"><b>Combo ${i + 1}</b><span class="tt-r">≈ <b>${cents(c.price)}</b> · pays ≈ ${pays(c.price)}</span></div>
     ${c.legs.map((l) => `<div class="tt-row"><span><b>${esc(l.title)}</b> · ${esc(l.label)}<br><span class="dim" style="font-size:12px">starts ~${tShort(l.start)}</span></span>
-      <span class="tt-r"><a href="${esc(l.url)}" target="_blank" rel="noopener"><b>${cents(l.price)}</b></a> <span class="dim">YES</span><br><span class="dim" style="font-size:12px">max 89¢</span></span></div>`).join("")}
-    <div class="dim" style="font-size:12px">Enter by ${tShort(c.enterBy)}. In Kalshi add the 3 overs to one combo; if a leg went to 90¢+, lower its price by picking the next line up.</div></div>`;
-  return `<div class="tt-grp">🎯 Daily combo · 3 college basketball overs</div>
+      <span class="tt-r"><a href="${esc(l.url)}" target="_blank" rel="noopener"><b>${cents(l.price)}</b></a> <span class="dim">YES</span><br><span class="dim" style="font-size:12px">max ${R.kind === "pair" ? "64" : "89"}¢</span></span></div>`).join("")}
+    <div class="dim" style="font-size:12px">Enter by ${tShort(c.enterBy)}. In Kalshi add the ${n} overs to one combo${R.kind === "pair" ? "" : "; if a leg went to 90¢+, lower its price by picking the next line up"}.</div></div>`;
+  return `<div class="tt-grp">${R.lane === "test" ? "🧪" : "🎯"} ${R.kind === "pair" ? esc(R.name) : "Daily combo · 3 college basketball overs"}</div>
     <div class="tt-ev">${esc(R.ev)}${RY()[R.id] && RY()[R.id].n ? " · yesterday: " + recTxt(RY()[R.id]) : ""}</div>
     ${C.slice(0, 3).map(card).join("")}${C.length > 3 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${C.length - 3} more combos</summary>${C.slice(3).map((c, i) => card(c, i + 3)).join("")}</details>` : ""}`;
 }
@@ -92,8 +92,10 @@ function viewStrong(app) {
 }
 function viewTest(app) {
   const T = D.rules.filter((r) => r.lane === "test");
+  const TC = (D.comboRules || []).filter((r) => r.lane === "test");
+  const combos = TC.map((r) => comboPanel(r) || `<div class="tt-grp">🧪 ${esc(r.name)}</div><div class="tt-ev">${esc(r.ev)}${D.record[r.id] ? " · live: " + recTxt(D.record[r.id]) : ""}</div><div class="empty" style="margin-bottom:12px">No open combos right now. They appear when 2 games qualify.</div>`).join("");
   app.innerHTML = `<div class="view"><section class="panel" style="border-left:4px solid var(--accent, #8b5cf6)"><div class="panel-h"><h2>🧪 Test · new ideas on trial</h2><span class="sub">Record only. Not proven yet: they never show in Enter until the live record confirms them.</span></div>
-    <div class="panel-b">${T.map((r) => rulePanel(r) + (picksOfRule(r).length ? "" : `<div class="empty" style="margin-bottom:12px">No open picks right now. Checked every hour.</div>`)).join("") || `<div class="empty">No tests running.</div>`}</div></section></div>`;
+    <div class="panel-b">${T.map((r) => rulePanel(r) + (picksOfRule(r).length ? "" : `<div class="empty" style="margin-bottom:12px">No open picks right now. Checked every hour.</div>`)).join("") + combos || `<div class="empty">No tests running.</div>`}</div></section></div>`;
 }
 function viewAvoid(app) {
   app.innerHTML = `<div class="view"><section class="panel" style="border-left:4px solid var(--down)"><div class="panel-h"><h2>🚫 Don't play</h2><span class="sub">Bands that lost clearly in the study, even when they look safe or cheap. They never show in Enter.</span></div>
