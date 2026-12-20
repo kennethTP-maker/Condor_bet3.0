@@ -42,8 +42,6 @@ RULES = [
          name="NFL game total · OVER at 50–60¢", ev="Study: 58 of 99 games, +6.5% (Oct +, Nov +, Dec flat)."),
     dict(id="nba1q_under", lane="paper", group="mid", series="KXNBA1QTOTAL", side="no", lo=0.50, hi=0.70, sport="🏀 NBA",
          name="NBA 1st quarter · UNDER at 50–70¢", ev="Study: 198 of 310 games (64%), +5.9%, positive in Oct, Nov and Dec. The OVER lost at every price."),
-    dict(id="cbb_over", lane="test", group="mid", series="KXNCAAMBTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏀 College",
-         name="College basketball total · OVER at 50–60¢", ev="Moved to Test on Dec 13: the first study (92 games) gave +11%, but the full history (~850 games) gives 54% won, −5%. Live: Dec 11 12 of 16, Dec 12 79 of 146 (54%)."),
     dict(id="cfb_over", lane="paper", group="mid", series="KXNCAAFTOTAL", side="yes", lo=0.30, hi=0.40, sport="🏈 College",
          name="College football total · OVER at 30–40¢", ev="Study: 35 of 76, +25% (both halves +)."),
     dict(id="nba1h_safe", lane="paper", group="safe", series="KXNBA1HTOTAL", side="any", lo=0.85, hi=0.92, sport="🏀 NBA",
@@ -248,6 +246,8 @@ def combo_legs(cb, mk, now, used):
 
 
 AVOID = [
+    # Dec 20: college OVER 50-60c was already in Test since Dec 13; live one bet per game 202 of 370, -2% (-2% in both halves)
+    ("🏀 College basketball total OVER at 50–60¢", "live 202 of 370 games, −2% · study −5%"),
     # Dec 19: lottos removed after losing live
     ("🏀 NBA game total lottos 2–10¢", "live 7 of 175 hit, −49%"),
     ("🏈 NFL team total lottos 10–20¢", "live 8 of 52 hit, −11%"),
