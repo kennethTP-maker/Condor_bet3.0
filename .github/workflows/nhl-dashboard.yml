@@ -102,6 +102,10 @@ jobs:
         run: python nhl_dashboard/lines.py
         continue-on-error: true
 
+      - name: Underdog Picks (Parlay Radar players as OVER points on Underdog, paper test)
+        run: python nhl_dashboard/underdog.py
+        continue-on-error: true
+
       - name: Avisos al celular (ntfy)
         run: python nhl_dashboard/notify.py
         env:
@@ -130,8 +134,8 @@ jobs:
         run: |
           V=${GITHUB_SHA::8}
           cd nhl_dashboard/site
-          sed -i -E "s#(href=\"(\.\./)?(styles|esports)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./(esoccer|parlays)/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|home|soccer|totals|radar)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html soccer/index.html totals/index.html radar/index.html
-          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html home/index.html soccer/index.html totals/index.html radar/index.html
+          sed -i -E "s#(href=\"(\.\./)?(styles|esports)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./(esoccer|parlays)/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|underdog|home|soccer|totals|radar)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html underdog/index.html home/index.html soccer/index.html totals/index.html radar/index.html
+          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html underdog/index.html home/index.html soccer/index.html totals/index.html radar/index.html
 
       - uses: actions/configure-pages@v5
 
