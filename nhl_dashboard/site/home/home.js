@@ -20,8 +20,8 @@ function tile(t) {
     <div class="d">${esc(t.desc)}</div>${t.live ? `<div class="live">${t.live}</div>` : ""}</div></a>`;
 }
 async function boot() {
-  const [es, eb, cs, lad, par, lin, sp, rad] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
-    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../soccer/data/soccer.json", "../radar/data/radar.json"].map(J));
+  const [es, eb, cs, lad, par, lin, ud, sp, rad] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
+    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../underdog/data/underdog.json", "../soccer/data/soccer.json", "../radar/data/radar.json"].map(J));
   const h = new Date().getHours();
   const night = h < 11;
   $("#hello").textContent = (h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening") + " · " + new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -64,6 +64,8 @@ async function boot() {
         live: P ? `Record: ${P.won} of ${P.settled} cards won · <span class="${P.pnl >= 0 ? "pos" : "neg"}">${P.pnl >= 0 ? "+" : ""}${P.pnl} units</span>${lockToday ? ` · ${lockToday} 🔒 card${lockToday > 1 ? "s" : ""} today` : ""}` : "" },
       { name: "Line Shop", href: "../lines/", icon: "💱", bg: "#7c3aed22", badge: ["b-test", "TEST"], desc: "Best price across Kalshi, Polymarket, Novig, Underdog and the books.",
         live: L.games ? `${L.games.length} NBA game${L.games.length === 1 ? "" : "s"} priced today${L.games.some((g) => g.win && g.win.arb) ? " · ⚡ arbitrage found" : ""}` : "" },
+      { name: "Underdog Picks", href: "../underdog/", icon: "🐶", bg: "#f5a62322", badge: ["b-test", "TEST"], desc: "Parlay Radar players as OVER points on Underdog (backtest 60%).",
+        live: ud ? `${(ud.picks || []).length} pick${(ud.picks || []).length === 1 ? "" : "s"} today · record ${ud.record.n ? `${ud.record.won} of ${ud.record.n}` : "starting"}` : "" },
     ]],
   ];
   $("#tiles").innerHTML = groups.map(([g, ts]) => `<div class="sec">${esc(g)}</div><div class="grid">${ts.map(tile).join("")}</div>`).join("");
