@@ -70,8 +70,8 @@ function viewAvoid(app) {
 }
 function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
-    <p><b>Study:</b> every player prop Kalshi settled this NFL season (130 games, about 42,000 legs), with the price 20 minutes before kickoff. Single legs are priced fairly: they win about as often as they cost, so the fee makes them lose 2–7%.</p>
-    <p><b>The edge:</b> two legs of the same player are linked. When a receiver catches 3+ passes he almost always gets his yards too. Receptions + receiving yards won <b>58.9%</b> of the time when the two prices multiplied said 49.2%. At ×3 it won 48.7% vs 34.5%.</p>
+    <p><b>Study:</b> every player prop Kalshi settled this season: NFL (130 games, about 42,000 legs) and NBA (427 games, about 87,000 legs), with the price 20 minutes before kickoff. Single legs are priced fairly: they win about as often as they cost, so the fee makes them lose 2–7%.</p>
+    <p><b>The edge:</b> two legs of the same player are linked. When a receiver catches 3+ passes he almost always gets his yards too. Receptions + receiving yards won <b>58.9%</b> of the time when the two prices multiplied said 49.2%. At ×3 it won 48.7% vs 34.5%. In the NBA, points + PRA won <b>60.6%</b> vs 49.7%, and points + threes 58.3% vs 49.9%.</p>
     <p><b>Fair price</b> = legs multiplied × how much more often they win together (measured). <b>Max</b> = fair price minus a ${Math.round(D.edge * 100)}% safety margin, so the fee and bad luck still leave profit.</p>
     <p><b>What we don't know yet:</b> how much Kalshi's combo builder charges for two legs of the same player. That's why each pick shows a max price: check it in the app before entering.</p>
     <p><b>Record:</b> each combo uses the last prices before kickoff and is graded with Kalshi's own results. The paper record assumes you paid the legs multiplied +${Math.round(D.assumed * 100)}%.</p></div></section></div>`;
