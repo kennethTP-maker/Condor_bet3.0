@@ -35,9 +35,10 @@ START_BEFORE_OCC = 3.0   # Kalshi's occurrence time is about the end of the game
 ENTER_BEFORE = 0.5       # enter at least 30 min before the start
 
 RULES = [
-    dict(id="nflteam_over", lane="main", series="KXNFLTEAMTOTAL", side="yes", lo=0.40, hi=0.60, sport="🏈 NFL",
+    # Dec 22: moved main -> paper: live 50 of 97, -1% (the study said +10.9%)
+    dict(id="nflteam_over", lane="paper", series="KXNFLTEAMTOTAL", side="yes", lo=0.40, hi=0.60, sport="🏈 NFL",
          name="NFL team total · OVER at 40–60¢",
-         ev="Study: 100 of 172 team-games won (58%), +10.9%, positive in Oct, Nov and Dec (50–60¢ alone: +14.5%). Unders lost 17%."),
+         ev="Live Dec: 50 of 97, −1% (moved to paper Dec 22). Study: 100 of 172 team-games won (58%), +10.9%, positive in Oct, Nov and Dec (50–60¢ alone: +14.5%). Unders lost 17%."),
     dict(id="nfltot_over", lane="paper", group="mid", series="KXNFLTOTAL", side="yes", lo=0.50, hi=0.60, sport="🏈 NFL",
          name="NFL game total · OVER at 50–60¢", ev="Study: 58 of 99 games, +6.5% (Oct +, Nov +, Dec flat)."),
     dict(id="nba1q_under", lane="paper", group="mid", series="KXNBA1QTOTAL", side="no", lo=0.50, hi=0.70, sport="🏀 NBA",

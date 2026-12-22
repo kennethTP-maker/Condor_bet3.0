@@ -7,7 +7,7 @@ const VIEWS = ["cards", "record", "seen", "method"];
 let SEEN_Q = "", SEEN_ONLY = "";
 const KIND = {
   solo1: { name: "🔓 Bet alone · strong picks", hint: "8+ pt edge, but Kalshi won't let you put them in a combo (NBA only since Dec 8)" },
-  single1: { name: "⭐ Top 3 singles", hint: "Bet each one alone · the safest way: won about 6 in 10 on past days" },
+  single1: { name: "⭐ Top 3 singles", hint: "Hidden Dec 22: live 22 of 64, losing · history kept" },
   value5: { name: "💎 Value parlay · 5x", hint: "Optional · cheaper legs with an edge: pays more, wins less often" },
   value10: { name: "💎 Value parlay · 10x", hint: "Optional big payout · wins rarely (about 1 in 7)" },
   safe2: { name: "🎯 Safe parlay · 2x", hint: "Wins most often · 2–4 very likely NBA legs (9+/10 lately, model ≥ price) · won about 60%" },
@@ -20,7 +20,7 @@ const KIND = {
   mix9: { name: "🎰 1 value + 3 safe with edge · ~9x", hint: "📝 Paper since Dec 9, do not bet yet · 1 value leg + 3 safe legs whose model is 2+ pts above the price · review Dec 29" },
   safe10: { name: "🎯 Safe parlay · 10x", hint: "Main · same legs, model 2+ pts above the price · won about 1 in 3" },
 };
-const SHOW = ["starter2", "rebpra2", "rebpra5", "single1", "value5", "value10", "mix9"];   // Dec 16: starter5 (0-5 first, 1-6 updated) hidden. Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
+const SHOW = ["starter2", "rebpra2", "rebpra5", "value5", "value10", "mix9"];   // Dec 22: single1 hidden (live 12-31, then 10-33, losing). Dec 16: starter5 (0-5 first, 1-6 updated) hidden. Dec 6: safe2 moved to the 🚫 Set aside section. Dec 3: safe5 (1-9), safe10 (0-2), solo1 (6-17, -3.9) and test5 (0-15) lost: still tracked in the Record, not shown
 const SIM = {
   solo1: "Same legs as the singles' backtest (8–12 pt edge won 64%); tracked here on its own.",
   single1: "Past days (Nov 1–29): won 63% of the time, about +42% per dollar (the 8–12 pt edge band first).",

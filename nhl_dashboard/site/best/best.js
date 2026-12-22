@@ -22,6 +22,14 @@ const ENTRY = {
   soccer: { lo: 0.50, hi: 0.95, e: 0.04, why: "Corners over, +4¢ · study: 37 of 42, +35%" },
   totals: { lo: 0.40, hi: 0.59, band: true, why: "NFL team total OVER 40–60¢ · study: 100 of 172, +10.9%, + every month" },
 };
+// Dec 22: out of Enter after losing live (history before the date stays in Results)
+const OFF = {
+  nhl: ["2026-12-22", "NHL Strong goals: 4 of 30 (−38%) since Dec 15, when the NHL stats feed changed"],
+  cs2: ["2026-12-22", "CS2 goes to map 3: 2 of 29 since Dec 11"],
+  soccer: ["2026-12-22", "Corners overs: 15 of 24, 0% — no edge left"],
+  totals: ["2026-12-22", "NFL team total overs: 50 of 97, −1%"],
+};
+const isOff = (k, start) => OFF[k] && String(start || "9") >= OFF[k][0];
 function maxPrice(key, p) {
   const R = ENTRY[key];
   if (R && R.band) return R.hi;   // band-only rule: no model price, the edge is the band itself
@@ -44,6 +52,7 @@ let DATA = {}, ITEMS = [], CARDS = [], DONE = [], DONE_CARDS = [], ASIDE = [], A
 // eSoccer / eBasketball 🔥 at 40–80¢, CS2 at 45–65¢, NHL under 35¢. A big edge alone (🎯 8+) lost money in NHL, CS2 and NBA.
 function botRule(x) {
   const k = x.src.key, a = x.r.ask;
+  if (isOff(k, x.r.start)) return false;
   if (k === "esoccer" || k === "ebasketball") return !!x.r.fire && a >= 0.40 && a <= 0.80;
   if (k === "cs2") return x.r.market === "over" && a >= 0.25 && a <= 0.60;   // Dec 6: CS2 winners out (-20%); Dec 11: map-3 overs in (18 of 37, +16%)
   if (k === "totals") return x.r.market === "nflteam_over" && a >= 0.40 && a < 0.60;   // Dec 11: NFL team total overs 40–60¢ (study 172 bets, +10.9%)
@@ -197,7 +206,7 @@ function viewBets(app) {
   app.innerHTML = `<div class="view">
     <section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🟢 Enter now</h2><span class="sub">Only the rules that made money with real prices · the same stake on each (1 unit) · pay up to the <b>Max</b> price, never more · enter before <b>Enter by</b> (30 min before the start; eSoccer / eBasketball: 2 min)</span></div>
       <div class="panel-b">${enter.length ? table(enter) : `<div class="empty">Nothing to enter right now. No pick is better than a forced one: check back later.</div>`}
-      <div class="dim" style="font-size:12px;margin-top:8px;line-height:1.6">${Object.entries(ENTRY).map(([k, v]) => `${(SRC.find((s) => s.key === k) || {}).icon || ""} <b>${esc((SRC.find((s) => s.key === k) || {}).name || k)}</b>: ${esc(v.why)}`).join("<br>")}</div></div></section>
+      <div class="dim" style="font-size:12px;margin-top:8px;line-height:1.6">${Object.entries(ENTRY).filter(([k]) => !OFF[k]).map(([k, v]) => `${(SRC.find((s) => s.key === k) || {}).icon || ""} <b>${esc((SRC.find((s) => s.key === k) || {}).name || k)}</b>: ${esc(v.why)}`).join("<br>")}<br>⛔ <b>Removed Dec 22</b> (lost live): ${Object.values(OFF).map((o) => esc(o[1])).join(" · ")}</div></div></section>
     ${wait.length ? `<section class="panel"><div class="panel-h"><h2>⏳ Wait for a better price</h2><span class="sub">Good rule, but Kalshi asks more than the Max right now · tap the price and leave a limit order at the Max</span></div><div class="panel-b">${table(wait)}</div></section>` : ""}
     <section class="panel"><div class="panel-h"><h2>📝 Paper test · do not bet yet</h2><span class="sub">New rules being tracked before real money: NHL scorer vs weak goalie (backtest +22% on 107) and corners at the sportsbooks · they move up to 🟢 if their live record holds</span></div>
       <div class="panel-b">${paperRows ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Ours</th><th>Price</th></tr></thead><tbody>${paperRows}</tbody></table></div>` : `<div class="empty">None right now.</div>`}</div></section>
