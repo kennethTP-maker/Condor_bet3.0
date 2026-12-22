@@ -39,6 +39,11 @@ STAT = {"REC": "receptions", "RECYDS": "receiving yds", "TD": "TD", "PASSYDS": "
         "PASSTDS": "passing TD", "RSHYDS": "rushing yds", "PTS": "points", "PRA": "pts+reb+ast", "3PT": "threes",
         "REB": "rebounds"}
 RULES = [
+    # 70%+ lock: NBA points + PRA where the player's own reb+ast almost always covers the gap between the two lines
+    dict(id="nbalock", sport="NBA", a="PTS", b="PRA", lo=0.53, hi=0.65, amin=0.55, lift=1.30, lane="lock", pays="×1.7",
+         cover=0.8, form=0.6,
+         name="🎯 Points + PRA · the PRA comes almost free",
+         bt="132 combos · won 79.5% (halves 79% / 80%) vs 58.6% priced · +25% (halves +25% / +25%)"),
     # NBA season backtest (Kalshi asks before tip, 427 games Oct-Dec 2026, one combo per player per game)
     dict(id="nbapra2", sport="NBA", a="PTS", b="PRA", lo=0.40, hi=0.60, amin=0.55, lift=1.22, lane="best", pays="×2",
          name="🏀 Points + PRA (pts+reb+ast) · ×2", bt="2646 combos · won 60.6% vs 49.7% priced · +12% (halves +10% / +13%)"),
@@ -59,7 +64,7 @@ RULES = [
     dict(id="rectd3", sport="NFL", a="REC", b="TD", lo=0.25, hi=0.40, amin=0.40, lift=1.18, lane="test", pays="×3",
          name="🏈 Receptions + anytime TD · ×3", bt="242 combos · won 38.4% vs 32.6% priced · +6% (halves +6% / +6%)"),
 ]
-PRIORITY = ["nbapra2", "rec2", "nba3pt2", "nbapra3", "rec3", "nba3pt3", "nbarebpra3", "pass3", "rectd3"]
+PRIORITY = ["nbalock", "nbapra2", "rec2", "nba3pt2", "nbapra3", "rec3", "nba3pt3", "nbarebpra3", "pass3", "rectd3"]
 AVOID = [
     ("🏀 Points + rebounds, points + assists, rebounds + assists", "2,500–3,300 combos each · barely linked · −3% to −6%"),
     ("🏀 Two different players (e.g. one's assists + another's points)", "no link between them: you just pay the margin twice"),
@@ -105,13 +110,79 @@ def game_label(ev):
     return f"{code[:k]} @ {code[k:]}"
 
 
-def pick_pairs(rows):
+ACT = HERE / "cache" / "nba_actuals.json"
+
+
+def ev_date(ev):
+    return datetime.strptime(ev[:7].title(), "%y%b%d")
+
+
+def nba_history(now):
+    """{player code: [(date, {PTS, PRA}), ...]} from Kalshi's settled NBA prop markets (actual stat in expiration_value)."""
+    try:
+        A = json.loads(ACT.read_text())
+    except Exception:  # noqa: BLE001
+        A = {"since": 0, "g": {}}
+    since = max(A["since"] - 2 * 86400, int((now - timedelta(days=45)).timestamp()))
+    for stat, ser in (("PTS", "KXNBAPTS"), ("PRA", "KXNBAPRA")):
+        cur = None
+        for _ in range(60):
+            q = dict(series_ticker=ser, status="settled", limit=1000, min_close_ts=since)
+            if cur:
+                q["cursor"] = cur
+            d = get("markets", **q)
+            for m in d.get("markets", []):
+                x = re.match(r"\s*(-?\d+(\.\d+)?)", m.get("expiration_value") or "")
+                parts = m["ticker"].split("-")
+                if x and len(parts) >= 4:
+                    A["g"].setdefault(f"{parts[1]}|{parts[2]}", {})[stat] = float(x.group(1))
+            cur = d.get("cursor")
+            if not cur or not d.get("markets"):
+                break
+    cut = (now - timedelta(days=60)).replace(tzinfo=None)
+    A["g"] = {k: v for k, v in A["g"].items() if ev_date(k.split("|")[0]) >= cut}
+    A["since"] = int(now.timestamp())
+    ACT.parent.mkdir(parents=True, exist_ok=True)
+    ACT.write_text(json.dumps(A, separators=(",", ":")))
+    H = {}
+    for k, v in A["g"].items():
+        ev, pl = k.split("|")
+        if "PTS" in v and "PRA" in v:
+            H.setdefault(pl, []).append((ev_date(ev), v))
+    for pl in H:
+        H[pl].sort(key=lambda t: t[0])
+    return H
+
+
+def lock_ok(r, a, b, hist, ev, pl):
+    """Last 10 games: reb+ast covered the PRA-minus-points gap in >= cover, and points beat the line in >= form."""
+    G = [v for d, v in hist.get(pl, []) if d < ev_date(ev)][-10:]
+    if len(G) < 5 or a["k"] is None or b["k"] is None:
+        return None
+    gap = b["k"] - a["k"]
+    cover = sum(g["PRA"] - g["PTS"] > gap for g in G) / len(G)
+    form = sum(g["PTS"] > a["k"] for g in G) / len(G)
+    if cover >= r["cover"] and form >= r["form"]:
+        return dict(cover=round(cover, 2), form=round(form, 2), games=len(G))
+    return None
+
+
+def pick_pairs(rows, hist=None):
     picks = []
     for (ev, pl), st in rows.items():
         for r in RULES:
             A = [x for x in st.get(r["a"], []) if x["ask"] >= r["amin"]]
             B = [x for x in st.get(r["b"], []) if x["ask"] >= r["amin"]]
             cand = [(a, b) for a in A for b in B if r["lo"] <= a["ask"] * b["ask"] <= r["hi"]]
+            why = {}
+            if "cover" in r:
+                ok = []
+                for a, b in cand:
+                    w = lock_ok(r, a, b, hist or {}, ev, pl)
+                    if w:
+                        ok.append((a, b))
+                        why[(a["t"], b["t"])] = w
+                cand = ok
             if not cand:
                 continue
             mid = (r["lo"] + r["hi"]) / 2
@@ -122,7 +193,8 @@ def pick_pairs(rows):
                               game=game_label(ev), player=a["name"], start=a["start"],
                               legs=[dict(t=a["t"], label=a["label"], stat=STAT[r["a"]], ask=a["ask"]),
                                     dict(t=b["t"], label=b["label"], stat=STAT[r["b"]], ask=b["ask"])],
-                              prod=round(prod, 3), fair=round(fair, 3), max=math.floor(fair / (1 + EDGE) * 100) / 100))
+                              prod=round(prod, 3), fair=round(fair, 3), max=math.floor(fair / (1 + EDGE) * 100) / 100,
+                              why=why.get((a["t"], b["t"]))))
     best = {}   # one combo per player: x2 first (most proven), then x3, then test lanes
     for p in sorted(picks, key=lambda p: PRIORITY.index(p["rule"])):
         best.setdefault(p["key"].rsplit("|", 1)[0], p)
@@ -152,8 +224,13 @@ def main():
     except Exception:  # noqa: BLE001
         book = {}
     picks = []
+    try:
+        hist = nba_history(now)
+    except Exception as e:  # noqa: BLE001
+        print("nba history:", e)
+        hist = {}
     for sport in SPORTS:
-        picks += pick_pairs(leg_rows(sport, now))
+        picks += pick_pairs(leg_rows(sport, now), hist)
     for p in picks:   # keep the latest qualifying combo before kickoff
         b = book.get(p["key"])
         book[p["key"]] = dict(p, first=b["first"] if b else iso(now), last=iso(now))

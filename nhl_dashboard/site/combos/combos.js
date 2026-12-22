@@ -28,6 +28,7 @@ function card(p, res) {
   return `<div class="panel" style="padding:10px 12px;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(p.player)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
     <div style="font-size:13px;margin:6px 0;display:grid;gap:2px">${legs}</div>
+    ${p.why ? `<div class="dim" style="font-size:12px;margin-bottom:4px">Last ${p.why.games} games: reb+ast covered the PRA gap ${Math.round(p.why.cover * p.why.games)}/${p.why.games} · beat the points line ${Math.round(p.why.form * p.why.games)}/${p.why.games}</div>` : ""}
     <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;flex-wrap:wrap">
       <span class="dim">${esc(r.pays || "")} · legs multiplied ${c(p.prod)} · fair ${c(p.fair)}</span>
       ${res ? `<b class="${p.won ? "pos" : "neg"}">${out}</b>` : `<b class="pos">Enter if ≤ ${c(p.max)}</b>`}</div></div>`;
@@ -50,13 +51,14 @@ function viewToday(app) {
         <li>In Kalshi, open the game and add <b>both legs</b> of one player to a combo.</li>
         <li>If the combo price is <b>at or below the max</b>, enter. If it is higher, skip it.</li>
         <li>One combo per player (×2 <i>or</i> ×3). Same small stake each time: 2–5% of your bank.</li></ol></div></section>
+    ${lanePanel("lock", "🎯 70%+ picks · highest hit rate", P)}
     ${lanePanel("best", "⭐ Best · backtested on the whole season", P)}
     ${lanePanel("test", "🧪 Test · small stakes only", P)}</div>`;
 }
 function viewRecord(app) {
   const rows = D.rules.map((r) => {
     const R = (D.record || {})[r.id] || {};
-    return `<tr style="cursor:default"><td class="l">${esc(r.name)}<br><span class="dim">${r.lane === "best" ? "⭐ best" : "🧪 test"}</span></td><td>${R.n ? `${R.won} of ${R.n}` : "–"}</td><td class="${(R.roi || 0) >= 0 ? "pos" : "neg"}">${R.n ? (R.roi >= 0 ? "+" : "−") + Math.abs(Math.round(R.roi * 100)) + "%" : "–"}</td></tr>`;
+    return `<tr style="cursor:default"><td class="l">${esc(r.name)}<br><span class="dim">${r.lane === "lock" ? "🎯 70%+" : r.lane === "best" ? "⭐ best" : "🧪 test"}</span></td><td>${R.n ? `${R.won} of ${R.n}` : "–"}</td><td class="${(R.roi || 0) >= 0 ? "pos" : "neg"}">${R.n ? (R.roi >= 0 ? "+" : "−") + Math.abs(Math.round(R.roi * 100)) + "%" : "–"}</td></tr>`;
   }).join("");
   const rec = D.recent || [];
   app.innerHTML = `<div class="view">
@@ -72,6 +74,7 @@ function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
     <p><b>Study:</b> every player prop Kalshi settled this season: NFL (130 games, about 42,000 legs) and NBA (427 games, about 87,000 legs), with the price 20 minutes before kickoff. Single legs are priced fairly: they win about as often as they cost, so the fee makes them lose 2–7%.</p>
     <p><b>The edge:</b> two legs of the same player are linked. When a receiver catches 3+ passes he almost always gets his yards too. Receptions + receiving yards won <b>58.9%</b> of the time when the two prices multiplied said 49.2%. At ×3 it won 48.7% vs 34.5%. In the NBA, points + PRA won <b>60.6%</b> vs 49.7%, and points + threes 58.3% vs 49.9%.</p>
+    <p><b>🎯 70%+ picks:</b> points + PRA of the same player, only when his own rebounds + assists covered the gap between the two lines in at least 8 of his last 10 games, and he beat the points line in at least 6 of 10. Then the PRA leg comes almost free. Season backtest: <b>79.5%</b> won (79% and 80% in the two halves), +25%. These pay less (about ×1.7) but win far more often.</p>
     <p><b>Fair price</b> = legs multiplied × how much more often they win together (measured). <b>Max</b> = fair price minus a ${Math.round(D.edge * 100)}% safety margin, so the fee and bad luck still leave profit.</p>
     <p><b>What we don't know yet:</b> how much Kalshi's combo builder charges for two legs of the same player. That's why each pick shows a max price: check it in the app before entering.</p>
     <p><b>Record:</b> each combo uses the last prices before kickoff and is graded with Kalshi's own results. The paper record assumes you paid the legs multiplied +${Math.round(D.assumed * 100)}%.</p></div></section></div>`;
