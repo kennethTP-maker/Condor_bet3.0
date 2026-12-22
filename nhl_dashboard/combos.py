@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Combo Analyst (separate app): same-player 2-leg combos on Kalshi whose legs move together.
+
+Why: Kalshi prices each player leg fairly (season backtest: every prop series loses only the fee). But two legs of
+the SAME player are linked: a receiver who catches 5+ passes usually also gets 50+ yards. If the combo costs about
+the two prices multiplied, it is underpriced.
+
+Season backtest (Kalshi asks 20 min before kickoff, 130 NFL games Sep-Dec 2026, one combo per player per game):
+  receptions + receiving yards, combo ~50c (x2): 1024 combos, won 58.9% vs 49.2% priced -> +10% at product+5%
+  receptions + receiving yards, combo ~33c (x3): 1335 combos, won 45.4% vs 32.0% priced -> +27% at product+5%
+Both halves of the season were positive. Unknown: what Kalshi's combo builder charges for the same player.
+So every pick shows the MAX price worth paying; the user checks the real price in the app.
+
+Inputs: open Kalshi prop markets. Output: site/combos/data/combos.json; record in cache/combo_picks.json.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fetch_totals import KALSHI, fee, fnum, get, iso, open_markets  # noqa: F401
+
+HERE = Path(__file__).parent
+BOOK = HERE / "cache" / "combo_picks.json"
+OUT = HERE / "site" / "combos" / "data" / "combos.json"
+ASSUMED = 0.05   # paper record buys at legs multiplied + 5% (Kalshi's cross-game combos cost about +3%)
+EDGE = 0.10      # max price = fair / (1 + EDGE): keep at least 10% edge after Kalshi's fee
+
+# kick = hours from expected expiration back to the start of the game
+SPORTS = {
+    "NFL": dict(kick=3.0, series={"REC": "KXNFLREC", "RECYDS": "KXNFLRECYDS", "TD": "KXNFLTD",
+                                   "PASSYDS": "KXNFLPASSYDS", "PASSTDS": "KXNFLPASSTDS", "RSHYDS": "KXNFLRSHYDS"}),
+}
+STAT = {"REC": "receptions", "RECYDS": "receiving yds", "TD": "TD", "PASSYDS": "passing yds",
+        "PASSTDS": "passing TD", "RSHYDS": "rushing yds"}
+RULES = [
+    dict(id="rec2", sport="NFL", a="REC", b="RECYDS", lo=0.40, hi=0.60, amin=0.55, lift=1.20, lane="best", pays="×2",
+         name="Receptions + receiving yards · ×2", bt="1024 combos · won 58.9% vs 49.2% priced · +10% (halves +2% / +16%)"),
+    dict(id="rec3", sport="NFL", a="REC", b="RECYDS", lo=0.25, hi=0.40, amin=0.55, lift=1.41, lane="best", pays="×3",
+         name="Receptions + receiving yards · ×3", bt="1004 combos · won 48.7% vs 34.5% priced · +27% (halves +21% / +33%)"),
+    dict(id="pass3", sport="NFL", a="PASSYDS", b="PASSTDS", lo=0.25, hi=0.40, amin=0.55, lift=1.24, lane="test", pays="×3",
+         name="QB passing yards + passing TDs · ×3", bt="254 combos · won 40.9% vs 33.0% priced · +12% (halves −7% / +27%)"),
+    dict(id="rectd3", sport="NFL", a="REC", b="TD", lo=0.25, hi=0.40, amin=0.40, lift=1.18, lane="test", pays="×3",
+         name="Receptions + anytime TD · ×3", bt="242 combos · won 38.4% vs 32.6% priced · +6% (halves +6% / +6%)"),
+]
+AVOID = [
+    ("QB passing yards + his receiver's yards (stack)", "980 combos · lift ×1.02 · −7%"),
+    ("QB passing yards + RB rushing yards", "123 combos · they move apart · −20%"),
+    ("RB rushing yards + receiving yards", "179 combos · −6%"),
+    ("Receiving yards + TD at ~50¢", "57 combos · −8%"),
+    ("Single player props alone", "41,944 legs · fairly priced · −2% to −7% after the fee"),
+]
+
+
+def leg_rows(sport, now):
+    """{(event, player): {stat: [leg,...]}} for open, tradable legs before kickoff."""
+    S = SPORTS[sport]
+    out = {}
+    for stat, ser in S["series"].items():
+        if not any(stat in (r["a"], r["b"]) for r in RULES if r["sport"] == sport):
+            continue
+        for m in open_markets(ser):
+            ask, bid = fnum(m.get("yes_ask_dollars")), fnum(m.get("yes_bid_dollars")) or 0
+            exp = m.get("occurrence_datetime") or m.get("expected_expiration_time")
+            if not ask or not exp or ask >= 0.99 or ask - bid > 0.10:
+                continue
+            st = datetime.fromisoformat(exp.replace("Z", "+00:00")) - timedelta(hours=S["kick"])
+            if st <= now or st - now > timedelta(days=4):
+                continue
+            parts = m["ticker"].split("-")
+            name = (m.get("yes_sub_title") or "").split(":")[0].strip()
+            if len(parts) < 4 or not name:
+                continue
+            out.setdefault((m["event_ticker"].split("-", 1)[1], parts[2]), {}).setdefault(stat, []).append(
+                dict(t=m["ticker"], ask=ask, k=m.get("floor_strike"), label=m.get("yes_sub_title") or m.get("title"),
+                     name=name, start=iso(st)))
+    return out
+
+
+def game_label(ev):
+    code = re.sub(r"^\d{2}[A-Z]{3}\d{2}(\d{4})?", "", ev)
+    two = {"KC", "TB", "NE", "NO", "SF", "GB", "LV", "LA"}
+    if len(code) % 2 == 0:
+        return f"{code[:len(code)//2]} @ {code[len(code)//2:]}"
+    k = 2 if code[:2] in two else len(code) - 2
+    return f"{code[:k]} @ {code[k:]}"
+
+
+def pick_pairs(rows):
+    picks = []
+    for (ev, pl), st in rows.items():
+        for r in RULES:
+            A = [x for x in st.get(r["a"], []) if x["ask"] >= r["amin"]]
+            B = [x for x in st.get(r["b"], []) if x["ask"] >= r["amin"]]
+            cand = [(a, b) for a in A for b in B if r["lo"] <= a["ask"] * b["ask"] <= r["hi"]]
+            if not cand:
+                continue
+            mid = (r["lo"] + r["hi"]) / 2
+            a, b = min(cand, key=lambda t: abs(t[0]["ask"] * t[1]["ask"] - mid))
+            prod = a["ask"] * b["ask"]
+            fair = min(0.97, prod * r["lift"])
+            picks.append(dict(key=f"{ev}|{pl}|{r['id']}", rule=r["id"], lane=r["lane"], sport=r["sport"], ev=ev,
+                              game=game_label(ev), player=a["name"], start=a["start"],
+                              legs=[dict(t=a["t"], label=a["label"], stat=STAT[r["a"]], ask=a["ask"]),
+                                    dict(t=b["t"], label=b["label"], stat=STAT[r["b"]], ask=b["ask"])],
+                              prod=round(prod, 3), fair=round(fair, 3), max=math.floor(fair / (1 + EDGE) * 100) / 100))
+    return picks
+
+
+def settle(b):
+    res = []
+    for l in b["legs"]:
+        m = get(f"markets/{l['t']}").get("market") or {}
+        r = m.get("result")
+        if r not in ("yes", "no"):
+            return False
+        res.append(r == "yes")
+        l["won"] = r == "yes"
+    b["won"] = all(res)
+    p = min(0.99, b["prod"] * (1 + ASSUMED))
+    b["paid"] = round(p, 2)
+    b["pnl"] = round(((1 if b["won"] else 0) - p - fee(p)) / (p + fee(p)), 3)   # per $1 staked
+    return True
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    try:
+        book = json.loads(BOOK.read_text())
+    except Exception:  # noqa: BLE001
+        book = {}
+    picks = []
+    for sport in SPORTS:
+        picks += pick_pairs(leg_rows(sport, now))
+    for p in picks:   # keep the latest qualifying combo before kickoff
+        b = book.get(p["key"])
+        book[p["key"]] = dict(p, first=b["first"] if b else iso(now), last=iso(now))
+    for b in book.values():
+        st = datetime.fromisoformat(b["start"].replace("Z", "+00:00"))
+        if "won" not in b and now > st + timedelta(hours=4.5):
+            settle(b)
+    cut = iso(now - timedelta(days=60))
+    book = {k: v for k, v in book.items() if v["start"] >= cut}
+    BOOK.parent.mkdir(parents=True, exist_ok=True)
+    BOOK.write_text(json.dumps(book, separators=(",", ":")))
+
+    done = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"])
+    rec = {}
+    for r in RULES:
+        xs = [b for b in done if b["rule"] == r["id"]]
+        rec[r["id"]] = dict(n=len(xs), won=sum(b["won"] for b in xs), roi=round(sum(b["pnl"] for b in xs) / len(xs), 3) if xs else None)
+    live = sorted([b for b in book.values() if "won" not in b and b["start"] > iso(now)], key=lambda b: (b["start"], -b["fair"] + b["prod"]))
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(dict(generatedAt=iso(now), picks=live, rules=RULES, avoid=AVOID, record=rec,
+                                   recent=sorted(done, key=lambda b: b["start"], reverse=True)[:80],
+                                   assumed=ASSUMED, edge=EDGE), separators=(",", ":")))
+    print(f"OK combos: {len(live)} open picks · {len(done)} settled")
+
+
+if __name__ == "__main__":
+    main()
