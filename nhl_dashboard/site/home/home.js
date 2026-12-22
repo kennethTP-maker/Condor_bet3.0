@@ -66,7 +66,7 @@ async function boot() {
         live: L.games ? `${L.games.length} NBA game${L.games.length === 1 ? "" : "s"} priced today${L.games.some((g) => g.win && g.win.arb) ? " · ⚡ arbitrage found" : ""}` : "" },
       { name: "Underdog Picks", href: "../underdog/", icon: "🐶", bg: "#f5a62322", badge: ["b-test", "TEST"], desc: "Parlay Radar players as OVER points on Underdog (backtest 60%).",
         live: ud ? `${(ud.picks || []).length} pick${(ud.picks || []).length === 1 ? "" : "s"} today · record ${ud.record.n ? `${ud.record.won} of ${ud.record.n}` : "starting"}` : "" },
-      { name: "Combo Analyst", href: "../combos/", icon: "🧩", bg: "#22c55e22", badge: ["b-test", "NEW"], desc: "Same-player Kalshi combos whose legs move together (NFL season backtest +10% to +27%).",
+      { name: "Combo Analyst", href: "../combos/", icon: "🧩", bg: "#22c55e22", badge: ["b-test", "NEW"], desc: "Same-player Kalshi combos whose legs move together (NFL + NBA season backtest +7% to +31%).",
         live: cb ? `${(cb.picks || []).length} combo${(cb.picks || []).length === 1 ? "" : "s"} open` : "" },
     ]],
   ];

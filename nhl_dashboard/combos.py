@@ -33,25 +33,41 @@ EDGE = 0.10      # max price = fair / (1 + EDGE): keep at least 10% edge after K
 SPORTS = {
     "NFL": dict(kick=3.0, series={"REC": "KXNFLREC", "RECYDS": "KXNFLRECYDS", "TD": "KXNFLTD",
                                    "PASSYDS": "KXNFLPASSYDS", "PASSTDS": "KXNFLPASSTDS", "RSHYDS": "KXNFLRSHYDS"}),
+    "NBA": dict(kick=3.0, series={"PTS": "KXNBAPTS", "PRA": "KXNBAPRA", "3PT": "KXNBA3PT", "REB": "KXNBAREB"}),
 }
 STAT = {"REC": "receptions", "RECYDS": "receiving yds", "TD": "TD", "PASSYDS": "passing yds",
-        "PASSTDS": "passing TD", "RSHYDS": "rushing yds"}
+        "PASSTDS": "passing TD", "RSHYDS": "rushing yds", "PTS": "points", "PRA": "pts+reb+ast", "3PT": "threes",
+        "REB": "rebounds"}
 RULES = [
+    # NBA season backtest (Kalshi asks before tip, 427 games Oct-Dec 2026, one combo per player per game)
+    dict(id="nbapra2", sport="NBA", a="PTS", b="PRA", lo=0.40, hi=0.60, amin=0.55, lift=1.22, lane="best", pays="×2",
+         name="🏀 Points + PRA (pts+reb+ast) · ×2", bt="2646 combos · won 60.6% vs 49.7% priced · +12% (halves +10% / +13%)"),
+    dict(id="nbapra3", sport="NBA", a="PTS", b="PRA", lo=0.25, hi=0.40, amin=0.55, lift=1.45, lane="best", pays="×3",
+         name="🏀 Points + PRA (pts+reb+ast) · ×3", bt="716 combos · won 52.5% vs 36.2% priced · +31% (halves +33% / +31%)"),
+    dict(id="nba3pt2", sport="NBA", a="PTS", b="3PT", lo=0.40, hi=0.60, amin=0.55, lift=1.17, lane="best", pays="×2",
+         name="🏀 Points + threes · ×2", bt="3070 combos · won 58.3% vs 49.9% priced · +7% (halves +5% / +9%)"),
+    dict(id="nba3pt3", sport="NBA", a="PTS", b="3PT", lo=0.25, hi=0.40, amin=0.55, lift=1.32, lane="best", pays="×3",
+         name="🏀 Points + threes · ×3", bt="775 combos · won 48.1% vs 36.4% priced · +20% (halves +23% / +17%)"),
+    dict(id="nbarebpra3", sport="NBA", a="REB", b="PRA", lo=0.25, hi=0.40, amin=0.55, lift=1.28, lane="test", pays="×3",
+         name="🏀 Rebounds + PRA · ×3", bt="677 combos · won 46.4% vs 36.3% priced · +16% (halves +25% / +11%)"),
     dict(id="rec2", sport="NFL", a="REC", b="RECYDS", lo=0.40, hi=0.60, amin=0.55, lift=1.20, lane="best", pays="×2",
-         name="Receptions + receiving yards · ×2", bt="1024 combos · won 58.9% vs 49.2% priced · +10% (halves +2% / +16%)"),
+         name="🏈 Receptions + receiving yards · ×2", bt="1024 combos · won 58.9% vs 49.2% priced · +10% (halves +2% / +16%)"),
     dict(id="rec3", sport="NFL", a="REC", b="RECYDS", lo=0.25, hi=0.40, amin=0.55, lift=1.41, lane="best", pays="×3",
-         name="Receptions + receiving yards · ×3", bt="1004 combos · won 48.7% vs 34.5% priced · +27% (halves +21% / +33%)"),
+         name="🏈 Receptions + receiving yards · ×3", bt="1004 combos · won 48.7% vs 34.5% priced · +27% (halves +21% / +33%)"),
     dict(id="pass3", sport="NFL", a="PASSYDS", b="PASSTDS", lo=0.25, hi=0.40, amin=0.55, lift=1.24, lane="test", pays="×3",
-         name="QB passing yards + passing TDs · ×3", bt="254 combos · won 40.9% vs 33.0% priced · +12% (halves −7% / +27%)"),
+         name="🏈 QB passing yards + passing TDs · ×3", bt="254 combos · won 40.9% vs 33.0% priced · +12% (halves −7% / +27%)"),
     dict(id="rectd3", sport="NFL", a="REC", b="TD", lo=0.25, hi=0.40, amin=0.40, lift=1.18, lane="test", pays="×3",
-         name="Receptions + anytime TD · ×3", bt="242 combos · won 38.4% vs 32.6% priced · +6% (halves +6% / +6%)"),
+         name="🏈 Receptions + anytime TD · ×3", bt="242 combos · won 38.4% vs 32.6% priced · +6% (halves +6% / +6%)"),
 ]
+PRIORITY = ["nbapra2", "rec2", "nba3pt2", "nbapra3", "rec3", "nba3pt3", "nbarebpra3", "pass3", "rectd3"]
 AVOID = [
-    ("QB passing yards + his receiver's yards (stack)", "980 combos · lift ×1.02 · −7%"),
-    ("QB passing yards + RB rushing yards", "123 combos · they move apart · −20%"),
-    ("RB rushing yards + receiving yards", "179 combos · −6%"),
-    ("Receiving yards + TD at ~50¢", "57 combos · −8%"),
-    ("Single player props alone", "41,944 legs · fairly priced · −2% to −7% after the fee"),
+    ("🏀 Points + rebounds, points + assists, rebounds + assists", "2,500–3,300 combos each · barely linked · −3% to −6%"),
+    ("🏀 Two different players (e.g. one's assists + another's points)", "no link between them: you just pay the margin twice"),
+    ("🏈 QB passing yards + his receiver's yards (stack)", "980 combos · lift ×1.02 · −7%"),
+    ("🏈 QB passing yards + RB rushing yards", "123 combos · they move apart · −20%"),
+    ("🏈 RB rushing yards + receiving yards", "179 combos · −6%"),
+    ("🏈 Receiving yards + TD at ~50¢", "57 combos · −8%"),
+    ("Single player props alone", "NFL 41,944 + NBA 87,270 legs · fairly priced · −2% to −7% after the fee"),
 ]
 
 
@@ -107,7 +123,10 @@ def pick_pairs(rows):
                               legs=[dict(t=a["t"], label=a["label"], stat=STAT[r["a"]], ask=a["ask"]),
                                     dict(t=b["t"], label=b["label"], stat=STAT[r["b"]], ask=b["ask"])],
                               prod=round(prod, 3), fair=round(fair, 3), max=math.floor(fair / (1 + EDGE) * 100) / 100))
-    return picks
+    best = {}   # one combo per player: x2 first (most proven), then x3, then test lanes
+    for p in sorted(picks, key=lambda p: PRIORITY.index(p["rule"])):
+        best.setdefault(p["key"].rsplit("|", 1)[0], p)
+    return list(best.values())
 
 
 def settle(b):
