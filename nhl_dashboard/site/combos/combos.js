@@ -24,7 +24,7 @@ function recLine(id) {
 function card(p, res) {
   const r = rule(p.rule);
   const out = res ? (p.won ? "✅ won" : "❌ lost") : "";
-  const legs = p.legs.map((l) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${res ? (l.won ? "✅ " : "❌ ") : ""}${esc(l.label)} <span class="dim">${esc(l.stat)}</span></span><span class="dim">${c(l.ask)}</span></div>`).join("");
+  const legs = p.legs.map((l) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${res ? (l.won ? "✅ " : "❌ ") : ""}${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ${esc(l.stat)} ↗</a>` : `${esc(l.label)} <span class="dim">${esc(l.stat)}</span>`}</span><span class="dim">${c(l.ask)}</span></div>`).join("");
   return `<div class="panel" style="padding:10px 12px;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(p.player)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
     <div style="font-size:13px;margin:6px 0;display:grid;gap:2px">${legs}</div>
@@ -48,7 +48,7 @@ function viewToday(app) {
   app.innerHTML = `<div class="view">${banner()}
     <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6"><b>How to enter</b>
       <ol style="margin:4px 0 0 18px;padding:0">
-        <li>In Kalshi, open the game and add <b>both legs</b> of one player to a combo.</li>
+        <li>Tap each leg (↗) to open it in Kalshi, and add <b>both legs</b> of the same player to a combo.</li>
         <li>If the combo price is <b>at or below the max</b>, enter. If it is higher, skip it.</li>
         <li>One combo per player (×2 <i>or</i> ×3). Same small stake each time: 2–5% of your bank.</li></ol></div></section>
     ${lanePanel("lock", "🎯 70%+ picks · highest hit rate", P)}

@@ -76,6 +76,19 @@ AVOID = [
 ]
 
 
+SLUGS = {}
+
+
+def page_url(ticker):
+    """Kalshi page of the leg's game for that prop: kalshi.com/markets/<series>/<slug>/<event>."""
+    ser = ticker.split("-")[0]
+    if ser not in SLUGS:
+        t = (get(f"series/{ser}").get("series") or {}).get("title") or "market"
+        SLUGS[ser] = re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "market"
+    ev = "-".join(ticker.split("-")[:2])
+    return f"https://kalshi.com/markets/{ser.lower()}/{SLUGS[ser]}/{ev.lower()}"
+
+
 def leg_rows(sport, now):
     """{(event, player): {stat: [leg,...]}} for open, tradable legs before kickoff."""
     S = SPORTS[sport]
@@ -191,8 +204,8 @@ def pick_pairs(rows, hist=None):
             fair = min(0.97, prod * r["lift"])
             picks.append(dict(key=f"{ev}|{pl}|{r['id']}", rule=r["id"], lane=r["lane"], sport=r["sport"], ev=ev,
                               game=game_label(ev), player=a["name"], start=a["start"],
-                              legs=[dict(t=a["t"], label=a["label"], stat=STAT[r["a"]], ask=a["ask"]),
-                                    dict(t=b["t"], label=b["label"], stat=STAT[r["b"]], ask=b["ask"])],
+                              legs=[dict(t=a["t"], label=a["label"], stat=STAT[r["a"]], ask=a["ask"], url=page_url(a["t"])),
+                                    dict(t=b["t"], label=b["label"], stat=STAT[r["b"]], ask=b["ask"], url=page_url(b["t"]))],
                               prod=round(prod, 3), fair=round(fair, 3), max=math.floor(fair / (1 + EDGE) * 100) / 100,
                               why=why.get((a["t"], b["t"]))))
     best = {}   # one combo per player: x2 first (most proven), then x3, then test lanes
@@ -235,6 +248,9 @@ def main():
         b = book.get(p["key"])
         book[p["key"]] = dict(p, first=b["first"] if b else iso(now), last=iso(now))
     for b in book.values():
+        for l in b["legs"]:
+            if not l.get("url"):
+                l["url"] = page_url(l["t"])
         st = datetime.fromisoformat(b["start"].replace("Z", "+00:00"))
         if "won" not in b and now > st + timedelta(hours=4.5):
             settle(b)
