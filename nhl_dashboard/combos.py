@@ -71,13 +71,13 @@ RULES = [
 ]
 PRIORITY = ["nbalock", "nbastar", "nbapra2", "rec2", "nba3pt2", "nbapra3", "rec3", "nba3pt3", "nbarebpra3", "pass3", "rectd3"]
 AVOID = [
-    ("🏀 Points + rebounds, points + assists, rebounds + assists", "2,500–3,300 combos each · barely linked · −3% to −6%"),
-    ("🏀 Two different players (e.g. one's assists + another's points)", "no link between them: you just pay the margin twice"),
-    ("🏈 QB passing yards + his receiver's yards (stack)", "980 combos · lift ×1.02 · −7%"),
-    ("🏈 QB passing yards + RB rushing yards", "123 combos · they move apart · −20%"),
-    ("🏈 RB rushing yards + receiving yards", "179 combos · −6%"),
-    ("🏈 Receiving yards + TD at ~50¢", "57 combos · −8%"),
-    ("Single player props alone", "NFL 41,944 + NBA 87,270 legs · fairly priced · −2% to −7% after the fee"),
+    ("🏀 Points + rebounds, points + assists, rebounds + assists", "These barely win together: they lost 3–6% over the season."),
+    ("🏀 Two different players in one combo", "One player's game doesn't help the other's, so there is no bargain: you just pay Kalshi's cut twice."),
+    ("🏈 A QB's passing yards + his receiver's yards", "Lost 7% over the season."),
+    ("🏈 A QB's passing yards + his running back's rushing yards", "When one goes up the other goes down: lost 20%."),
+    ("🏈 Running back rushing yards + receiving yards", "Lost 6%."),
+    ("🏈 Receiving yards + touchdown at about 50¢", "Lost 8%."),
+    ("Single player lines on their own", "Kalshi prices them right: after its fee they lose 2–7%."),
 ]
 
 

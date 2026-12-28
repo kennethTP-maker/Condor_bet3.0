@@ -14,72 +14,81 @@ async function load() {
   D = await r.json();
 }
 const rule = (id) => D.rules.find((r) => r.id === id) || {};
-const banner = () => `<div class="panel" style="padding:10px 14px;font-size:13px;border-left:4px solid #22c55e">📊 Kalshi prices each player leg fairly, but two legs of the <b>same player</b> move together. A combo is worth more than the two prices multiplied. <b>Always check the combo price in Kalshi:</b> enter only if it is at or below the <b>max</b> shown.</div>`;
+// plain names: what the combo is, how often it won over the whole season
+const SIMPLE = {
+  nbastar: { name: "Points + PRA", win: "about 7 in 10" },
+  nbalock: { name: "Points + PRA (almost free PRA)", win: "about 6 in 10 so far" },
+  nbapra2: { name: "Points + PRA", win: "about 6 in 10" },
+  nbapra3: { name: "Points + PRA (bigger payout)", win: "about 5 in 10" },
+  nba3pt2: { name: "Points + threes", win: "about 6 in 10" },
+  nba3pt3: { name: "Points + threes (bigger payout)", win: "about 5 in 10" },
+  nbarebpra3: { name: "Rebounds + PRA", win: "test" },
+  rec2: { name: "Catches + receiving yards", win: "about 6 in 10" },
+  rec3: { name: "Catches + receiving yards (bigger payout)", win: "about 5 in 10" },
+  pass3: { name: "QB passing yards + passing TDs", win: "test" },
+  rectd3: { name: "Catches + touchdown", win: "test" },
+};
+const STATW = { points: "points", "pts+reb+ast": "points + rebounds + assists", threes: "threes", rebounds: "rebounds", receptions: "catches", "receiving yds": "receiving yards", TD: "touchdown", "passing yds": "passing yards", "passing TD": "passing TDs", "rushing yds": "rushing yards" };
+const legText = (l) => `${esc((l.label || "").split(": ").slice(-1)[0])} ${esc(STATW[l.stat] || l.stat)}`;
+const icon = (p) => (p.sport === "NFL" ? "🏈" : "🏀");
+const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(0);
 
-function recLine(id) {
-  const R = (D.record || {})[id];
-  if (!R || !R.n) return `<span class="dim">live: nothing settled yet</span>`;
-  return `live: <b class="${R.roi >= 0 ? "pos" : "neg"}">${R.won} of ${R.n} · ${R.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(R.roi * 100))}%</b>`;
-}
 function card(p, res) {
-  const r = rule(p.rule);
-  const out = res ? (p.won ? "✅ won" : "❌ lost") : "";
-  const legs = p.legs.map((l) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${res ? (l.won ? "✅ " : "❌ ") : ""}${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ${esc(l.stat)} ↗</a>` : `${esc(l.label)} <span class="dim">${esc(l.stat)}</span>`}</span><span class="dim">${c(l.ask)}</span></div>`).join("");
+  const S = SIMPLE[p.rule] || {};
+  const legs = p.legs.map((l) => `<div style="padding:2px 0">${res ? (l.won ? "✅" : "❌") : "•"} ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${legText(l)} ↗</a>` : legText(l)}</div>`).join("");
+  const foot = res
+    ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "✅ Won" : "❌ Lost"}</b>`
+    : `<span style="font-size:14px">Bet if the combo costs <b class="pos" style="font-size:16px">${c(p.max)} or less</b></span><span class="dim" style="font-size:12px">pays about ×${(1 / p.max).toFixed(1)} · wins ${esc(S.win || "")}</span>`;
   return `<div class="panel" style="padding:10px 12px;margin:0">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(p.player)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
-    <div style="font-size:13px;margin:6px 0;display:grid;gap:2px">${legs}</div>
-    ${p.why ? `<div class="dim" style="font-size:12px;margin-bottom:4px">Last ${p.why.games} games: reb+ast covered the PRA gap ${Math.round(p.why.cover * p.why.games)}/${p.why.games} · beat the points line ${Math.round(p.why.form * p.why.games)}/${p.why.games}</div>` : ""}
-    <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;flex-wrap:wrap">
-      <span class="dim">${esc(r.pays || "")} · legs multiplied ${c(p.prod)} · fair ${c(p.fair)}</span>
-      ${res ? `<b class="${p.won ? "pos" : "neg"}">${out}</b>` : `<b class="pos">Enter if ≤ ${c(p.max)}</b>`}</div></div>`;
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15px">${icon(p)} ${esc(p.player)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
+    <div style="font-size:14px;margin:6px 0">${legs}</div>
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">${foot}</div></div>`;
 }
-function lanePanel(lane, title, P) {
-  const rs = D.rules.filter((r) => r.lane === lane);
-  const body = rs.map((r) => {
-    const xs = P.filter((p) => p.rule === r.id);
-    return `<h3 style="margin:10px 0 4px;font-size:14px">${esc(r.name)}</h3>
-      <div class="dim" style="font-size:12px;margin-bottom:6px">Backtest: ${esc(r.bt)} · ${recLine(r.id)}</div>
-      ${xs.length ? `<div style="display:grid;gap:8px">${xs.map((p) => card(p, false)).join("")}</div>` : `<div class="empty" style="padding:8px">None open now.</div>`}`;
-  }).join("");
-  return `<section class="panel"><div class="panel-h"><h2>${title}</h2></div><div class="panel-b">${body}</div></section>`;
-}
+const list = (xs) => (xs.length ? `<div style="display:grid;gap:8px">${xs.map((p) => card(p, false)).join("")}</div>` : `<div class="empty" style="padding:8px">None right now. New ones show up before each game.</div>`);
 function viewToday(app) {
-  const P = D.picks || [];
-  app.innerHTML = `<div class="view">${banner()}
-    <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6"><b>How to enter</b>
+  const P = (D.picks || []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const top = P.filter((p) => p.lane === "star");
+  const more = P.filter((p) => p.lane === "best" || p.lane === "lock");
+  const test = P.filter((p) => p.lane === "test");
+  app.innerHTML = `<div class="view">
+    <section class="panel" style="border-left:4px solid #22c55e"><div class="panel-b" style="font-size:14px;line-height:1.6"><b>How to bet</b>
       <ol style="margin:4px 0 0 18px;padding:0">
-        <li>Tap each leg (↗) to open it in Kalshi, and add <b>both legs</b> of the same player to a combo.</li>
-        <li>If the combo price is <b>at or below the max</b>, enter. If it is higher, skip it.</li>
-        <li>One combo per player (×2 <i>or</i> ×3). Same small stake each time: 2–5% of your bank.</li></ol></div></section>
-    ${lanePanel("star", "⭐ Top picks · the best points + PRA", P)}
-    ${lanePanel("lock", "🎯 70%+ picks · highest hit rate", P)}
-    ${lanePanel("best", "⭐ Best · backtested on the whole season", P)}
-    ${lanePanel("test", "🧪 Test · small stakes only", P)}</div>`;
+        <li>Pick a player below.</li>
+        <li>Tap his two lines (↗) to open them in Kalshi and add <b>both to one combo</b>.</li>
+        <li>Bet only if Kalshi's combo price is at or under the <b class="pos">green number</b>. If it costs more, skip it.</li>
+        <li>Bet the same small amount every time (2–5% of your money).</li></ol>
+      <div class="dim" style="font-size:12px;margin-top:6px">PRA = points + rebounds + assists added together.</div></div></section>
+    <section class="panel"><div class="panel-h"><h2>⭐ Best bets</h2><span class="sub">the combos that won most often this season</span></div><div class="panel-b">${list(top)}</div></section>
+    <section class="panel"><details><summary class="panel-h" style="cursor:pointer;list-style:none"><h2>More combos (${more.length})</h2><span class="sub">also positive this season, but win less often · tap to open</span></summary><div class="panel-b">${list(more)}</div></details></section>
+    ${test.length ? `<section class="panel"><details><summary class="panel-h" style="cursor:pointer;list-style:none"><h2>🧪 Experimental (${test.length})</h2><span class="sub">not proven yet · better to skip</span></summary><div class="panel-b">${list(test)}</div></details></section>` : ""}</div>`;
 }
 function viewRecord(app) {
+  let total = 0;
   const rows = D.rules.map((r) => {
     const R = (D.record || {})[r.id] || {};
-    return `<tr style="cursor:default"><td class="l">${esc(r.name)}<br><span class="dim">${r.lane === "star" ? "⭐ top" : r.lane === "lock" ? "🎯 70%+" : r.lane === "best" ? "⭐ best" : "🧪 test"}</span></td><td>${R.n ? `${R.won} of ${R.n}` : "–"}</td><td class="${(R.roi || 0) >= 0 ? "pos" : "neg"}">${R.n ? (R.roi >= 0 ? "+" : "−") + Math.abs(Math.round(R.roi * 100)) + "%" : "–"}</td></tr>`;
+    if (!R.n) return "";
+    const usd = 5 * R.roi * R.n; total += usd;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line, #e5e7eb)"><div style="min-width:0">${r.sport === "NFL" ? "🏈" : "🏀"} ${esc((SIMPLE[r.id] || {}).name || r.name)}${r.lane === "star" ? " ⭐" : r.lane === "test" ? " 🧪" : ""}<div class="dim" style="font-size:12px">won ${R.won} of ${R.n} (${Math.round(R.won / R.n * 100)}%)</div></div><b class="${usd >= 0 ? "pos" : "neg"}" style="white-space:nowrap">${money(usd)}</b></div>`;
   }).join("");
-  const rec = D.recent || [];
+  const rec = (D.recent || []).slice(0, 40);
   app.innerHTML = `<div class="view">
-    <section class="panel"><div class="panel-h"><h2>Live record</h2><span class="sub">paper: each combo bought at legs multiplied +${Math.round(D.assumed * 100)}%</span></div>
-      <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Combo</th><th>Won</th><th>Return</th></tr></thead><tbody>${rows}</tbody></table></div></div></section>
-    <section class="panel"><div class="panel-h"><h2>Recent results</h2></div><div class="panel-b">${rec.length ? `<div style="display:grid;gap:8px">${rec.map((p) => card(p, true)).join("")}</div>` : `<div class="empty">Nothing settled yet.</div>`}</div></section></div>`;
+    <section class="panel"><div class="panel-h"><h2>How it's going</h2><span class="sub">if you had bet $5 on every combo · total <b class="${total >= 0 ? "pos" : "neg"}">${money(total)}</b></span></div>
+      <div class="panel-b">${rows}
+      <p class="dim" style="font-size:12px;margin-top:6px">Assumes Kalshi charged each combo its two prices multiplied plus ${Math.round(D.assumed * 100)}%.</p></div></section>
+    <section class="panel"><div class="panel-h"><h2>Latest results</h2></div><div class="panel-b">${rec.length ? `<div style="display:grid;gap:8px">${rec.map((p) => card(p, true)).join("")}</div>` : `<div class="empty">Nothing settled yet.</div>`}</div></section></div>`;
 }
 function viewAvoid(app) {
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>⛔ Don't play</h2><span class="sub">lost in the season backtest at Kalshi prices</span></div>
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>⛔ Don't play these</h2><span class="sub">they lost money over the whole season</span></div>
     <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><tbody>${D.avoid.map(([a, b]) => `<tr style="cursor:default"><td class="l"><b>${esc(a)}</b><br><span class="dim">${esc(b)}</span></td></tr>`).join("")}</tbody></table></div></div></section></div>`;
 }
 function viewHow(app) {
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:13.5px;line-height:1.5;display:grid;gap:8px">
-    <p><b>Study:</b> every player prop Kalshi settled this season: NFL (130 games, about 42,000 legs) and NBA (427 games, about 87,000 legs), with the price 20 minutes before kickoff. Single legs are priced fairly: they win about as often as they cost, so the fee makes them lose 2–7%.</p>
-    <p><b>The edge:</b> two legs of the same player are linked. When a receiver catches 3+ passes he almost always gets his yards too. Receptions + receiving yards won <b>58.9%</b> of the time when the two prices multiplied said 49.2%. At ×3 it won 48.7% vs 34.5%. In the NBA, points + PRA won <b>60.6%</b> vs 49.7%, and points + threes 58.3% vs 49.9%.</p>
-    <p><b>⭐ Top picks:</b> points + PRA of the same player when <b>both legs cost 65–85¢</b> (neither a long shot nor a near-sure thing) and the combo costs 48–56¢. Season backtest: 706 combos, <b>68.3%</b> won (67% and 69% in the two halves), +20%. Combos at 56–61¢ barely made money: Kalshi already prices them high.</p>
-    <p><b>🎯 70%+ picks:</b> points + PRA of the same player, only when his own rebounds + assists covered the gap between the two lines in at least 8 of his last 10 games, and he beat the points line in at least 6 of 10. Then the PRA leg comes almost free. Season backtest: <b>79.5%</b> won (79% and 80% in the two halves), +25%. These pay less (about ×1.7) but win far more often.</p>
-    <p><b>Fair price</b> = legs multiplied × how much more often they win together (measured). <b>Max</b> = fair price minus a ${Math.round(D.edge * 100)}% safety margin, so the fee and bad luck still leave profit.</p>
-    <p><b>What we don't know yet:</b> how much Kalshi's combo builder charges for two legs of the same player. That's why each pick shows a max price: check it in the app before entering.</p>
-    <p><b>Record:</b> each combo uses the last prices before kickoff and is graded with Kalshi's own results. The paper record assumes you paid the legs multiplied +${Math.round(D.assumed * 100)}%.</p></div></section></div>`;
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:14px;line-height:1.6;display:grid;gap:10px">
+    <p><b>The idea in one line:</b> two lines of the <b>same player</b> usually win together, but Kalshi prices the combo as if they were separate. That makes these combos cheaper than they should be.</p>
+    <p><b>Example:</b> if a player scores 20+ points, he almost always also gets 30+ points + rebounds + assists. Kalshi charges each line on its own, so the combo is a bargain.</p>
+    <p><b>Where the numbers come from:</b> every player line Kalshi settled this season (about 87,000 NBA and 42,000 NFL lines), with the real price before each game.</p>
+    <p><b>⭐ Best bets</b> won about 7 in 10 times this season and pay about ×1.9. <b>More combos</b> won about 6 in 10. <b>🧪 Experimental</b> ones are still being tested.</p>
+    <p><b>The green number</b> is the most you should pay for the combo. Above it, the bargain is gone: skip it.</p>
+    <p><b>Remember:</b> even 7 in 10 means 3 lose. Judge it by weeks, never by one night.</p></div></section></div>`;
 }
 function route() {
   let v = (location.hash || "#today").slice(1); if (!VIEWS.includes(v)) v = "today";
