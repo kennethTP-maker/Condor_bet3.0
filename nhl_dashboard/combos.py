@@ -39,6 +39,11 @@ STAT = {"REC": "receptions", "RECYDS": "receiving yds", "TD": "TD", "PASSYDS": "
         "PASSTDS": "passing TD", "RSHYDS": "rushing yds", "PTS": "points", "PRA": "pts+reb+ast", "3PT": "threes",
         "REB": "rebounds"}
 RULES = [
+    # Dec 28: the best part of points + PRA x2 - both legs 65-85c and the combo 48-56c (season 706 combos: won 68.3%,
+    # halves 67% / 69%, +20%; live Dec 21-22: 13 of 19 vs 19 of 33 for the rest)
+    dict(id="nbastar", sport="NBA", a="PTS", b="PRA", lo=0.48, hi=0.56, amin=0.65, amax=0.85, lift=1.25, lane="star", pays="×1.9",
+         name="⭐ Points + PRA · both legs 65–85¢",
+         bt="706 combos · won 68.3% (halves 67% / 69%) vs 52.3% priced · +20% (halves +18% / +21%)"),
     # 70%+ lock: NBA points + PRA where the player's own reb+ast almost always covers the gap between the two lines
     dict(id="nbalock", sport="NBA", a="PTS", b="PRA", lo=0.53, hi=0.65, amin=0.55, lift=1.30, lane="lock", pays="×1.7",
          cover=0.8, form=0.6,
@@ -64,7 +69,7 @@ RULES = [
     dict(id="rectd3", sport="NFL", a="REC", b="TD", lo=0.25, hi=0.40, amin=0.40, lift=1.18, lane="test", pays="×3",
          name="🏈 Receptions + anytime TD · ×3", bt="242 combos · won 38.4% vs 32.6% priced · +6% (halves +6% / +6%)"),
 ]
-PRIORITY = ["nbalock", "nbapra2", "rec2", "nba3pt2", "nbapra3", "rec3", "nba3pt3", "nbarebpra3", "pass3", "rectd3"]
+PRIORITY = ["nbalock", "nbastar", "nbapra2", "rec2", "nba3pt2", "nbapra3", "rec3", "nba3pt3", "nbarebpra3", "pass3", "rectd3"]
 AVOID = [
     ("🏀 Points + rebounds, points + assists, rebounds + assists", "2,500–3,300 combos each · barely linked · −3% to −6%"),
     ("🏀 Two different players (e.g. one's assists + another's points)", "no link between them: you just pay the margin twice"),
@@ -184,8 +189,8 @@ def pick_pairs(rows, hist=None):
     picks = []
     for (ev, pl), st in rows.items():
         for r in RULES:
-            A = [x for x in st.get(r["a"], []) if x["ask"] >= r["amin"]]
-            B = [x for x in st.get(r["b"], []) if x["ask"] >= r["amin"]]
+            A = [x for x in st.get(r["a"], []) if r["amin"] <= x["ask"] < r.get("amax", 1)]
+            B = [x for x in st.get(r["b"], []) if r["amin"] <= x["ask"] < r.get("amax", 1)]
             cand = [(a, b) for a in A for b in B if r["lo"] <= a["ask"] * b["ask"] <= r["hi"]]
             why = {}
             if "cover" in r:
