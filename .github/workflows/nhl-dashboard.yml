@@ -41,6 +41,10 @@ jobs:
       - name: Datos de eSoccer (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py
 
+      - name: eSoccer pattern filters (paper test)
+        run: python nhl_dashboard/esoccer_safe.py
+        continue-on-error: true
+
       - name: Datos de eBasketball (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py --sport ebasketball
 

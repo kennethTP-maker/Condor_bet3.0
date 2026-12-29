@@ -249,6 +249,37 @@ function viewSummary(app) {
   bindTour("tour-seg");
 }
 
+/* Pattern filters (paper test). Data: data/safe.json (esoccer_safe.py). */
+let SAFE = null;
+async function safeInit() {
+  if (SP.key !== "esoccer") return;
+  try { const r = await fetch(DATA_URL.replace("esoccer.json", "safe.json") + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; SAFE = await r.json(); }
+  catch (e) { return; }
+  const box = $("#safe-box"); if (box) box.innerHTML = safePanel();
+}
+function safePanel() {
+  if (!SAFE) return "";
+  const roi = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(1) + "%");
+  const row = (n, r) => `<tr style="cursor:default"><td class="l">${n}</td><td>${r.n ? `${r.won}/${r.n}` : "–"}</td><td>${r.n ? pct(r.won / r.n) : "–"}</td><td>${cents(r.cost)}</td><td>${roi(r.roi)}</td></tr>`;
+  const block = (rule, title, text, buy, none) => {
+    const open = SAFE.picks.filter((p) => p.rule === rule && !started(p) && (st.tour === "all" || p.tour === st.tour));
+    const card = (p) => `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:9px 12px;font-size:13px">
+      <div><b>${esc(p.player)} ${rule === "list80" ? "wins or draws" : "wins"}</b> <span class="dim">vs ${esc(p.opp)} · ${tShort(p.start)}</span></div>
+      <div>${buy(p)} · ${cents(p.ask)} at the last update ${kLink(p.id)}</div></div>`;
+    return `<div style="display:grid;gap:8px"><div><b>${title}</b><div style="font-size:13px;color:var(--fg-2)">${text}</div></div>
+      ${open.slice(0, 4).map(card).join("") || `<div class="dim" style="font-size:13px">${none}</div>`}
+      ${open.length > 4 ? `<details><summary style="cursor:pointer;font-size:13px">${open.length - 4} more</summary><div style="display:grid;gap:8px;margin-top:8px">${open.slice(4).map(card).join("")}</div></details>` : ""}
+      <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Record</th><th>Won</th><th>Hit</th><th>Cost</th><th>Return</th></tr></thead><tbody>
+      ${row("Live (paper)", SAFE.record[rule])}${row("Nov 30 – Dec 18", SAFE.backtest[rule].old)}${row("Dec 19 – 29", SAFE.backtest[rule].new)}</tbody></table></div></div>`;
+  };
+  return `<section class="panel"><div class="panel-h"><h2>🛡️ Pattern filters</h2><span class="sub">Paper test: do not bet yet</span></div>
+    <div class="panel-b" style="display:grid;gap:18px">
+      ${block("list80", "80% list: wins or draws", "Right 80%+ of the time, but the price already knows it: about break-even at best. One loss erases about 6 wins.", (p) => `Buy <b>No on ${esc(p.opp)}</b>`, "No match in the 80–90¢ range right now.")}
+      ${block("lotta", "Lotta beats Demi", "The best filter of about 2,500 tested, ahead of its price in both periods. It can still be luck. The price already went from 52¢ to 66¢, so the edge may be closing.", (p) => `Buy <b>Yes on ${esc(p.player)}</b>`, "They have no open match right now.")}
+      <div style="font-size:13px"><b>Do players take turns?</b> No. After winning, the same player won the rematch 46.2% of the time and chance says 46.1%. Draws do not follow draws either (16.9%, chance 18.0%).</div>
+    </div></section>`;
+}
+
 function viewAnalyst(app) {
   const ups = upcomingOpen();
   const analyzed = ups.map((m) => ({ m, a: analyze(m) }));
@@ -265,7 +296,8 @@ function viewAnalyst(app) {
     <section class="panel"><div class="panel-h"><h2>Upcoming matches</h2><span class="sub">Info only: no series-winner picks</span></div>
       <div class="panel-b"><div class="ana-top">${analyzed.map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     <details class="panel" style="padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Old record of the stopped winner picks and underdogs</summary><div style="display:grid;gap:12px;margin-top:10px">${trackPanel()}${dogPanel()}</div></details>`
-    : `<section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
+    : `<div id="safe-box">${safePanel()}</div>
+    <section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
       <div class="panel-b"><div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
       <div class="panel-b"><div class="ana-top">${analyzed.filter((x) => !withVal.includes(x)).map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
@@ -273,6 +305,7 @@ function viewAnalyst(app) {
     ${trackPanel()}
     ${mapsAnalystPanel()}`}
   </div>`;
+  safeInit();
   bindTour("tour-seg");
   const L = [`Scanning ${ups.length} upcoming ${SP.key === "esoccer" ? "eSoccer" : "eBasketball"} matches against Kalshi's prices.`];
   if (SP.key === "cs2") { startAi(app, ["Series-winner picks are stopped: they lost live. I only show map picks (Strong and map overs), the ones that won."]); return; }
