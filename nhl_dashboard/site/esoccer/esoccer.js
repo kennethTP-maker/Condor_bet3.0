@@ -272,10 +272,10 @@ function safePanel() {
       <div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Record</th><th>Won</th><th>Hit</th><th>Cost</th><th>Return</th></tr></thead><tbody>
       ${row("Live (paper)", SAFE.record[rule])}${row("Nov 30 – Dec 18", SAFE.backtest[rule].old)}${row("Dec 19 – 29", SAFE.backtest[rule].new)}</tbody></table></div></div>`;
   };
-  return `<section class="panel"><div class="panel-h"><h2>🛡️ Pattern filters</h2><span class="sub">Paper test: do not bet yet</span></div>
+  return `<section class="panel"><div class="panel-h"><h2>🛡️ Pattern filters</h2><span class="sub">Info and paper test: do not bet</span></div>
     <div class="panel-b" style="display:grid;gap:18px">
-      ${block("list80", "80% list: wins or draws", "Right 80%+ of the time, but the price already knows it: about break-even at best. One loss erases about 6 wins.", (p) => `Buy <b>No on ${esc(p.opp)}</b>`, "No match in the 80–90¢ range right now.")}
-      ${block("lotta", "Lotta beats Demi", "The best filter of about 2,500 tested, ahead of its price in both periods. It can still be luck. The price already went from 52¢ to 66¢, so the edge may be closing.", (p) => `Buy <b>Yes on ${esc(p.player)}</b>`, "They have no open match right now.")}
+      ${block("list80", "80% list: wins or draws · info only", "Not picks. Right 80%+ of the time, but the price already knows it, so it does not make money. One loss erases about 6 wins.", (p) => `<b>No on ${esc(p.opp)}</b>`, "No match in the 80–90¢ range right now.")}
+      ${block("lotta", "Lotta beats Demi · paper test", "The best filter of about 2,500 tested, ahead of its price in both periods. It can still be luck. The price already went from 52¢ to 66¢, so the edge may be closing.", (p) => `Buy <b>Yes on ${esc(p.player)}</b>`, "They have no open match right now.")}
       <div style="font-size:13px"><b>Do players take turns?</b> No. After winning, the same player won the rematch 46.2% of the time and chance says 46.1%. Draws do not follow draws either (16.9%, chance 18.0%).</div>
     </div></section>`;
 }

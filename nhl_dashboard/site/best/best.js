@@ -15,8 +15,8 @@ const SRC = [
 // Entry desk: the rules with evidence, the price band they won in and the smallest edge they need.
 // maxPrice = the highest price at which the pick still clears that edge after Kalshi's fee (and stays in the band).
 const ENTRY = {
-  esoccer: { lead: 2, lo: 0.40, hi: 0.80, e: 0.0, why: "🔥 picks at 40–80¢ · live: ~69% won, +13%; beat the close 79%" },
-  ebasketball: { lead: 2, lo: 0.40, hi: 0.80, e: 0.0, why: "🔥 picks at 40–80¢ · live: ~74% won" },
+  esoccer: { lead: 2, lo: 0.40, hi: 0.80, e: 0.0, why: "🔥 picks at 40–80¢ · small edge now: 66% won, +2% since Dec 15 without Mavi, who stopped playing" },
+  ebasketball: { lead: 2, lo: 0.40, hi: 0.80, e: 0.0, why: "🔥 picks at 40–80¢ · ⭐ = 65–80¢, the best group" },
   nhl: { lo: 0.05, hi: 0.35, e: 0.03, why: "Strong goals under 35¢ · live: 16 of 56, +30%" },
   cs2: { lo: 0.25, hi: 0.60, e: 0.03, why: "Goes to map 3 · live: 18 of 37, +16%" },
   soccer: { lo: 0.50, hi: 0.95, e: 0.04, why: "Corners over, +4¢ · study: 37 of 42, +35%" },
@@ -59,6 +59,16 @@ function botRule(x) {
   if (k === "soccer") return x.r.market === "corners";   // Dec 11: Kalshi corners overs, +4¢ (study 42 bets, +35%)
   if (k === "nhl") return a <= 0.35 && x.r.market === "goal" && x.r.rating === "Strong";   // Dec 6: Strong goals only (Nov 27 - Dec 6: 16 of 56, +30%, + in both halves; other goals -4%, assists -4%, points -21%)
   return false;
+}
+// ⭐ Dec 29: eBasketball 🔥 at 65–80¢ (156 picks, 81% won, +12.0%). Record from picks.py (picks.star); same band there.
+const isStar = (x) => x.src.key === "ebasketball" && !!x.r.fire && x.r.ask >= 0.65 && x.r.ask <= 0.80;
+function starPanel(open) {
+  const S = ((DATA.ebasketball || {}).picks || {}).star;
+  if (!S) return "";
+  const row = (n, r) => `<tr style="cursor:default"><td class="l">${n}</td><td>${r.settled ? `${r.wins}/${r.settled}` : "–"}</td><td>${pct(r.hit)}</td><td>${cents(r.avgPrice)}</td><td>${r.roi == null ? "–" : `<b class="${r.roi >= 0 ? "pos" : "neg"}">${r.roi >= 0 ? "+" : "−"}${Math.abs(r.roi * 100).toFixed(1)}%</b>`}</td></tr>`;
+  return `<section class="panel" style="border-left:4px solid #f2a600"><div class="panel-h"><h2>⭐ Best group: eBasketball 🔥 at 65–80¢</h2><span class="sub">${open ? `${open} open now, first in the list below` : "None open right now"}</span></div>
+    <div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Record</th><th>Won</th><th>Hit</th><th>Price</th><th>Return</th></tr></thead><tbody>${row("Since Nov 27", S.all)}${row("New, from Dec 30", S.new)}</tbody></table></div>
+    <div class="dim" style="font-size:12px;margin-top:8px;line-height:1.6">Small, equal stakes. The first two weeks lost, and these picks beat the closing price only 38% of the time, so part of this can be luck. Review at 100 new picks: under 75% won, it stops.</div></div></section>`;
 }
 const REC = { safe: "safe", starter: "starter", rebpra: "rebpra" };
 
@@ -164,6 +174,7 @@ async function load() {
 function itemRow(x) {
   const r = x.r, m = minsTo(r.start);
   const tags = [];
+  if (isStar(x)) tags.push('<span class="rt rt-good" title="eBasketball 🔥 at 65–80¢">⭐</span>');
   if (r.fire) tags.push('<span class="rt rt-strong">🔥</span>');
   if (botRule(x)) tags.push('<span class="rt rt-good" title="Passes the alert bot rule">📲 Bot rule</span>');
   if (x.tag) tags.push(`<span class="rt rt-good">${esc(x.tag)}</span>`);
@@ -200,10 +211,11 @@ function viewBets(app) {
   const rest = ITEMS.filter((x) => !top.includes(x));
   const table = (v) => `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Ours</th><th>Price now</th><th title="Do not pay more than this">Max</th><th>Enter by</th></tr></thead><tbody>${v.map(itemRow).join("")}</tbody></table></div>`;
   const live = top.filter((x) => minsTo(x.r.start) > lead(x));   // past "Enter by": the price has usually adjusted
-  const enter = live.filter((x) => { const mp = maxPrice(x.src.key, x.r.p); return mp != null && x.r.ask <= mp; });
+  const enter = live.filter((x) => { const mp = maxPrice(x.src.key, x.r.p); return mp != null && x.r.ask <= mp; }).sort((a, b) => isStar(b) - isStar(a));   // stable: ⭐ first, then by start
   const wait = live.filter((x) => !enter.includes(x));
   const paperRows = PAPER.map((x) => `<tr style="cursor:default"><td class="l">${x.icon} <b>${esc(x.label)}</b><br><span class="dim">${esc(x.what)} · ${esc(x.game)} · ${tShort(x.start)}</span></td><td>${pct(x.p)}</td><td><a href="${esc(x.link)}">${esc(x.price)}</a></td></tr>`).join("");
   app.innerHTML = `<div class="view">
+    ${starPanel(enter.filter(isStar).length)}
     <section class="panel" style="border-left:4px solid var(--up)"><div class="panel-h"><h2>🟢 Enter now</h2><span class="sub">Only the rules that made money with real prices · the same stake on each (1 unit) · pay up to the <b>Max</b> price, never more · enter before <b>Enter by</b> (30 min before the start; eSoccer / eBasketball: 2 min)</span></div>
       <div class="panel-b">${enter.length ? table(enter) : `<div class="empty">Nothing to enter right now. No pick is better than a forced one: check back later.</div>`}
       <div class="dim" style="font-size:12px;margin-top:8px;line-height:1.6">${Object.entries(ENTRY).filter(([k]) => !OFF[k]).map(([k, v]) => `${(SRC.find((s) => s.key === k) || {}).icon || ""} <b>${esc((SRC.find((s) => s.key === k) || {}).name || k)}</b>: ${esc(v.why)}`).join("<br>")}<br>⛔ <b>Removed Dec 22</b> (lost live): ${Object.values(OFF).map((o) => esc(o[1])).join(" · ")}</div></div></section>
@@ -241,7 +253,7 @@ function viewResults(app) {
   const list = ONLY_WON ? DONE.filter((x) => x.r.won) : DONE;
   const byDay = [];
   list.forEach((x) => { const d = dayOf(x.r.start); let g = byDay.find((y) => y.d === d); if (!g) byDay.push((g = { d, v: [] })); g.v.push(x); });
-  const row = (x) => `<tr style="cursor:default"><td class="l">${x.r.won ? "✅" : "❌"} ${x.src.icon} <b>${esc(x.r.label)}</b>${x.r.fire ? " 🔥" : ""}${x.tag ? ` <span class="rt rt-good">${esc(x.tag)}</span>` : ""}<br><span class="dim">${esc(x.src.name)} · ${esc(x.r.game || "")} · ${tShort(x.r.start)}</span></td>
+  const row = (x) => `<tr style="cursor:default"><td class="l">${x.r.won ? "✅" : "❌"} ${isStar(x) ? "⭐ " : ""}${x.src.icon} <b>${esc(x.r.label)}</b>${x.r.fire ? " 🔥" : ""}${x.tag ? ` <span class="rt rt-good">${esc(x.tag)}</span>` : ""}<br><span class="dim">${esc(x.src.name)} · ${esc(x.r.game || "")} · ${tShort(x.r.start)}</span></td>
     <td>${cents(x.r.ask)}</td><td class="${x.r.won ? "pos" : "neg"}"><b>${x.r.pnl >= 0 ? "+" : "−"}${usd(Math.abs((x.r.pnl || 0) * UNIT))}</b></td></tr>`;
   const cards = (ONLY_WON ? DONE_CARDS.filter((c) => c.won) : DONE_CARDS).slice(0, 20);
   app.innerHTML = `<div class="view">

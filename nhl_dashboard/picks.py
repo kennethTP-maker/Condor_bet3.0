@@ -26,6 +26,11 @@ GOAL_MAX_ASK = 0.30  # NHL goal picks only under 30c
 MIN_NET_DRAW = 0.06   # eSoccer draws: only with a big edge (0 of 9 in the first day at +2-4 pts)
 
 
+# ⭐ in Best Bets (eBasketball only): 🔥 picks at 65-80c. Dec 29 study: 156 picks, 81% won, +12.0%; judged on the picks after it
+STAR = (0.65, 0.80)
+STAR_SINCE = "2026-12-30"
+
+
 def net_edge(p, ask):
     return p - ask - fee(ask)
 
@@ -166,6 +171,7 @@ def summary(store, recent=60):
     markets = sorted({r["market"] for r in rows})
     first = min((r["at"] for r in rows), default=None)
     last_rows = sorted(rows, key=lambda r: r["start"], reverse=True)[:recent]
+    star = [r for r in rows if r.get("fire") and STAR[0] <= (r.get("ask") or 0) <= STAR[1]]
     by_player = {}
     for r in rows:
         if r.get("pid") is None or r["status"] != "settled":
@@ -173,7 +179,7 @@ def summary(store, recent=60):
         x = by_player.setdefault(str(r["pid"]), [0, 0])
         x[0] += 1
         x[1] += 1 if r["won"] else 0
-    return dict(since=first, all=agg(rows), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
+    return dict(since=first, all=agg(rows), star=dict(all=agg(star), new=agg([r for r in star if r["start"] >= STAR_SINCE]), since=STAR_SINCE), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
                 recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line", "close", "clv", "fire", "key", "side", "t")} for r in last_rows])
 
 
