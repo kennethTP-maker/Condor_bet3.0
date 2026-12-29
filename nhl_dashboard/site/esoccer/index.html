@@ -10,31 +10,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="eSoccer">
-<meta name="theme-color" content="#0f7a3a">
+<meta name="theme-color" content="#0e172b">
 <meta name="description" content="Kalshi eSoccer (Valkyrie Cup, Valhalla Cup) player ratings, form, head-to-head and model prices vs Kalshi.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap">
 <link rel="stylesheet" href="../styles.css">
 <link rel="stylesheet" href="../esports.css">
+<link rel="stylesheet" href="stadium.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <div class="top-row">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">eS</div>
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><circle cx="12" cy="12" r="9.6"/><path fill="currentColor" d="m12 8 3.8 2.8-1.5 4.4H9.7l-1.5-4.4z"/><path d="M12 8V2.6M15.8 10.8l5.2-1.7M14.3 15.2l3.2 4.5M9.7 15.2l-3.2 4.5M8.2 10.8 3 9.1"/></svg></div>
         <div><h1>eSoccer Radar</h1><small id="sub-lbl">Kalshi eSoccer · Drafted.gg leagues</small></div>
       </div>
       <div class="meta" id="meta"><span>Loading data…</span></div>
     </div>
     <nav class="tabs" aria-label="Sections">
-      <a class="tab" href="#summary">Summary</a>
-      <a class="tab" href="#analyst">Analyst</a>
-      <a class="tab" href="#matches">Matches</a>
-      <a class="tab" href="#players">Players</a>
-      <a class="tab" href="#h2h">Head-to-head</a>
-      <a class="tab" href="#method">Methodology</a>
+      <a class="tab" href="#summary" aria-label="Summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg><span class="tl">Summary</span><span class="ts">Home</span></a>
+      <a class="tab" href="#analyst" aria-label="Analyst"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/></svg><span class="tl">Analyst</span><span class="ts">Analyst</span></a>
+      <a class="tab" href="#matches" aria-label="Matches"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m12 8 3.6 2.6-1.4 4.2H9.8l-1.4-4.2z"/></svg><span class="tl">Matches</span><span class="ts">Matches</span></a>
+      <a class="tab" href="#players" aria-label="Players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 3 7l2 5 2-1v9h10v-9l2 1 2-5-5-3q-4 3-8 0z"/></svg><span class="tl">Players</span><span class="ts">Players</span></a>
+      <a class="tab" href="#h2h" aria-label="Head-to-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span class="tl">Head-to-head</span><span class="ts">H2H</span></a>
+      <a class="tab" href="#method" aria-label="Methodology"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM9 10h6M9 14h6"/></svg><span class="tl">Methodology</span><span class="ts">Guide</span></a>
     </nav>
   </div>
 </header>
