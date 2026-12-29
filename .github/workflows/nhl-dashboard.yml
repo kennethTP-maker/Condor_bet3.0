@@ -48,6 +48,10 @@ jobs:
       - name: Datos de eBasketball (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py --sport ebasketball
 
+      - name: eBasketball rebound rule (paper test)
+        run: python nhl_dashboard/ebasketball_patterns.py
+        continue-on-error: true
+
       - name: Datos de Counter-Strike 2 (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py --sport cs2 --days 150
 

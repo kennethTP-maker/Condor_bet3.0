@@ -249,6 +249,54 @@ function viewSummary(app) {
   bindTour("tour-seg");
 }
 
+/* eBasketball: ⭐ best 🔥 picks and the ↩️ rebound rule (paper). Data: data/patterns.json (ebasketball_patterns.py). */
+let REB = null;
+const isBB = () => SP.key === "ebasketball";
+const starPick = (id) => (isBB() && ((D.picks || {}).recent || []).find((r) => r.key === id && r.status === "open" && r.fire && r.ask >= 0.65 && r.ask <= 0.80)) || null;
+const rebPick = (id) => (isBB() && REB && REB.picks.find((p) => p.id === id)) || null;
+async function rebInit() {
+  if (!isBB()) return;
+  const had = !!REB;
+  try { const r = await fetch(DATA_URL.replace("ebasketball.json", "patterns.json") + "?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; REB = await r.json(); }
+  catch (e) { return; }
+  const box = $("#bb-box"); if (box) box.innerHTML = bbPanels();
+  if (!had && $("#pv-seg")) route();   // the Matches tab was drawn before the badges arrived
+}
+const roiTxt = (x) => (x == null ? "–" : `<b class="${x >= 0 ? "pos" : "neg"}">${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(1)}%</b>`);
+const recRow = (n, won, all, cost, roi) => `<tr style="cursor:default"><td class="l">${n}</td><td>${all ? `${won}/${all}` : "–"}</td><td>${all ? pct(won / all) : "–"}</td><td>${cents(cost)}</td><td>${roiTxt(roi)}</td></tr>`;
+const recTable = (rows) => `<div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%"><thead><tr><th class="l">Record</th><th>Won</th><th>Hit</th><th>Price</th><th>Return</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+function starWhy(r) {
+  const m = D.upcoming.find((u) => u.id === r.key);
+  if (!m) return "";
+  const A = r.side === "A", h = m.h2h || [0, 0, 0], w = A ? h[0] : h[2], n = h[0] + h[2];
+  const gap = Math.round((m.ea - m.eb) * (A ? 1 : -1));
+  return `Why: our chance ${pct(r.p)} · ${gap >= 0 ? "+" : "−"}${Math.abs(gap)} Elo${n ? ` · won ${w} of ${n} against this rival` : ""}`;
+}
+const bbCard = (id, start, title, buy, why) => `<div style="border:1px solid var(--line-soft);border-radius:10px;padding:9px 12px;font-size:13px"><div><b>${title}</b> <span class="dim">· ${tShort(start)}</span></div><div>${buy} ${kLink(id)}</div><div class="dim" style="font-size:12px">${why}</div></div>`;
+function bbPanels() {
+  if (!isBB()) return "";
+  const S = (D.picks || {}).star, open = ((D.picks || {}).recent || []).filter((r) => !started(r) && starPick(r.key));
+  const star = S ? `<section class="panel" style="border-left:4px solid #f2a600"><div class="panel-h"><h2>⭐ Best picks: 🔥 at 65–80¢</h2><span class="sub">The Analyst's most accurate group</span></div>
+    <div class="panel-b" style="display:grid;gap:10px">${open.map((r) => bbCard(r.key, r.start, esc(r.label), `<span class="dim">${esc(r.game)}</span> · ${cents(r.ask)} when picked`, starWhy(r))).join("") || `<div class="dim" style="font-size:13px">None open right now. About 5 a day.</div>`}
+      ${recTable(recRow("Since Nov 27", S.all.wins, S.all.settled, S.all.avgPrice, S.all.roi) + recRow("New, from Dec 30", S.new.wins, S.new.settled, S.new.avgPrice, S.new.roi))}
+      <div class="dim" style="font-size:12px">Small, equal stakes. Review at 100 new picks: under 75% won, it stops.</div></div></section>` : "";
+  if (!REB) return star;
+  const ro = REB.picks.filter((p) => !started(p)), B = REB.backtest;
+  return star + `<section class="panel"><div class="panel-h"><h2>↩️ Rebound</h2><span class="sub">Paper test: do not bet yet</span></div>
+    <div class="panel-b" style="display:grid;gap:10px"><div style="font-size:13px;color:var(--fg-2)">Back the player who <b>just lost to the same rival</b>, at ${cents(REB.lo)}–${cents(REB.hi)}, unless they are on 3 straight losses. Kalshi's price leans too far toward the last winner.</div>
+      ${ro.slice(0, 5).map((p) => bbCard(p.id, p.start, `${esc(p.player)} wins`, `<span class="dim">vs ${esc(p.opp)}</span> · ${cents(p.ask)} at the last update`, `Why: lost the last one to ${esc(p.opp)}`)).join("") || `<div class="dim" style="font-size:13px">None open right now. About 30 a day, once the previous game ends.</div>`}
+      ${ro.length > 5 ? `<div class="dim" style="font-size:12px">+${ro.length - 5} more, marked ↩️ in Matches</div>` : ""}
+      ${recTable(recRow("Live (paper)", REB.record.won, REB.record.n, REB.record.cost, REB.record.roi) + recRow("Nov 30 – Dec 18", B.old.won, B.old.n, B.old.cost, B.old.roi) + recRow("Dec 19 – 29", B.new.won, B.new.n, B.new.cost, B.new.roi))}
+      <div class="dim" style="font-size:12px">It wins only a bit over half the time: the gain comes from the price. Paying 3–4¢ more erases most of it.</div>
+      <div style="font-size:13px"><b>Do players take turns?</b> A little. The last winner repeats 51.8% of the time; chance says 54.9% (2,141 rematches).</div></div></section>`;
+}
+function bbBadges(m) {
+  if (minsTo(m.start) <= 0) return "";
+  const s = starPick(m.id), r = rebPick(m.id);
+  return (s ? `<div style="font-size:12.5px"><span class="rt rt-good">⭐ ${esc(s.label)}</span> <span class="dim">${starWhy(s)}</span></div>` : "")
+    + (r ? `<div style="font-size:12.5px"><span class="rt rt-mod">↩️ Rebound: ${esc(r.player)}</span> <span class="dim">lost the last one to ${esc(r.opp)} · paper test</span></div>` : "");
+}
+
 /* Pattern filters (paper test). Data: data/safe.json (esoccer_safe.py). */
 let SAFE = null;
 async function safeInit() {
@@ -296,16 +344,16 @@ function viewAnalyst(app) {
     <section class="panel"><div class="panel-h"><h2>Upcoming matches</h2><span class="sub">Info only: no series-winner picks</span></div>
       <div class="panel-b"><div class="ana-top">${analyzed.map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     <details class="panel" style="padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Old record of the stopped winner picks and underdogs</summary><div style="display:grid;gap:12px;margin-top:10px">${trackPanel()}${dogPanel()}</div></details>`
-    : `<div id="safe-box">${safePanel()}</div>
+    : `<div id="safe-box">${safePanel()}</div>${isBB() ? `<div id="bb-box" style="display:grid;gap:20px">${bbPanels()}</div>` : ""}
     <section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
-      <div class="panel-b"><div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
+      <div class="panel-b">${isBB() && withVal.some((x) => !x.a.best.fire) ? `<div class="dim" style="font-size:12.5px;margin-bottom:8px">Picks without 🔥 are <b>info only</b>: that group has broken even (48% of 390 won).</div>` : ""}<div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
       <div class="panel-b"><div class="ana-top">${analyzed.filter((x) => !withVal.includes(x)).map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     ${dogPanel()}
     ${trackPanel()}
     ${mapsAnalystPanel()}`}
   </div>`;
-  safeInit();
+  safeInit(); rebInit();
   bindTour("tour-seg");
   const L = [`Scanning ${ups.length} upcoming ${SP.key === "esoccer" ? "eSoccer" : "eBasketball"} matches against Kalshi's prices.`];
   if (SP.key === "cs2") { startAi(app, ["Series-winner picks are stopped: they lost live. I only show map picks (Strong and map overs), the ones that won."]); return; }
@@ -477,11 +525,12 @@ function dataRecordPanel() {
     </tbody></table></div>${SP.draws ? `<div class="dim" style="font-size:12px;margin-top:6px">A draw counts as a miss for a winner pick.</div>` : ""}</div></section>`;
 }
 function viewMatches(app) {
+  if (!REB) rebInit();
   const ups = D.upcoming.filter((m) => mInTour(m) && !(minsTo(m.start) > 0 && deadBook(m)));
   const rec = D.recent.filter(mInTour).slice(-80).reverse();
   const resTxt = (m) => (m.res === "A" ? `<b>${esc(m.a)}</b> won` : m.res === "B" ? `<b>${esc(m.b)}</b> won` : "Draw");
   const all = pvList().slice(0, 40).map((x) => ({ ...x, tag: pvTags(x) }));
-  const PVF = [["all", "All"], ["fire", "🔥 Fire"], ["Strong", "Strong"], ["Lean", "Lean"], ["Toss-up", "Toss-up"], ["value", "Value on Kalshi"]];
+  const PVF = [["all", "All"], ["fire", "🔥 Fire"], ["Strong", "Strong"], ["Lean", "Lean"], ["Toss-up", "Toss-up"], ["value", "Value on Kalshi"], ...(isBB() ? [["star", "⭐ Best"], ["reb", "↩️ Rebound"]] : [])];
   const count = (f) => all.filter((x) => pvMatch(x, f)).length;
   // a saved filter with no matches right now must not hide everything: fall back to all
   const emptyFilter = st.pvf !== "all" && count(st.pvf) === 0;
@@ -1240,6 +1289,8 @@ function pvMatch(x, f) {
   if (f === "all") return true;
   if (f === "fire") return !!x.tag.fire;
   if (f === "value") return !!x.tag.value;
+  if (f === "star") return !started(x.m) && !!starPick(x.m.id);
+  if (f === "reb") return !started(x.m) && !!rebPick(x.m.id);
   return x.tag.conf === f;
 }
 function previewCard(m, frozen, pre) {
@@ -1252,7 +1303,7 @@ function previewCard(m, frozen, pre) {
   const side = (S, nm, team, prob, k) => `<div class="pv-side"><div class="nm" data-pl="${esc(nm)}" style="cursor:pointer">${esc(nm)}</div>
     <div class="dim" style="font-size:12px">${esc(team)}</div><div style="margin:4px 0">${chip(S.p.form)}</div>${resStrip(S.p.l10)}
     <div class="pv-num"><b class="num">${pct(prob)}</b><small>model chance</small></div><div class="dim" style="font-size:12px">Elo ${Math.round(S.p.elo)} · 24 h ${recTxt(S.d24)}</div></div>`;
-  return `<article class="pickc pv" data-match="${esc(m.id)}">${fireBadge(m)}
+  return `<article class="pickc pv" data-match="${esc(m.id)}">${fireBadge(m)}${bbBadges(m)}
     <div class="dim" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap">${esc(tourShort(m.tour))} · ${st.head} ${kLink(m.id)}</div>
     ${st.line}
     <div class="pv-grid">${side(A, m.a, m.ta, m.ma, "A")}<div class="pv-vs">vs${SP.draws ? `<small>Draw ${pct(m.md)}</small>` : ""}</div>${side(B, m.b, m.tb, m.mb, "B")}</div>
