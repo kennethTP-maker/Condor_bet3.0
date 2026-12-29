@@ -295,6 +295,42 @@ function playerCard(p, i) {
   return `<button type="button" class="fut ${i < 3 ? "gold" : "silver"}" data-pl="${esc(p.name)}"><span class="fut-in"><span class="fut-top"><span><b>${Math.round(p.elo)}</b><small>ELO</small></span><em>#${i + 1}</em></span>${shirt(mainTeam(p.name), initials(p.name))}<strong>${esc(p.name)}</strong><span class="fut-g">${s.map(([v, l]) => `<span><b>${v}</b> ${l}</span>`).join("")}</span><span class="fut-f">${away ? `Last played ${dShort(p.lastPlayed.slice(0, 10))}` : resStrip(p.l10.slice(-5))}</span></span></button>`;
 }
 
+/* skill web (radar chart): each corner 0-100 = share of the other players with 20+ matches he beats on that stat */
+const WEB = [
+  ["Attack", (p) => G(p) && G(p).gf, (v) => `${f2(v)} goals a game`],
+  ["Fast start", (p) => G(p) && G(p).h1gf, (v) => `${f2(v)} first-half goals`],
+  ["Form", (p) => { const n = p.l20w + p.l20d + p.l20l; return n ? p.l20w / n : null; }, (v) => `${pct(v)} won, last 20`],
+  ["Level", (p) => p.elo, (v) => `Elo ${Math.round(v)}`],
+  ["Wins", (p) => p.winPct, (v) => `${pct(v)} won, 30 days`],
+  ["Defense", (p) => G(p) && -G(p).ga, (v) => `${f2(-v)} conceded`],
+];
+function webOf(p) {
+  if (!p || p.gp < 20) return null;
+  const out = WEB.map(([, f]) => {
+    const v = f(p); if (v == null) return null;
+    const xs = D.players.filter((q) => q.gp >= 20 && q.name !== p.name).map(f).filter((x) => x != null);
+    return xs.length ? { v, s: Math.round((100 * (xs.filter((x) => x < v).length + xs.filter((x) => x === v).length / 2)) / xs.length) } : null;
+  });
+  return out.every(Boolean) ? out : null;
+}
+function webPanel(names, title = "Skill web") {
+  if (!isES()) return "";
+  const S = names.map((n, i) => ({ n, k: "ab"[i], w: webOf(P[n]) })).filter((x) => x.w);
+  if (!S.length) return "";
+  const R = 96, at = (i, r) => { const a = (Math.PI / 3) * i - Math.PI / 2; return [170 + r * Math.cos(a), 128 + r * Math.sin(a)]; };
+  const poly = (rs) => rs.map((r, i) => at(i, r).map((x) => x.toFixed(1)).join()).join(" ");
+  const skip = names.filter((n) => !S.some((x) => x.n === n));
+  return `<section class="panel web"><div class="panel-h"><h3>${title}</h3><span class="sub">Bigger shape = better</span></div><div class="panel-b">
+    ${names.length > 1 ? `<div class="web-l">${S.map((x) => `<span><i class="${x.k}"></i>${esc(x.n)}</span>`).join("")}</div>` : ""}
+    <svg viewBox="0 0 340 256" role="img" aria-label="Skill web of ${esc(S.map((x) => x.n).join(" and "))}; the numbers are in the table below">
+      ${[25, 50, 75, 100].map((r) => `<polygon class="ring${r === 50 ? " mid" : ""}" points="${poly(WEB.map(() => (R * r) / 100))}"/>`).join("")}${WEB.map((_, i) => { const [x, y] = at(i, R); return `<path class="ring" d="M170 128L${x.toFixed(1)} ${y.toFixed(1)}"/>`; }).join("")}
+      ${S.map((x) => `<polygon class="shape ${x.k}" points="${poly(x.w.map((q) => (R * q.s) / 100))}"/>`).join("")}
+      ${S.map((x) => x.w.map((q, i) => { const [cx, cy] = at(i, (R * q.s) / 100); return `<circle class="dot ${x.k}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4"><title>${esc(x.n)} · ${WEB[i][0]} ${q.s} · ${WEB[i][2](q.v)}</title></circle>`; }).join("")).join("")}
+      ${WEB.map(([l], i) => { const [x, y] = at(i, R + 12); return `<text x="${x.toFixed(1)}" y="${(y + (i === 0 ? 0 : i === 3 ? 9 : 5)).toFixed(1)}" text-anchor="${i % 3 === 0 ? "middle" : i < 3 ? "start" : "end"}">${l}</text>`; }).join("")}</svg>
+    <table class="web-t"><thead><tr><th scope="col">Skill</th>${S.map((x) => `<th scope="col">${esc(x.n)}</th>`).join("")}</tr></thead><tbody>${WEB.map(([l, , t], i) => `<tr><th scope="row">${l}</th>${S.map((x) => `<td${S.length > 1 && x.w[i].s > S[1 - S.indexOf(x)].w[i].s ? ' class="best"' : ""}><b>${x.w[i].s}</b><small>${t(x.w[i].v)}</small></td>`).join("")}</tr>`).join("")}</tbody></table>
+    <p>80 means better than 80% of the players. It describes them; it is not a bet signal.${skip.length ? ` ${skip.map(esc).join(", ")}: fewer than 20 matches, no web yet.` : ""}</p></div></section>`;
+}
+
 function viewSummary(app) {
   const pl = D.players.filter((p) => p.gp >= st.minGames && inTour(p));
   const counts = { hot: 0, up: 0, flat: 0, down: 0, cold: 0 }; pl.forEach((p) => counts[p.form]++);
@@ -302,7 +338,7 @@ function viewSummary(app) {
   const val = upcomingOpen().map((m) => ({ m, a: analyze(m) })).filter((x) => x.a.best).sort((x, y) => y.a.best.fire - x.a.best.fire || y.a.best.edge - x.a.best.edge).slice(0, 4);
   app.innerHTML = `<div class="view">
     <div>${tourSeg("tour-seg")}</div>
-    ${isES() ? stadiumHero() : ""}
+    ${isES() ? stadiumHero() + (upcomingOpen()[0] ? webPanel([upcomingOpen()[0].a, upcomingOpen()[0].b], "Next match: skill web") : "") : ""}
     <section class="kpis">
       <div class="kpi"><div class="lbl">Players</div><div class="val">${pl.length}</div><div class="hint">${st.minGames}+ matches</div></div>
       <div class="kpi"><div class="lbl">Matches analyzed</div><div class="val">${D.matches.toLocaleString("en-US")}</div><div class="hint">last ${D.days} days</div></div>
@@ -729,6 +765,7 @@ function openPlayer(name) {
     <div class="sheet-h">${av(name, "lg")}<div><h2 id="sheet-title">${esc(name)}</h2><div class="facts"><span>${p.tours.map((t) => (isES() && t === "?" ? "Other" : t)).join(", ")}</span><span>#${p.rank} by Elo</span>${chip(p.form)}<span>Streak ${esc(p.streak)}</span></div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
     <div class="statline">${[["GP", p.gp], ...(SP.draws ? [["W-D-L", `${p.w}-${p.d}-${p.l}`], ["Win%", pct(p.winPct)], ["Pts/GP", p.ppg.toFixed(2)]] : [["W-L", `${p.w}-${p.l}`], ["Win%", pct(p.winPct)], [U().gf, p.goals && p.goals.all ? p.goals.all.gf.toFixed(1) : "–"]]), ["Elo", Math.round(p.elo)], ["Elo 24h", sgn(p.elo24)], ["Elo 7d", sgn(p.elo7)], ["Last 20", SP.draws ? `${p.l20w}-${p.l20d}-${p.l20l}` : `${p.l20w}-${p.l20l}`]].map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join("")}</div>
+    ${webPanel([name])}
     ${goalsPanel(p)}
     <section class="panel"><div class="panel-h"><h3>Next matches</h3></div><div class="panel-b"><div class="ana-top">${next.map((m) => matchCard(m)).join("") || `<div class="empty">No upcoming match listed on Kalshi.</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h3>Daily Elo candles</h3><span class="sub">Green = rating rose that day</span></div><div class="panel-b"><div class="chart-box"><canvas id="m-c"></canvas></div></div></section>
@@ -1412,7 +1449,7 @@ function openMatch(id) {
     <div class="sheet-h"><span class="av lg" aria-hidden="true">VS</span><div><h2 id="sheet-title">${esc(m.a)} vs ${esc(m.b)}</h2>
       <div class="facts"><span>${esc(m.tour)}</span><span>${esc(m.ta)} vs ${esc(m.tb)}</span><span>${new Date(m.start).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>${kLink(m.id)}</div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
-    ${isES() ? vsBanner(m, vsMid(m)) : ""}
+    ${isES() ? vsBanner(m, vsMid(m)) + webPanel([m.a, m.b]) : ""}
     <section class="panel"><div class="panel-b" style="font-size:14px">${verdict(m, rows)}</div></section>
     ${(() => { const live = dataPick(m, A, B, rows), fz = started(m) && PVS && PVS.get(m.id) ? PVS.get(m.id).dp : null; const dp = fz ? Object.assign({}, live, fz, { why: live.why }) : live; return `<section class="panel"><div class="panel-h"><h3>Analyst pick from data</h3><span class="sub">${started(m) ? "Frozen at kick-off · " : ""}Price ignored: what the stats alone favour. Not a value bet unless Kalshi's price is below our %.</span></div><div class="panel-b" style="display:grid;gap:8px">${dataPickLine(dp)}<ul class="why">${dp.why.map((t) => `<li>${t}</li>`).join("")}</ul></div></section>`; })()}
     <section class="panel"><div class="panel-h"><h3>Side by side</h3><span class="sub">Green = better side for that indicator · ${U().many} from ${A.gLbl}</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0">

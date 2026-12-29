@@ -125,3 +125,22 @@ button.tick { cursor: pointer; }
 @media (prefers-color-scheme: light) { :root[data-sport="esoccer"]:not([data-theme="dark"]) .tk-h.live { color: #c4162a !important; } }
 :root[data-sport="esoccer"][data-theme="light"] .tk-h.live { color: #c4162a !important; }
 @media (min-width: 760px) { .hero .stad { height: auto; transform: translateY(-9%); } }
+
+/* skill web (radar chart) */
+:root[data-sport="esoccer"] { --wa: #0c8a4b; --wb: #cf8f10; }
+@media (prefers-color-scheme: light) { :root[data-sport="esoccer"]:not([data-theme="dark"]) { --wa: #0a7038; --wb: #c98500; } }
+:root[data-sport="esoccer"][data-theme="light"] { --wa: #0a7038; --wb: #c98500; }
+.web .panel-b { display: grid; gap: 12px; justify-items: center; }
+.web svg { width: 100%; max-width: 440px; height: auto; overflow: visible; }
+.web text { font: 700 13px var(--f-body); fill: var(--fg); }
+.web .ring { fill: none; stroke: var(--line); stroke-width: 1; } .web .ring.mid { stroke: var(--fg-3); stroke-dasharray: 3 4; }
+.web .shape { stroke-width: 2.5; stroke-linejoin: round; } .web .shape.a { fill: var(--wa); stroke: var(--wa); fill-opacity: .3; } .web .shape.b { fill: var(--wb); stroke: var(--wb); fill-opacity: .24; }
+.web .dot { stroke: var(--panel); stroke-width: 2; } .web .dot.a { fill: var(--wa); } .web .dot.b { fill: var(--wb); }
+.web-l { display: flex; gap: 20px; font-weight: 700; } .web-l span { display: flex; align-items: center; gap: 7px; } .web-l i { width: 14px; height: 14px; border-radius: 4px; } .web-l .a { background: var(--wa); } .web-l .b { background: var(--wb); }
+.web-t { width: 100%; max-width: 560px; border-collapse: collapse; }
+.web-t th { text-align: left; font-weight: 600; font-size: 13px; color: var(--fg-2); } .web-t thead th:not(:first-child), .web-t td { text-align: right; padding-left: 10px; }
+.web-t th, .web-t td { padding-block: 6px; border-bottom: 1px solid var(--line-soft); }
+.web-t th { white-space: nowrap; }
+.web .shape.b { stroke-dasharray: 7 4; }
+.web-t td b { font: 800 21px/1 var(--f-display); color: var(--fg-2); } .web-t td.best b { color: var(--accent); } .web-t small { display: block; font-size: 11.5px; color: var(--fg-2); }
+.web p { margin: 0; font-size: 12.5px; color: var(--fg-2); }
