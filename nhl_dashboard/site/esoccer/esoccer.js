@@ -630,7 +630,7 @@ function parseKalshi(markets) {
     const suf = et.split("-")[1] || "";
     if (!/^\d{2}[A-Z]{3}\d{6}[A-Z0-9]+$/.test(suf)) return;
     const rules = ms[0].rules_primary || "";
-    const tour = (rules.match(/professional (.+?) \d{4} Week/) || [0, "?"])[1];
+    const tour = (rules.match(/professional (.+?)(?: (?:January|February|March|April|May|June|July|August|September|October|November|December))? \d{4}\b/) || [0, "?"])[1];
     const tm = rules.match(/scheduled for (\w{3} \d{1,2}, \d{4}) at (\d{1,2}:\d{2} [AP]M) (E[SD]T)/);
     let start;
     if (tm) start = new Date(tm[1] + " " + tm[2] + (tm[3] === "EST" ? " GMT-0500" : " GMT-0400"));

@@ -104,7 +104,8 @@ EV_RE = re.compile(r"^(\d{2})([A-Z]{3})(\d{2})(\d{4})([A-Z0-9]+)$")
 TITLE_RE = re.compile(r"^(.*) \((.+)\) wins$")
 TEAM_TITLE_RE = re.compile(r"^(.*) wins$")
 TEAM_RULES_RE = re.compile(r"wins the (.+?): (.+?) vs\.? (.+?) (?:CS2 )?match")
-TOUR_RE = re.compile(r"professional (.+?) \d{4} Week")
+# "... professional Valhalla Cup 4 2026 Week 3 eSoccer match" until Dec 20; since then "... Valkyrie Cup December 2026 eSoccer match"
+TOUR_RE = re.compile(r"professional (.+?)(?: (?:January|February|March|April|May|June|July|August|September|October|November|December))? \d{4}\b")
 TIME_RE = re.compile(r"scheduled for (\w{3} \d{1,2}, \d{4}) at (\d{1,2}:\d{2} [AP]M) (E[SD]T)")
 
 
