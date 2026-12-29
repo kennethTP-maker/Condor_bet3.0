@@ -165,3 +165,16 @@ jobs:
 
       - if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+  # Programa la próxima actualización (next-refresh.yml), aunque esta haya fallado
+  next:
+    needs: update
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: for i in 1 2 3; do gh workflow run next-refresh.yml --repo "$GITHUB_REPOSITORY" --ref main && exit 0; sleep 10; done; exit 1

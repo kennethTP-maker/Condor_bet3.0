@@ -1,0 +1,27 @@
+name: Temporizador - próxima actualización
+
+# Cada actualización de datos lanza este temporizador al terminar, y él lanza la siguiente (un ciclo cada ~20 min).
+# Usa el permiso propio de GitHub Actions (GITHUB_TOKEN), que no vence, en lugar del GH_TOKEN del Worker de Cloudflare.
+# Para parar el ciclo: Actions → este workflow → "Disable workflow". Si se corta, el cron de nhl-dashboard.yml lo reinicia.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+
+concurrency:
+  group: next-refresh
+  cancel-in-progress: true   # una actualización nueva reinicia la cuenta: nunca hay dos temporizadores
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Esperar 12 minutos
+        run: sleep 720
+      - name: Lanzar la actualización
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: for i in 1 2 3; do gh workflow run nhl-dashboard.yml --repo "$GITHUB_REPOSITORY" --ref main && exit 0; sleep 20; done; exit 1
