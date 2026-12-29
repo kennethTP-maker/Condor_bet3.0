@@ -41,11 +41,11 @@ const initials = (n) => n.slice(0, 2).toUpperCase();
 const minsTo = (iso) => Math.round((new Date(iso) - Date.now()) / 60000);
 const kUrl = (id) => `https://kalshi.com/markets/${SP.series.toLowerCase()}/${SP.kslug}/${id.toLowerCase()}`;
 const kLink = (id) => `<a class="kal-link" href="${esc(kUrl(id))}" target="_blank" rel="noopener" title="Open the match on Kalshi">Kalshi</a>`;
-const tourShort = (t) => (t === "?" && SP.key === "esoccer" ? "Other" : t).replace("Valhalla Cup 4", "VC4").replace("Valhalla Cup", "VC").replace("Valkyrie Cup", "VK").replace("Valhalla League", "VL");
+const tourShort = (t) => (t === "?" && hasLook() ? "Other" : t).replace("Valhalla Cup 4", "VC4").replace("Valhalla Cup", "VC").replace("Valkyrie Cup", "VK").replace("Valhalla League", "VL");
 
 function chip(form) { const f = FORM[form] || FORM.flat; return `<span class="chip ${f.cls}"><span class="ic" aria-hidden="true">${f.icon}</span>${f.label}</span>`; }
 function chipMini(form) { const f = FORM[form] || FORM.flat; return `<span style="color:var(${f.v})" title="${f.label}">${f.icon}</span>`; }
-function av(name, size = "sm") { return isES() ? kitAv(name, size) : `<span class="av ${size}" aria-hidden="true">${esc(initials(name))}</span>`; }
+function av(name, size = "sm") { return hasLook() ? kitAv(name, size) : `<span class="av ${size}" aria-hidden="true">${esc(initials(name))}</span>`; }
 function resStrip(s) { return `<span class="st-res">${[...s].map((c) => `<i class="${c === "W" ? "W" : c === "D" ? "OTL" : "L"}" title="${c}"></i>`).join("")}</span>`; }
 function edgeCell(ours, ask) {
   if (ours == null || ask == null || ask <= 0) return `<span class="dim">–</span>`;
@@ -64,7 +64,7 @@ const inTour = (p) => st.tour === "all" || p.tours.includes(st.tour);
 const mInTour = (m) => st.tour === "all" || m.tour === st.tour;
 
 function tourSeg(id) {
-  const opts = [["all", "All"], ...D.tournaments.map((t) => [t.name, SP.key === "esoccer" && t.name === "?" ? "Other" : t.name])];
+  const opts = [["all", "All"], ...D.tournaments.map((t) => [t.name, hasLook() && t.name === "?" ? "Other" : t.name])];
   // many tournaments (CS2): a dropdown instead of a row of buttons
   if (opts.length > 6) return `<label class="fld" style="max-width:100%">Tournament<select id="${id}" style="max-width:100%">${opts.map(([v, l]) => `<option value="${esc(v)}" ${st.tour === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   return `<div class="seg" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${st.tour === v}">${esc(l)}</button>`).join("")}</div>`;
@@ -134,7 +134,7 @@ function route() {
   const view = app.querySelector(".view");
   const iv = SP.key === "cs2" && v === "analyst" ? "fan" : v;
   keep.forEach(([k, x]) => { const el = app.querySelector(`[data-keep="${k}"]`); if (el) el.scrollLeft = x; });
-  if (isES() && view) { if (v !== "summary") view.insertAdjacentHTML("afterbegin", `<header class="tab-hero"><h2>${{ analyst: "Analyst", matches: "Matches", players: "Players", h2h: "Head-to-head", method: "How it works" }[v]}</h2><p>${TAB_INTRO[iv] || ""}</p></header>`); }
+  if (hasLook() && view) { if (v !== "summary") view.insertAdjacentHTML("afterbegin", `<header class="tab-hero"><h2>${{ analyst: "Analyst", matches: "Matches", players: "Players", h2h: "Head-to-head", method: "How it works" }[v]}</h2><p>${SP.draws ? TAB_INTRO[iv] || "" : (TAB_INTRO[iv] || "").replace("win/draw/loss", "win/loss")}</p></header>`); }
   else if (view && TAB_INTRO[iv] && iv !== "fan") view.insertAdjacentHTML("afterbegin", `<p class="tab-intro">${SP.draws ? TAB_INTRO[iv] : TAB_INTRO[iv].replace("win/draw/loss", "win/loss")}</p>`);
   app.querySelectorAll("[data-pl]").forEach((el) => el.addEventListener("click", (e) => { if (e.target.closest("a")) return; openPlayer(el.dataset.pl); }));
 }
@@ -197,7 +197,7 @@ function matchCard(m, withReasons = true) {
   const show = !!best && SP.key !== "cs2";   // CS2 winner picks stopped Dec 10
   const [rl, rc] = show ? rating(best.edge) : ["", ""];
   return `<article class="pickc">
-    ${isES() ? `${vsBanner(m, vsMid(m))}<div class="vsb-i"><span class="dim">${esc(tourShort(m.tour))} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</span> ${kLink(m.id)}${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>` : `<div class="pickc-h">${av(m.a)}<div style="min-width:0"><div class="nm"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span>&nbsp;<span class="dim">vs</span>&nbsp;<span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> ${kLink(m.id)}</div>
+    ${hasLook() ? `${vsBanner(m, vsMid(m))}<div class="vsb-i"><span class="dim">${esc(tourShort(m.tour))} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</span> ${kLink(m.id)}${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>` : `<div class="pickc-h">${av(m.a)}<div style="min-width:0"><div class="nm"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span>&nbsp;<span class="dim">vs</span>&nbsp;<span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> ${kLink(m.id)}</div>
       <div class="dim" style="font-size:12px">${esc(m.tour)} · ${esc(m.ta)} vs ${esc(m.tb)} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</div></div>${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>`}
     <div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l">Outcome</th><th>Ours</th><th>Kalshi</th><th>Edge</th></tr></thead><tbody>
       ${opts.map((o) => `<tr style="cursor:default${show && o.k === best.k ? ";font-weight:700" : ""}"><td class="l">${esc(o.label)}</td><td class="pct">${pct(o.p)}</td><td>${cents(o.ask)}</td><td>${edgeCell(o.p, o.ask)}</td></tr>`).join("")}</tbody></table></div>
@@ -215,8 +215,8 @@ const deadBook = (m) => { const sides = [m.pa, m.pb].filter(Boolean); return !si
 const upcomingOpen = () => D.upcoming.filter((m) => !started(m) && mInTour(m) && !deadBook(m));
 
 /* ---------------- views */
-/* ---------------- ⚽ Stadium look (eSoccer only; styles in stadium.css). Shirts are drawn with team colours: no official crests. */
-const isES = () => SP.key === "esoccer";
+/* ---------------- ⚽🏀 Game-night look (eSoccer and eBasketball; styles in ../stadium.css). Shirts are drawn with team colours: no official crests. */
+const hasLook = () => SP.key === "esoccer" || SP.key === "ebasketball";
 /* team -> [shirt, second colour, pattern: s stripes, h hoops, d halves, b sash/band, "" plain] */
 const KITS = {
   "Manchester City": ["#6cabdd", "#fff"], Chelsea: ["#0a3fa8", "#fff"], Arsenal: ["#e0101f", "#fff", "v"], "Paris Saint-Germain": ["#0b2350", "#e0213a", "c"], "Olympique de Marseille": ["#f4f8fc", "#2fa4df"], "Manchester Utd": ["#d81e26", "#111"],
@@ -228,6 +228,8 @@ const KITS = {
   "FC Barcelona": ["#a5123f", "#1a3f94", "s"], "RB Leipzig": ["#fbfbfd", "#dd0741"], Stuttgart: ["#fbfbfd", "#e32219", "h1"], "Mönchengladbach": ["#fbfbfd", "#0a8a47"], Frankfurt: ["#141414", "#e1000f"], "Newcastle Utd": ["#161616", "#fff", "s"], Girona: ["#cf1126", "#fff", "s"], "RC Celta": ["#8fc6ea", "#d5152b"], Brighton: ["#0b5bbf", "#fff", "s"], Fulham: ["#fbfbfd", "#111"],
   "São Paulo": ["#fbfbfd", "#e1121c", "h1"], Estudiantes: ["#e2142b", "#fff", "s"], Botafogo: ["#141414", "#fff", "s"], "Aston Villa": ["#7a1236", "#95bfe5"], Argentina: ["#79b9e8", "#fff", "s"], Brazil: ["#ffdc02", "#0a8a47"], Germany: ["#fbfbfd", "#111"], Italy: ["#1262b8", "#fff"], Netherlands: ["#f36c21", "#fff"], Dortmund: ["#fde100", "#111"], "Atlético Madrid": ["#cb3524", "#fff", "s"], "AC Milan": ["#d8121f", "#111", "s"], Inter: ["#0b50a5", "#111", "s"], Napoli: ["#17a2e5", "#fff"],
 };
+/* NBA colours: t = side panels */
+Object.assign(KITS, Object.fromEntries(`Atlanta Hawks,e03a3e,fff|Boston Celtics,007a33,fff|Brooklyn Nets,16161a,fff|Charlotte Hornets,00788c,fff|Chicago Bulls,ce1141,111|Cleveland Cavaliers,860038,fdbb30|Dallas Mavericks,0b5fc2,c3ccd6|Denver Nuggets,0e2240,fec524|Detroit Pistons,1d42ba,c8102e|Golden State Warriors,1d5fd0,ffc72c|Houston Rockets,ce1141,fff|Indiana Pacers,fdbb30,0a2c5e|Los Angeles Clippers,c8102e,1d428a|LA Clippers,c8102e,1d428a|Los Angeles Lakers,fdb927,552583|Memphis Grizzlies,5d76a9,12173f|Miami Heat,98002e,f9a01b|Milwaukee Bucks,00471b,eee1c6|Minnesota Timberwolves,0c2340,78be20|New Orleans Pelicans,0c2340,d6b27a|New York Knicks,f58426,1455b4|Oklahoma City Thunder,007ac1,ef3b24|Orlando Magic,0077c0,111|Philadelphia 76ers,006bb6,ed174c|Phoenix Suns,3a2378,e56020|Portland Trail Blazers,e03a3e,111|Sacramento Kings,5a2d81,c4ced4|San Antonio Spurs,c4ced4,111|Toronto Raptors,ce1141,111|Utah Jazz,f9ed32,0c2340|Washington Wizards,002b5c,e31837`.split("|").map((x) => { const [n, a, b] = x.split(","); return [n, ["#" + a, "#" + b, "t"]]; })));
 const kitOf = (team) => {
   if (KITS[team]) return KITS[team];
   let h = 7; for (const c of String(team || "")) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -236,25 +238,27 @@ const kitOf = (team) => {
 let KIT_N = 0;
 function shirt(team, label = "") {
   const [a, b, p = ""] = kitOf(team), id = "k" + ++KIT_N;
-  const body = "M22 5 9 11 1 26l11 7 4-5v31h32V28l4 5 11-7-8-15-13-6q-10 8-20 0Z";
+  const tank = isBB(), body = tank ? "M19 4v11q0 8-7 12v33h40V27q-7-4-7-12V4h-6q-7 17-14 0Z" : "M22 5 9 11 1 26l11 7 4-5v31h32V28l4 5 11-7-8-15-13-6q-10 8-20 0Z";
   const bars = (xs, f) => xs.map(f).join("");
-  const pat = { s: bars([20, 32, 44], (x) => `<path fill="${b}" d="M${x - 2.6} 0h5.2v64h-5.2z"/>`), h: bars([20, 34, 48], (y) => `<path fill="${b}" d="M0 ${y}h64v7H0z"/>`), h1: `<path fill="${b}" d="M0 27h64v8H0z"/>`, c1: `<path fill="${b}" d="M0 25h64v12H0z"/>`, d: `<path fill="${b}" d="M32 0h32v64H32z"/>`, b: `<path fill="${b}" d="M8 6h13l38 54H46z"/>`,
+  const pat = { t: `<path fill="${b}" d="M0 20h17v44H0zM47 20h17v44H47z"/>`, s: bars([20, 32, 44], (x) => `<path fill="${b}" d="M${x - 2.6} 0h5.2v64h-5.2z"/>`), h: bars([20, 34, 48], (y) => `<path fill="${b}" d="M0 ${y}h64v7H0z"/>`), h1: `<path fill="${b}" d="M0 27h64v8H0z"/>`, c1: `<path fill="${b}" d="M0 25h64v12H0z"/>`, d: `<path fill="${b}" d="M32 0h32v64H32z"/>`, b: `<path fill="${b}" d="M8 6h13l38 54H46z"/>`,
     c: `<path fill="#fff" d="M25 0h14v64H25z"/><path fill="${b}" d="M27.5 0h9v64h-9z"/>`, g: `<path fill="${b}" d="M0 0h64L0 64z"/>`, v: `<path fill="${b}" d="M0 0h14v34H0zM50 0h14v34H50z"/>` }[p] || "";
-  return `<svg class="shirt" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="${id}"><path d="${body}"/></clipPath></defs><g clip-path="url(#${id})"><path fill="${a}" d="M0 0h64v64H0z"/>${pat}<path fill="#000" opacity=".16" d="M43 0h21v64H46q4-30-3-64Z"/><path fill="#fff" opacity=".16" d="M16 0h7q-6 30-2 64h-5z"/></g><path fill="none" stroke="${b}" stroke-width="2.4" d="M22 5q10 8 20 0"/><path fill="none" stroke="#000" stroke-opacity=".35" d="${body}"/>${label ? `<text x="32" y="46" text-anchor="middle">${esc(label)}</text>` : ""}</svg>`;
+  return `<svg class="shirt" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="${id}"><path d="${body}"/></clipPath></defs><g clip-path="url(#${id})"><path fill="${a}" d="M0 0h64v64H0z"/>${pat}<path fill="#000" opacity=".16" d="M43 0h21v64H46q4-30-3-64Z"/><path fill="#fff" opacity=".16" d="M16 0h7q-6 30-2 64h-5z"/></g><path fill="none" stroke="${b}" stroke-width="2.4" d="${tank ? "M25 4q7 17 14 0M19 4v11q0 8-7 12M45 4v11q0 8 7 12" : "M22 5q10 8 20 0"}"/><path fill="none" stroke="#000" stroke-opacity=".35" d="${body}"/>${label ? `<text x="32" y="46" text-anchor="middle">${esc(label)}</text>` : ""}</svg>`;
 }
 const mainTeam = (name) => ((P[name] && P[name].teams && P[name].teams[0]) || [name])[0];
 const kitAv = (name, size) => `<span class="av ${size} av-kit" aria-hidden="true">${shirt(mainTeam(name), size === "sm" ? "" : initials(name))}</span>`;
 const kitVars = (m) => `--ca:${kitOf(m.ta)[0]};--cb:${kitOf(m.tb)[0]}`;
 /* win / draw / win bar with the numbers written on it */
 function probBar(m) {
-  const t = Math.round(m.md * 100), a = Math.round(m.ma * 100), b = Math.round(m.mb * 100);
-  return `<div class="pbar" role="img" aria-label="Our chance: ${esc(m.a)} ${a}%, draw ${t}%, ${esc(m.b)} ${b}%"><i class="a" style="flex:${a}">${a}%</i><i class="t" style="flex:${t}">${t}%</i><i class="b" style="flex:${b}">${b}%</i></div><div class="pbar-l"><span>${esc(m.a)}</span><span>Draw</span><span>${esc(m.b)}</span></div>`;
+  const t = SP.draws ? Math.round(m.md * 100) : null, a = Math.round(m.ma * 100), b = Math.round(m.mb * 100);
+  return `<div class="pbar" role="img" aria-label="Our chance: ${esc(m.a)} ${a}%, ${t == null ? "" : `draw ${t}%, `}${esc(m.b)} ${b}%"><i class="a" style="flex:${a}">${a}%</i>${t == null ? "" : `<i class="t" style="flex:${t}">${t}%</i>`}<i class="b" style="flex:${b}">${b}%</i></div><div class="pbar-l"><span>${esc(m.a)}</span>${t == null ? "" : "<span>Draw</span>"}<span>${esc(m.b)}</span></div>`;
 }
+/* long names shrink to fit instead of breaking: px wide, max size */
+const fit = (n, w, max) => `style="font-size:${Math.min(max, Math.floor(w / (String(n).length * 0.5)))}px"`;
 const cdTxt = (iso) => { const s = Math.max(0, Math.round((new Date(iso) - Date.now()) / 1000)), h = Math.floor(s / 3600), p2 = (x) => String(x).padStart(2, "0"); return (h ? h + ":" : "") + p2(Math.floor((s % 3600) / 60)) + ":" + p2(s % 60); };
 setInterval(() => document.querySelectorAll("[data-cd]").forEach((el) => { el.textContent = cdTxt(el.dataset.cd); }), 1000);
 /* face-off banner used on every match card: colours of both teams, shirts, form; the score or the clock in the middle */
 function vsBanner(m, mid) {
-  const side = (nm, team, k) => { const p = P[nm]; return `<div class="vsb-s ${k}" data-pl="${esc(nm)}">${shirt(team, initials(nm))}<b>${esc(nm)}</b><small>${esc(team)}</small>${p ? resStrip(p.l10.slice(-5)) : ""}</div>`; };
+  const side = (nm, team, k) => { const p = P[nm]; return `<div class="vsb-s ${k}" data-pl="${esc(nm)}">${shirt(team, initials(nm))}<b ${fit(nm, 98, 23)}>${esc(nm)}</b><small>${esc(team)}</small>${p ? resStrip(p.l10.slice(-5)) : ""}</div>`; };
   return `<div class="vsb" style="${kitVars(m)}">${side(m.a, m.ta, "a")}<div class="vsb-m">${mid}</div>${side(m.b, m.tb, "b")}</div>`;
 }
 function vsMid(m) {
@@ -263,25 +267,32 @@ function vsMid(m) {
   const r = D.recent.find((x) => x.id === m.id);
   return r && r.score ? `<em class="sc">${r.score[0]}–${r.score[1]}</em><span>Final</span>` : r && r.res ? `<em>FT</em><span>Final</span>` : `<em>VS</em><span class="live">● Live</span>`;
 }
-const STADIUM = (() => {
+const sceneSvg = () => {
+  const bb = isBB();   // arena with a wooden court, or football stadium
   let crowd = "", s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 230; i++) crowd += `<circle cx="${(rnd() * 400).toFixed(0)}" cy="${(64 + rnd() * 62).toFixed(0)}" r="${(0.7 + rnd()).toFixed(1)}" fill="${["#fff", "#9fc3ff", "#ffc83d", "#2bff88"][Math.floor(rnd() * 4)]}" opacity="${(0.15 + rnd() * 0.5).toFixed(2)}"/>`;
+  for (let i = 0; i < 230; i++) crowd += `<circle cx="${(rnd() * 400).toFixed(0)}" cy="${(64 + rnd() * 62).toFixed(0)}" r="${(0.7 + rnd()).toFixed(1)}" fill="${(bb ? ["#fff", "#c9a6ff", "#ffb35c", "#ff8a2b"] : ["#fff", "#9fc3ff", "#ffc83d", "#2bff88"])[Math.floor(rnd() * 4)]}" opacity="${(0.15 + rnd() * 0.5).toFixed(2)}"/>`;
   const lamp = (x) => `<path d="M${x} 24v56" stroke="#33466b" stroke-width="3"/><rect x="${x - 17}" y="12" width="34" height="14" rx="2" fill="#1d2a45"/>${[-11, 0, 11].map((d) => `<circle cx="${x + d}" cy="19" r="4" fill="#fff"/>`).join("")}`;
-  return `<svg class="stad" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="st-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#071230"/><stop offset="1" stop-color="#143a78"/></linearGradient><linearGradient id="st-gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fa052"/><stop offset="1" stop-color="#07401f"/></linearGradient><linearGradient id="st-bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-    <path fill="url(#st-sky)" d="M0 0h400v300H0z"/><path fill="#0a1429" d="M0 72Q200 38 400 72v66H0z"/>${crowd}<path fill="#0c1a34" d="M0 128h400v10H0z"/>
-    <path fill="url(#st-gr)" d="M0 138h400v162H0z"/><g fill="#fff" opacity=".07">${[-3, -1, 1, 3].map((i) => `<path d="M${200 + i * 36 - 18} 138h36l${i * 62 + 62} 162h-160z"/>`).join("")}</g>
-    <g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.6"><path d="M0 146h400M200 146v154"/><ellipse cx="200" cy="212" rx="88" ry="30"/><path d="M0 172h42l-24 78H0M400 172h-42l24 78h18"/></g><ellipse cx="200" cy="212" rx="3.4" ry="2" fill="#fff"/>
+  const pitch = `<g fill="#fff" opacity=".07">${[-3, -1, 1, 3].map((i) => `<path d="M${200 + i * 36 - 18} 138h36l${i * 62 + 62} 162h-160z"/>`).join("")}</g>
+    <g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.6"><path d="M0 146h400M200 146v154"/><ellipse cx="200" cy="212" rx="88" ry="30"/><path d="M0 172h42l-24 78H0M400 172h-42l24 78h18"/></g><ellipse cx="200" cy="212" rx="3.4" ry="2" fill="#fff"/>`;
+  const court = `<g stroke="#5a2a08" stroke-opacity=".28">${Array.from({ length: 15 }, (_, i) => `<path d="M${200 + (i - 7) * 34} 138 ${200 + (i - 7) * 66} 300"/>`).join("")}</g><path fill="#5b2ca8" fill-opacity=".75" d="M154 138h92l18 58H136z"/>
+    <g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.8"><path d="M0 143h400M154 138l-18 58h128l-18-58"/><path d="M136 196q64 34 128 0"/><path d="M62 138q-10 116 138 118 148-2 138-118"/></g>
+    <g><path stroke="#8d7bb5" stroke-width="5" d="M200 70v72"/><rect x="162" y="51" width="76" height="33" rx="3" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-width="2"/><path fill="none" stroke="#fff" stroke-width="1.6" d="M188 62h24v16h-24z"/><path fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2" d="m187 84 6 20h14l6-20M191 90l16 14M209 90l-16 14"/><ellipse cx="200" cy="83" rx="14" ry="3.6" fill="none" stroke="#ff6a1a" stroke-width="3"/></g>`;
+  return `<svg class="stad" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="st-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bb ? "#12062b" : "#071230"}"/><stop offset="1" stop-color="${bb ? "#43208a" : "#143a78"}"/></linearGradient><linearGradient id="st-gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bb ? "#e3a05a" : "#1fa052"}"/><stop offset="1" stop-color="${bb ? "#7a3f14" : "#07401f"}"/></linearGradient><linearGradient id="st-bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <path fill="url(#st-sky)" d="M0 0h400v300H0z"/><path fill="${bb ? "#170b33" : "#0a1429"}" d="M0 72Q200 38 400 72v66H0z"/>${crowd}<path fill="${bb ? "#2a1552" : "#0c1a34"}" d="M0 128h400v10H0z"/>
+    <path fill="url(#st-gr)" d="M0 138h400v162H0z"/>${bb ? court : pitch}
     <g class="beam l"><path fill="url(#st-bm)" d="M34 22 70 22 250 290 40 290z"/></g><g class="beam r"><path fill="url(#st-bm)" d="M366 22 330 22 150 290 360 290z"/></g>${lamp(50)}${lamp(350)}</svg>`;
-})();
+};
+let SCENE = "";
+const scene = () => (SCENE = SCENE || sceneSvg());
 function stadiumHero() {
   const ups = upcomingOpen(), m = ups[0];
-  if (!m) return `<section class="hero">${STADIUM}<div class="hero-in"><div class="hero-t">No matches listed right now</div><p>New ones appear here as soon as Kalshi opens them.</p></div></section>`;
-  const side = (nm, team, k) => `<div class="hero-s ${k}" data-pl="${esc(nm)}">${shirt(team, initials(nm))}<b>${esc(nm)}</b><small>${esc(team)}</small></div>`;
-  const live = D.upcoming.filter((x) => mInTour(x) && started(x) && minsTo(x.start) > -14 && !D.recent.some((r) => r.id === x.id));
+  if (!m) return `<section class="hero">${scene()}<div class="hero-in"><div class="hero-t">No matches listed right now</div><p>New ones appear here as soon as Kalshi opens them.</p></div></section>`;
+  const side = (nm, team, k) => `<div class="hero-s ${k}" data-pl="${esc(nm)}">${shirt(team, initials(nm))}<b ${fit(nm, 104, 28)}>${esc(nm)}</b><small>${esc(team)}</small></div>`;
+  const live = D.upcoming.filter((x) => mInTour(x) && started(x) && minsTo(x.start) > (isBB() ? -25 : -14) && !D.recent.some((r) => r.id === x.id));
   const mini = (x, tag, cls, mid) => `<button type="button" class="tick" data-open-match="${esc(x.id)}" style="${kitVars(x)}"><span class="tk-h ${cls}">${tag}</span><span class="tk-r">${shirt(x.ta)}<b>${esc(x.a)}</b><i>${mid[0]}</i></span><span class="tk-r">${shirt(x.tb)}<b>${esc(x.b)}</b><i>${mid[1]}</i></span></button>`;
   const res = D.recent.filter((r) => mInTour(r) && r.score).slice(-12).reverse();
-  return `<section class="hero" style="${kitVars(m)}">${STADIUM}<div class="hero-in">
-      <div class="hero-t"><span>Next kick-off</span><small>${esc(m.tour === "?" ? "eSoccer" : m.tour)}</small></div>
+  return `<section class="hero" style="${kitVars(m)}">${scene()}<div class="hero-in">
+      <div class="hero-t"><span>${isBB() ? "Next tip-off" : "Next kick-off"}</span><small>${esc(m.tour === "?" ? SP.name.replace(" Radar", "") : m.tour)}</small></div>
       <div class="hero-g">${side(m.a, m.ta, "a")}<div class="hero-c"><span class="cd" data-cd="${esc(m.start)}">${cdTxt(m.start)}</span><small>${tShort(m.start)}</small></div>${side(m.b, m.tb, "b")}</div>
       <div class="hero-p"><small>Our chance to win</small>${probBar(m)}</div>
       <div class="hero-b"><button type="button" class="cta" data-open-match="${esc(m.id)}">Compare players</button><a class="cta ghost" href="${esc(kUrl(m.id))}" target="_blank" rel="noopener">Open Kalshi ↗</a></div></div></section>
@@ -289,20 +300,21 @@ function stadiumHero() {
     ${res.length ? `<section class="strip"><h2>Latest results</h2><div class="hs" data-keep="res">${res.map((x) => `<div class="tick" style="${kitVars(x)}"><span class="tk-h">${tShort(x.start)}</span>${[["a", "ta", 0, "A"], ["b", "tb", 1, "B"]].map(([n, t, i, k]) => `<span class="tk-r ${x.res === k ? "win" : ""}">${shirt(x[t])}<b>${esc(x[n])}</b><i>${x.score[i]}</i></span>`).join("")}</div>`).join("")}</div></section>` : ""}`;
 }
 /* collectible card: the big number is the real Elo rating */
+const g1 = (x) => (isBB() && x != null ? x.toFixed(1) : f2(x));
 function playerCard(p, i) {
   const g = G(p), away = (Date.now() - new Date(p.lastPlayed)) / 864e5 > 3;
-  const s = [[pct(p.winPct), "WIN"], [f2(g && g.gf), "GOALS"], [f2(g && g.ga), "AGAINST"], [p.gp, "GAMES"]];
-  return `<button type="button" class="fut ${i < 3 ? "gold" : "silver"}" data-pl="${esc(p.name)}"><span class="fut-in"><span class="fut-top"><span><b>${Math.round(p.elo)}</b><small>ELO</small></span><em>#${i + 1}</em></span>${shirt(mainTeam(p.name), initials(p.name))}<strong>${esc(p.name)}</strong><span class="fut-g">${s.map(([v, l]) => `<span><b>${v}</b> ${l}</span>`).join("")}</span><span class="fut-f">${away ? `Last played ${dShort(p.lastPlayed.slice(0, 10))}` : resStrip(p.l10.slice(-5))}</span></span></button>`;
+  const s = [[pct(p.winPct), "WIN"], [g1(g && g.gf), isBB() ? "PTS" : "GOALS"], [g1(g && g.ga), "AGAINST"], [p.gp, "GAMES"]];
+  return `<button type="button" class="fut ${i < 3 ? "gold" : "silver"}" data-pl="${esc(p.name)}"><span class="fut-in"><span class="fut-top"><span><b>${Math.round(p.elo)}</b><small>ELO</small></span><em>#${i + 1}</em></span>${shirt(mainTeam(p.name), initials(p.name))}<strong ${fit(p.name, 126, 23)}>${esc(p.name)}</strong><span class="fut-g">${s.map(([v, l]) => `<span><b>${v}</b> ${l}</span>`).join("")}</span><span class="fut-f">${away ? `Last played ${dShort(p.lastPlayed.slice(0, 10))}` : resStrip(p.l10.slice(-5))}</span></span></button>`;
 }
 
 /* skill web (radar chart): each corner 0-100 = share of the other players with 20+ matches he beats on that stat */
 const WEB = [
-  ["Attack", (p) => G(p) && G(p).gf, (v) => `${f2(v)} goals a game`],
-  ["Fast start", (p) => G(p) && G(p).h1gf, (v) => `${f2(v)} first-half goals`],
+  ["Attack", (p) => G(p) && G(p).gf, (v) => `${g1(v)} ${U().many} a game`],
+  ["Fast start", (p) => G(p) && G(p).h1gf, (v) => `${g1(v)} first-half ${isBB() ? "pts" : "goals"}`],
   ["Form", (p) => { const n = p.l20w + p.l20d + p.l20l; return n ? p.l20w / n : null; }, (v) => `${pct(v)} won, last 20`],
   ["Level", (p) => p.elo, (v) => `Elo ${Math.round(v)}`],
   ["Wins", (p) => p.winPct, (v) => `${pct(v)} won, 30 days`],
-  ["Defense", (p) => G(p) && -G(p).ga, (v) => `${f2(-v)} conceded`],
+  ["Defense", (p) => G(p) && -G(p).ga, (v) => `${g1(-v)} conceded`],
 ];
 function webOf(p) {
   if (!p || p.gp < 20) return null;
@@ -314,7 +326,7 @@ function webOf(p) {
   return out.every(Boolean) ? out : null;
 }
 function webPanel(names, title = "Skill web") {
-  if (!isES()) return "";
+  if (!hasLook()) return "";
   const S = names.map((n, i) => ({ n, k: "ab"[i], w: webOf(P[n]) })).filter((x) => x.w);
   if (!S.length) return "";
   const R = 96, at = (i, r) => { const a = (Math.PI / 3) * i - Math.PI / 2; return [170 + r * Math.cos(a), 128 + r * Math.sin(a)]; };
@@ -338,7 +350,7 @@ function viewSummary(app) {
   const val = upcomingOpen().map((m) => ({ m, a: analyze(m) })).filter((x) => x.a.best).sort((x, y) => y.a.best.fire - x.a.best.fire || y.a.best.edge - x.a.best.edge).slice(0, 4);
   app.innerHTML = `<div class="view">
     <div>${tourSeg("tour-seg")}</div>
-    ${isES() ? stadiumHero() + (upcomingOpen()[0] ? webPanel([upcomingOpen()[0].a, upcomingOpen()[0].b], "Next match: skill web") : "") : ""}
+    ${hasLook() ? stadiumHero() + (upcomingOpen()[0] ? webPanel([upcomingOpen()[0].a, upcomingOpen()[0].b], "Next match: skill web") : "") : ""}
     <section class="kpis">
       <div class="kpi"><div class="lbl">Players</div><div class="val">${pl.length}</div><div class="hint">${st.minGames}+ matches</div></div>
       <div class="kpi"><div class="lbl">Matches analyzed</div><div class="val">${D.matches.toLocaleString("en-US")}</div><div class="hint">last ${D.days} days</div></div>
@@ -350,7 +362,7 @@ function viewSummary(app) {
       <div class="legend" style="margin-top:10px">${Object.keys(FORM).map((f) => `${chip(f)} <span class="num" style="margin-right:8px">${counts[f]}</span>`).join("")}</div></div></section>
     <div class="grid g-main">
       <section class="panel"><div class="panel-h"><h2>Top rated</h2><span class="sub">Elo rating</span><a class="right" href="#players" style="font-size:12px">See all →</a></div>
-        <div class="panel-b">${isES() ? `<div class="hs futs" data-keep="fut">${pl.slice().sort((a, b) => b.elo - a.elo).slice(0, 12).map(playerCard).join("")}</div>` : `<div class="cands">${pl.slice().sort((a, b) => b.elo - a.elo).slice(0, 12).map((p, i) => `<button class="cand" data-pl="${esc(p.name)}" type="button">${av(p.name, "")}
+        <div class="panel-b">${hasLook() ? `<div class="hs futs" data-keep="fut">${pl.slice().sort((a, b) => b.elo - a.elo).slice(0, 12).map(playerCard).join("")}</div>` : `<div class="cands">${pl.slice().sort((a, b) => b.elo - a.elo).slice(0, 12).map((p, i) => `<button class="cand" data-pl="${esc(p.name)}" type="button">${av(p.name, "")}
           <span style="min-width:0"><div class="nm"><span class="rank">${i + 1}</span>${esc(p.name)}</div><div class="sub">${p.tours.map(tourShort).join(", ")} · ${p.w}-${p.d}-${p.l}</div><div class="sub" style="margin-top:3px">${chip(p.form)} ${resStrip(p.l10)}</div></span>
           <span class="score"><b class="num">${Math.round(p.elo)}</b><small>Elo</small></span></button>`).join("")}</div>`}</div></section>
       <section class="panel"><div class="panel-h"><h2>Best value now</h2><a class="right" href="#analyst" style="font-size:12px">All matches →</a></div>
@@ -364,7 +376,7 @@ function viewSummary(app) {
       <thead><tr><th class="l">Player</th><th>Matches</th><th>${U().gf}</th><th>${U().ga}</th><th>${U().tot}</th>${SP.draws ? "<th>BTTS</th>" : ""}<th>O${SP.lines[1]}</th></tr></thead><tbody>
       ${rows.map((p) => { const g = G(p, "d24"); return `<tr data-pl="${esc(p.name)}"><td class="l"><span class="pl">${av(p.name)}<b>${esc(p.name)}</b> <span class="dim">${p.tours.map(tourShort).join(", ")}</span></span></td><td>${g.n}</td><td><b>${f2(g.gf)}</b></td><td>${f2(g.ga)}</td><td>${f2(g.tot)}</td>${SP.draws ? `<td>${pct(g.btts)}</td>` : ""}<td>${pct(g.ov ? g.ov[1] : g.o55)}</td></tr>`; }).join("")}</tbody></table></div></div></section>` : ""; })()}
     <section class="panel"><div class="panel-h"><h2>Tournaments</h2></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:420px"><thead><tr><th class="l">Tournament</th><th>Matches</th><th>Players</th><th>Draw rate</th></tr></thead><tbody>
-      ${D.tournaments.map((t) => `<tr style="cursor:default"><td class="l">${esc(isES() && t.name === "?" ? "Other" : t.name)}</td><td>${t.matches.toLocaleString("en-US")}</td><td>${t.players}</td><td>${pct(t.drawRate)}</td></tr>`).join("")}</tbody></table></div></div></section>
+      ${D.tournaments.map((t) => `<tr style="cursor:default"><td class="l">${esc(hasLook() && t.name === "?" ? "Other" : t.name)}</td><td>${t.matches.toLocaleString("en-US")}</td><td>${t.players}</td><td>${pct(t.drawRate)}</td></tr>`).join("")}</tbody></table></div></div></section>
   </div>`;
   bindTour("tour-seg");
 }
@@ -455,7 +467,7 @@ function viewAnalyst(app) {
   app.innerHTML = `<div class="view">
     ${aiCore(`Watching ${ups.length} upcoming matches against Kalshi's prices`)}
     <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
-      <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; ${SP.key === "esoccer" ? "winners only — draws went 0 for 11" : "draws need 6+"}; a 🔥 side goes first). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
+      <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; ${SP.key === "esoccer" ? "winners only — draws went 0 for 11; " : SP.draws ? "draws need 6+; " : ""}a 🔥 side goes first). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
       ${tourSeg("tour-seg")}
       <div class="legend"><span class="rt rt-strong">Strong</span> +6 pts or more <span class="rt rt-good">Good</span> +3.5 to +6 <span class="rt rt-mod">Moderate</span> +3 to +3.5 · edges are <b>after Kalshi's fee</b></div>
     </div></section>
@@ -762,7 +774,7 @@ function openPlayer(name) {
   const opp = D.h2h.filter((r) => r[0] === name || r[1] === name).map((r) => (r[0] === name ? [r[1], r[2], r[3], r[4]] : [r[0], r[4], r[3], r[2]])).sort((a, b) => b[1] + b[2] + b[3] - (a[1] + a[2] + a[3])).slice(0, 8);
   const sh = $("#sheet");
   sh.innerHTML = `
-    <div class="sheet-h">${av(name, "lg")}<div><h2 id="sheet-title">${esc(name)}</h2><div class="facts"><span>${p.tours.map((t) => (isES() && t === "?" ? "Other" : t)).join(", ")}</span><span>#${p.rank} by Elo</span>${chip(p.form)}<span>Streak ${esc(p.streak)}</span></div></div>
+    <div class="sheet-h">${av(name, "lg")}<div><h2 id="sheet-title">${esc(name)}</h2><div class="facts"><span>${p.tours.map((t) => (hasLook() && t === "?" ? "Other" : t)).join(", ")}</span><span>#${p.rank} by Elo</span>${chip(p.form)}<span>Streak ${esc(p.streak)}</span></div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
     <div class="statline">${[["GP", p.gp], ...(SP.draws ? [["W-D-L", `${p.w}-${p.d}-${p.l}`], ["Win%", pct(p.winPct)], ["Pts/GP", p.ppg.toFixed(2)]] : [["W-L", `${p.w}-${p.l}`], ["Win%", pct(p.winPct)], [U().gf, p.goals && p.goals.all ? p.goals.all.gf.toFixed(1) : "–"]]), ["Elo", Math.round(p.elo)], ["Elo 24h", sgn(p.elo24)], ["Elo 7d", sgn(p.elo7)], ["Last 20", SP.draws ? `${p.l20w}-${p.l20d}-${p.l20l}` : `${p.l20w}-${p.l20l}`]].map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join("")}</div>
     ${webPanel([name])}
@@ -1427,7 +1439,7 @@ function previewCard(m, frozen, pre) {
   return `<article class="pickc pv" data-match="${esc(m.id)}">${fireBadge(m)}${bbBadges(m)}
     <div class="dim" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap">${esc(tourShort(m.tour))} · ${st.head} ${kLink(m.id)}</div>
     ${st.line}
-    ${isES() ? `${vsBanner(m, vsMid(m))}<div>${probBar(m)}</div><div class="vsb-e"><span>${chip(A.p.form)} Elo ${Math.round(A.p.elo)}</span><span>${chip(B.p.form)} Elo ${Math.round(B.p.elo)}</span></div>` : `<div class="pv-grid">${side(A, m.a, m.ta, m.ma, "A")}<div class="pv-vs">vs${SP.draws ? `<small>Draw ${pct(m.md)}</small>` : ""}</div>${side(B, m.b, m.tb, m.mb, "B")}</div>`}
+    ${hasLook() ? `${vsBanner(m, vsMid(m))}<div>${probBar(m)}</div><div class="vsb-e"><span>${chip(A.p.form)} Elo ${Math.round(A.p.elo)}</span><span>${chip(B.p.form)} Elo ${Math.round(B.p.elo)}</span></div>` : `<div class="pv-grid">${side(A, m.a, m.ta, m.ma, "A")}<div class="pv-vs">vs${SP.draws ? `<small>Draw ${pct(m.md)}</small>` : ""}</div>${side(B, m.b, m.tb, m.mb, "B")}</div>`}
     ${priceTable(m, pre)}
     <div>${h2hBar(m)}</div>
     <div style="font-size:12.5px">${verdict(m, rows)}</div>
@@ -1449,7 +1461,7 @@ function openMatch(id) {
     <div class="sheet-h"><span class="av lg" aria-hidden="true">VS</span><div><h2 id="sheet-title">${esc(m.a)} vs ${esc(m.b)}</h2>
       <div class="facts"><span>${esc(m.tour)}</span><span>${esc(m.ta)} vs ${esc(m.tb)}</span><span>${new Date(m.start).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>${kLink(m.id)}</div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
-    ${isES() ? vsBanner(m, vsMid(m)) + webPanel([m.a, m.b]) : ""}
+    ${hasLook() ? vsBanner(m, vsMid(m)) + webPanel([m.a, m.b]) : ""}
     <section class="panel"><div class="panel-b" style="font-size:14px">${verdict(m, rows)}</div></section>
     ${(() => { const live = dataPick(m, A, B, rows), fz = started(m) && PVS && PVS.get(m.id) ? PVS.get(m.id).dp : null; const dp = fz ? Object.assign({}, live, fz, { why: live.why }) : live; return `<section class="panel"><div class="panel-h"><h3>Analyst pick from data</h3><span class="sub">${started(m) ? "Frozen at kick-off · " : ""}Price ignored: what the stats alone favour. Not a value bet unless Kalshi's price is below our %.</span></div><div class="panel-b" style="display:grid;gap:8px">${dataPickLine(dp)}<ul class="why">${dp.why.map((t) => `<li>${t}</li>`).join("")}</ul></div></section>`; })()}
     <section class="panel"><div class="panel-h"><h3>Side by side</h3><span class="sub">Green = better side for that indicator · ${U().many} from ${A.gLbl}</span></div><div class="panel-b"><div class="tbl-wrap"><table class="tbl" style="min-width:0">

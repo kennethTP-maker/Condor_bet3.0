@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-sport="ebasketball">
+<html lang="en" data-sport="ebasketball" data-look="arena">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,31 +10,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="eBasketball">
-<meta name="theme-color" content="#c2560c">
+<meta name="theme-color" content="#1a1130">
 <meta name="description" content="Kalshi eBasketball (Valhalla League, NBA 2K) player ratings, form, head-to-head, points and model prices vs Kalshi.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap">
 <link rel="stylesheet" href="../styles.css">
 <link rel="stylesheet" href="../esports.css">
+<link rel="stylesheet" href="../stadium.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <div class="top-row">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">eB</div>
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.6"/><path d="M12 2.4v19.2M2.4 12h19.2M5.2 5.2q5.6 6.8 0 13.6M18.8 5.2q-5.6 6.8 0 13.6"/></svg></div>
         <div><h1>eBasketball Radar</h1><small id="sub-lbl">Kalshi eBasketball · Valhalla League</small></div>
       </div>
       <div class="meta" id="meta"><span>Loading data…</span></div>
     </div>
     <nav class="tabs" aria-label="Sections">
-      <a class="tab" href="#summary">Summary</a>
-      <a class="tab" href="#analyst">Analyst</a>
-      <a class="tab" href="#matches">Matches</a>
-      <a class="tab" href="#players">Players</a>
-      <a class="tab" href="#h2h">Head-to-head</a>
-      <a class="tab" href="#method">Methodology</a>
+      <a class="tab" href="#summary" aria-label="Summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg><span class="tl">Summary</span><span class="ts">Home</span></a>
+      <a class="tab" href="#analyst" aria-label="Analyst"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/></svg><span class="tl">Analyst</span><span class="ts">Analyst</span></a>
+      <a class="tab" href="#matches" aria-label="Matches"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6q5 6.4 0 12.8M18.4 5.6q-5 6.4 0 12.8"/></svg><span class="tl">Matches</span><span class="ts">Matches</span></a>
+      <a class="tab" href="#players" aria-label="Players"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v4q0 3-2 4v10h12V11q-2-1-2-4V3M8 3q4 7 8 0"/></svg><span class="tl">Players</span><span class="ts">Players</span></a>
+      <a class="tab" href="#h2h" aria-label="Head-to-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span class="tl">Head-to-head</span><span class="ts">H2H</span></a>
+      <a class="tab" href="#method" aria-label="Methodology"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM9 10h6M9 14h6"/></svg><span class="tl">Methodology</span><span class="ts">Guide</span></a>
     </nav>
   </div>
 </header>
