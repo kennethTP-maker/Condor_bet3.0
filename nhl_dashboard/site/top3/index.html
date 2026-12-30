@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-sport="ebasketball" data-look="arena">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Top 3 of the day</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Top 3">
+<meta name="theme-color" content="#1a1130">
+<meta name="description" content="At most three picks a day, with the highest price worth paying.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&family=Barlow:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap">
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../esports.css">
+<link rel="stylesheet" href="../stadium.css">
+<style>
+:root .hero::after { background: linear-gradient(180deg, rgba(10, 4, 28, .82), rgba(10, 4, 28, .5) 55%, rgba(10, 4, 28, .88)); }
+.t3 .cta.ghost { background: none; color: var(--fg); border: 1px solid var(--line); } .t3-p .hi b { color: var(--down, #ff5b6b); }
+.t3-k { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.t3-k div { display: grid; justify-items: center; gap: 4px; padding: 10px 4px; border-radius: 14px; background: rgba(8, 5, 22, .74); border: 1px solid var(--hero-line); }
+.t3-k b { font: italic 800 34px/1 var(--f-display); color: #ffd45e; } .t3-k small { font-size: 12px; font-weight: 600; color: #e4dcff; text-align: center; }
+.t3-list { display: grid; gap: 14px; } @media (min-width: 900px) { .t3-list { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.t3 { border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--panel); }
+.t3 .vsb { margin: 0; } .t3 .vsb-s { cursor: default; } .t3 .vsb-s.opp { opacity: .72; } .t3 .vsb-s.opp .shirt { width: 52px; }
+.t3-n { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; font: italic 800 20px/1 var(--f-display); text-transform: uppercase; }
+.t3-n span { font: 700 13px/1 var(--f-body); text-transform: none; padding: 6px 10px; border-radius: 99px; background: var(--panel-2); color: var(--fg); }
+.t3-n .won { background: #12833b; color: #fff; } .t3-n .lost { background: #b3202c; color: #fff; } .t3-n .go { background: var(--accent); color: var(--accent-ink); }
+.t3-b { padding: 14px; display: grid; gap: 12px; } .t3-b h3 { margin: 0; font: italic 800 30px/1 var(--f-display); text-transform: uppercase; }
+.t3-p { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .t3-p div { display: grid; gap: 3px; padding: 9px 10px; border-radius: 12px; background: var(--panel-2); }
+.t3-p b { font: 800 25px/1 var(--f-display); } .t3-p small { font-size: 12px; font-weight: 600; color: var(--fg-2); } .t3-p .mx b { color: var(--accent); }
+.t3 p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); } .t3 p.stop { color: var(--fg); font-weight: 700; }
+.t3.empty-s { border-style: dashed; } .t3.empty-s p { padding: 0 14px 16px; }
+.t3-d { display: grid; gap: 0; } .t3-r { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; } .t3-r:last-child { border: 0; }
+.t3-r .m { display: flex; flex-wrap: wrap; gap: 6px; } .t3-r .m span { white-space: nowrap; font-weight: 600; } .t3-r > b:last-child { font: 800 20px/1 var(--f-display); }
+.t3-how { display: grid; gap: 10px; font-size: 14px; line-height: 1.5; } .t3-how p { margin: 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="top-row">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true" style="display:grid;place-items:center;font:italic 800 25px/1 var(--f-display)">3</div>
+        <div><h1>Top 3 of the day</h1><small>At most three picks a day</small></div>
+      </div>
+      <div class="meta" id="meta"><span>Loading data…</span></div>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="app" style="padding-bottom:40px"><div class="loading">Loading today's picks…</div></main>
+<script src="top3.js"></script>
+</body>
+</html>

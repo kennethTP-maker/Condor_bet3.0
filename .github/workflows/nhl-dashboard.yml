@@ -52,6 +52,10 @@ jobs:
         run: python nhl_dashboard/ebasketball_patterns.py
         continue-on-error: true
 
+      - name: Top 3 of the day
+        run: python nhl_dashboard/top3.py
+        continue-on-error: true
+
       - name: Datos de Counter-Strike 2 (Kalshi)
         run: python nhl_dashboard/fetch_esoccer.py --sport cs2 --days 150
 
@@ -146,8 +150,8 @@ jobs:
         run: |
           V=${GITHUB_SHA::8}
           cd nhl_dashboard/site
-          sed -i -E "s#(href=\"(\.\./)?(styles|esports|stadium)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./(esoccer|parlays)/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|underdog|combos|home|soccer|totals|radar)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html underdog/index.html combos/index.html home/index.html soccer/index.html totals/index.html radar/index.html
-          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html underdog/index.html combos/index.html home/index.html soccer/index.html totals/index.html radar/index.html
+          sed -i -E "s#(href=\"(\.\./)?(styles|esports|stadium)\.css)\"#\1?v=$V\"#; s#(src=\"(\.\./(esoccer|parlays)/)?(app|esoccer|nba|parlays|best|alerts|ladder|lines|underdog|combos|home|soccer|totals|radar|top3)\.js)\"#\1?v=$V\"#" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html underdog/index.html combos/index.html home/index.html soccer/index.html totals/index.html radar/index.html top3/index.html
+          grep -h "?v=" index.html esoccer/index.html ebasketball/index.html cs2/index.html nba/index.html parlays/index.html parlay/index.html best/index.html alerts/index.html ladder/index.html lines/index.html underdog/index.html combos/index.html home/index.html soccer/index.html totals/index.html radar/index.html top3/index.html
 
       - uses: actions/configure-pages@v5
 

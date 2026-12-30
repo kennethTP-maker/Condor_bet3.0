@@ -41,6 +41,7 @@ async function boot() {
   const L = lin || {};
   const groups = [
     ["Bet with these", [
+      { name: "Top 3 of the day", href: "../top3/", icon: "🏆", bg: "#ff8a2b22", badge: ["b-edge", "NEW"], desc: "At most three eBasketball picks a day, each with the highest price worth paying." },
       { name: "Alert Picks", href: "../alerts/", icon: "📲", bg: "#0aac2322", badge: ["b-edge", "EDGE"], desc: "The bot's picks with the live price. Your phone gets an alert when one is ready.",
         live: `⚽ ${esF.length} eSoccer 🔥 in the next 2 h · 🏀 ${ebF.length} eBasketball 🔥 in 3 h` },
       { name: "Best Bets", href: "../best/", icon: "⭐", bg: "#f2a60022", desc: "Only the picks that follow the bot rules, with results (✅ Results tab)." },
