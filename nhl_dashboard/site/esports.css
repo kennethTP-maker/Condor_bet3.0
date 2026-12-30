@@ -98,3 +98,9 @@
 .ai-wrap.talk .ai-eq i:nth-child(5n+2) { animation-duration: .44s; }
 @keyframes ai-eq { from { height: 3px; } to { height: 16px; } }
 @media (max-width: 520px) { .ai-orb { width: 84px; height: 84px; } .ai-wrap { gap: 12px; align-items: flex-start; } .ai-say { font-size: 14px; min-height: 5.8em; } }
+/* Only ⭐ picks (CS2 Analyst): name + detail, hit rate, profit */
+.fo { display: grid; grid-template-columns: minmax(0, 1fr) 52px 60px; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.fo b { display: block; font-size: 15px; } .fo small { font-size: 12.5px; color: var(--fg-2); }
+.fo em, .fo i { font: 700 21px/1 var(--f-num); text-align: right; font-style: normal; }
+.fo.off b, .fo.off em { color: var(--fg-3); }
+.hp-n { font-size: 12.5px; line-height: 1.5; color: var(--fg-2); margin: 0; }
