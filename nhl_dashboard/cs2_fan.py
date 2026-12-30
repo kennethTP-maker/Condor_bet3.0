@@ -223,7 +223,7 @@ def paper_picks(T, all_m, now, mp):
 
 
 def starters_today(T, all_m, now):
-    """🗓️ the next 36 h matches where at least one team is a fast starter (wins map 1 in 65%+ of 5+ series):
+    """🗓️ every match of the next 36 h (Dec 30: all, not only those with a fast starter = wins map 1 in 65%+ of 5+ series):
     both teams' map-1 records, the series and map-1 prices, and whether a paper rule fits. Info only."""
     now16 = now.isoformat()[:16]
     sm = lambda p: (p[1] + 1) / (p[0] + 2)
@@ -234,8 +234,6 @@ def starters_today(T, all_m, now):
         a, b = x["a"], x["b"]
         ma, mb = list(T.T[a]["m1"]), list(T.T[b]["m1"])
         strong = [t for t, m in ((a, ma), (b, mb)) if m[0] >= 5 and m[1] / m[0] >= 0.65]
-        if not strong:
-            continue
         code = x["id"].split("-")[1]
         m1 = {}
         try:

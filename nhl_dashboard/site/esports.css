@@ -104,3 +104,8 @@
 .fo em, .fo i { font: 700 21px/1 var(--f-num); text-align: right; font-style: normal; }
 .fo.off b, .fo.off em { color: var(--fg-3); }
 .hp-n { font-size: 12.5px; line-height: 1.5; color: var(--fg-2); margin: 0; }
+/* CS2 Analyst: every open match with the reason */
+.fm { padding: 12px 0; border-bottom: 1px solid var(--line); } .fm:first-child { padding-top: 0; } .fm:last-child { border-bottom: 0; padding-bottom: 0; }
+.fm-h { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--fg-2); margin-bottom: 6px; } .fm-h a { white-space: nowrap; }
+.fm-t { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; } .fm-t b { display: block; font-size: 15px; } .fm-t small { font-size: 12.5px; color: var(--fg-2); }
+.fm-t em { font: 700 20px/1 var(--f-num); font-style: normal; } .fm p { margin: 6px 0 0; font-size: 13px; color: var(--fg-2); }

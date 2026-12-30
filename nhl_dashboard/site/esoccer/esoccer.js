@@ -564,20 +564,20 @@ function startAi(app, lines) {
 
 /* ---------------- 🧪 CS2 fan rules (paper test, built by cs2_fan.py) */
 let FAN = null;
-/* 🗓️ matches today / tomorrow with a fast starter (65%+ map-1 wins, 5+ series): info only */
-function fanToday(F) {
-  const L = F.today; if (!L) return "";
-  const day = (iso) => new Date(iso).toLocaleDateString("en-CA"), td = day(new Date().toISOString());
-  const pc = (m) => (m[0] ? Math.round((m[1] / m[0]) * 100) + "%" : "–");
-  const side = (r, t, m, q, q1) => `<tr style="cursor:default"><td class="l" style="white-space:normal">${r.strong.includes(t) ? "🗺️ " : ""}<b>${esc(t)}</b><br><span class="dim">map 1 won ${m[1]}/${m[0]} (${pc(m)})</span></td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${q ? cents(q) : "–"}</a></td><td><a href="${esc(r.url1)}" target="_blank" rel="noopener">${q1 ? cents(q1) : "–"}</a></td></tr>`;
-  const block = (r) => `<div><div class="dim" style="font-size:12px;margin-bottom:4px"><b>${dtShort(r.start)}</b> · ${esc(r.tour || "")}</div><div class="tbl-wrap"><table class="tbl" style="min-width:0;width:100%;table-layout:fixed"><thead><tr><th class="l" style="width:58%">Team</th><th>Series</th><th>Map 1</th></tr></thead><tbody>${side(r, r.a, r.ma, r.qa, r.m1a)}${side(r, r.b, r.mb, r.qb, r.m1b)}</tbody></table></div></div>`;
-  const today = L.filter((r) => day(r.start) === td), later = L.filter((r) => day(r.start) !== td);
-  return `<section class="panel"><div class="panel-h"><h2>🗓️ Fast starters playing</h2><span class="sub">Matches where a team wins map 1 in 65%+ of its series (5+ series) · prices at the last update · info, not picks</span></div>
-    <div class="panel-b" style="display:grid;gap:12px">
-      <div style="font-weight:700">Today (${today.length})</div>${today.map(block).join("") || `<div class="empty">No fast starter plays later today.</div>`}
-      ${later.length ? `<div style="font-weight:700">Tomorrow (${later.length})</div>${later.map(block).join("")}` : ""}
-      <div class="dim" style="font-size:12px">🗺️ = fast starter. This is each team's record, not a pick.</div>
-    </div></section>`;
+/* every CS2 match Kalshi has open, and why it is or is not a ⭐ pick (same rule as cs2_fan.py) */
+function fanWhy(r, stars) {
+  if (stars.has(r.id)) return `<span class="pv-tag ok">⭐ Pick</span>`;
+  if (Math.min(r.ma[0], r.mb[0]) < 3) { const t = [[r.a, r.ma], [r.b, r.mb]].filter((x) => x[1][0] < 3).map((x) => esc(x[0])); return `No pick: too few map results for ${t.join(" and ")}.`; }
+  const g = Math.round((r.ma[1] / r.ma[0] - r.mb[1] / r.mb[0]) * 100), t = g >= 0 ? r.a : r.b, q = g >= 0 ? r.qa : r.qb;
+  if (Math.abs(g) < 30) return `No pick: the map-1 gap is ${Math.abs(g)} pts, it needs 30.`;
+  if (!q || q < 0.35 || q >= 0.55) return `No pick: ${esc(t)} starts better, but costs ${q ? cents(q) : "–"}. It needs 35–55¢.`;
+  return "No pick: the rules point at both teams.";
+}
+function fanToday(F, stars) {
+  const L = (F.today || []).filter((r) => new Date(r.start) > Date.now()); if (!F.today) return "";
+  const line = (t, m, q) => `<div class="fm-t"><span><b>${esc(t)}</b><small>${m[0] ? `won map 1 in ${m[1]} of ${m[0]} series` : "no map results yet"}</small></span><em>${q ? cents(q) : "–"}</em></div>`;
+  return `<section class="panel"><div class="panel-h"><h2>All upcoming matches</h2><span class="sub">${L.length} open on Kalshi in the next 36 h · price to buy each team</span></div><div class="panel-b">
+    ${L.map((r) => `<div class="fm"><div class="fm-h"><span>${dtShort(r.start)} · ${esc(r.tour || "")}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Kalshi ↗</a></div>${line(r.a, r.ma, r.qa)}${line(r.b, r.mb, r.qb)}<p>${fanWhy(r, stars)}</p></div>`).join("") || `<div class="empty">Kalshi has no CS2 match open right now.</div>`}</div></section>`;
 }
 async function viewFan(app) {
   if (SP.key !== "cs2") { app.innerHTML = `<div class="view"><div class="empty">Fan rules are only for CS2.</div></div>`; return; }
@@ -617,11 +617,11 @@ async function viewFan(app) {
       <p class="hp-n" style="margin-top:12px">Before Dec 6, ⭐ won 67 of 127 at about 45¢. A random group of picks does that well about 1 time in 13, so it can still be luck. Some weeks have no pick.</p></div></section>
     <section class="panel"><div class="panel-h"><h2>Picks now</h2><span class="sub">Next 36 h · price at the last update · each pick counts as it stood at kick-off</span></div>
       <div class="panel-b" style="display:grid;gap:10px">${main.length ? tbl(main.map(pickRow).join(""), "⭐ Pick · series winner") : '<div class="empty">No ⭐ pick in the next 36 hours.</div>'}</div></section>
+    ${fanToday(F, new Set(main.map((p) => p.id)))}
     <section class="panel"><div class="panel-b" style="font-size:13px;line-height:1.6;display:grid;gap:6px">
       <div>⭐ <b>The rule.</b> The team wins the first map of its series at least 30 pts more often than its opponent, and Kalshi sells it at <b>35–55¢</b>. The bet is on the <b>series winner</b>, not on map 1.</div>
       <div class="dim">Below 35¢ and above 55¢ the same teams lost money or broke even. If two rules point at different teams, the match is skipped.</div>
     </div></section>
-    ${fanToday(F)}
     <section class="panel"><div class="panel-h"><h2>Latest ⭐ picks</h2><span class="sub">$1 per pick</span></div>
       <div class="panel-b">${hist ? `<div class="tbl-wrap"><table class="tbl nba-t" style="min-width:0;width:100%"><thead><tr><th class="l">Pick</th><th>Price</th><th>$1 →</th></tr></thead><tbody>${hist}</tbody></table></div>` : `<div class="empty">No results yet.</div>`}</div></section>
     <section class="panel"><div class="panel-h"><h2>Team profiles</h2><span class="sub">Teams active in the last 3 weeks · results since September and Kalshi's map-by-map results (${F.mapSeries || 0} series)</span></div>
