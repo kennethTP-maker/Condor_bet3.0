@@ -154,6 +154,27 @@ def attach_clv_trades(name, now, max_calls=80):
         save(name, store)
 
 
+def fire_players(rows):
+    """Record of every player's 🔥 picks at 60-80c (eSoccer / eBasketball), same count and return as the ladder's hot list.
+
+    Dec 30 check, a player's label set only with earlier days: eSoccer hot players' next picks +16% (77 of 307) vs +6% for all
+    🔥, but mostly one player who stopped (+10% on 47 without him); eBasketball hot +15% vs +13%, no real difference. NBA props:
+    hot players' next props -1.8%, same as everyone. So the list describes the past; the 🔥 rule is what carries the profit.
+    """
+    rec = {}
+    for r in sorted(rows, key=lambda r: r["start"]):
+        if not r.get("fire") or r["status"] != "settled" or not 0.60 <= r["ask"] <= 0.80:
+            continue
+        x = rec.setdefault(r["label"].rsplit(" wins", 1)[0], dict(n=0, won=0, cost=0.0, pnl=0.0))
+        c = r["ask"] + fee(r["ask"])
+        x["n"] += 1
+        x["won"] += bool(r["won"])
+        x["cost"] += c
+        x["pnl"] += (1 if r["won"] else 0) - c
+        x["last"] = r["start"]
+    return [dict(name=k, n=v["n"], won=v["won"], roi=round(v["pnl"] / v["cost"], 3), last=v["last"]) for k, v in sorted(rec.items(), key=lambda kv: -kv[1]["won"])]
+
+
 def summary(store, recent=60):
     rows = [dict(v, key=k) for k, v in store.items()]
 
@@ -179,7 +200,7 @@ def summary(store, recent=60):
         x = by_player.setdefault(str(r["pid"]), [0, 0])
         x[0] += 1
         x[1] += 1 if r["won"] else 0
-    return dict(since=first, all=agg(rows), star=dict(all=agg(star), new=agg([r for r in star if r["start"] >= STAR_SINCE]), since=STAR_SINCE), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
+    return dict(since=first, all=agg(rows), star=dict(all=agg(star), new=agg([r for r in star if r["start"] >= STAR_SINCE]), since=STAR_SINCE), firePlayers=fire_players(rows), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
                 recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line", "close", "clv", "fire", "key", "side", "t")} for r in last_rows])
 
 

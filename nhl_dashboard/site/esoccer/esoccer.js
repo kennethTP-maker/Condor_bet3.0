@@ -384,6 +384,21 @@ function viewSummary(app) {
 /* eBasketball: ⭐ best 🔥 picks and the ↩️ rebound rule (paper). Data: data/patterns.json (ebasketball_patterns.py). */
 let REB = null;
 const isBB = () => SP.key === "ebasketball";
+/* 🔥 hot players / 🚫 losing players: their 🔥 picks at 60–80¢ (picks.py fire_players); same "hot" bar as the Ladder */
+function firePlayersPanel() {
+  const L = ((D.picks || {}).firePlayers || []).filter((x) => x.n >= 5);
+  if (!hasLook() || !L.length) return "";
+  const idle = (x) => new Date(D.generatedAt) - new Date(x.last) > 7 * 86400000, on = L.filter((x) => !idle(x)), byRoi = (a, b) => b.roi - a.roi;
+  const isHot = (x) => x.won / x.n >= 0.85 && x.roi >= 0.10, bad = (x) => x.roi < 0;
+  const row = (x) => `<button type="button" class="hp" data-pl="${esc(x.name)}">${shirt(mainTeam(x.name), initials(x.name))}<span><b>${esc(x.name)}</b><small>${x.won} of ${x.n} won</small></span><em>${pct(x.won / x.n)}</em><i class="${x.roi >= 0 ? "pos" : "neg"}">${x.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(x.roi * 100))}%</i></button>`;
+  const group = (t, sub, v, k) => (v.length ? `<div class="hp-g ${k}"><h3>${t}</h3><p>${sub}</p>${v.map(row).join("")}</div>` : "");
+  return `<section class="panel"><div class="panel-h"><h2>Hot players</h2><span class="sub">Their 🔥 picks at 60–80¢ since Nov 28</span></div><div class="panel-b hp-w">
+    ${group("🔥 Hot", "85%+ won and +10% or better", on.filter(isHot).sort(byRoi), "hot")}
+    ${group("👍 Winning", "In profit, below the hot bar", on.filter((x) => !isHot(x) && !bad(x)).sort(byRoi), "")}
+    ${group("🚫 Losing", "Losing money so far", on.filter(bad).sort((a, b) => a.roi - b.roi), "bad")}
+    ${L.some(idle) ? `<p class="hp-n">No 🔥 pick in the last week: ${L.filter(idle).map((x) => `${esc(x.name)} (${x.won}/${x.n})`).join(", ")}.</p>` : ""}
+    <p class="hp-n">This is their past record with a 🔥 pick. Being on the list is not a reason to bet without the 🔥. Players with 5+ picks only.</p></div></section>`;
+}
 const starPick = (id) => (isBB() && ((D.picks || {}).recent || []).find((r) => r.key === id && r.status === "open" && r.fire && r.ask >= 0.65 && r.ask <= 0.80)) || null;
 const rebPick = (id) => (isBB() && REB && REB.picks.find((p) => p.id === id)) || null;
 async function rebInit() {
@@ -477,6 +492,7 @@ function viewAnalyst(app) {
       <div class="panel-b"><div class="ana-top">${analyzed.map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     <details class="panel" style="padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Old record of the stopped winner picks and underdogs</summary><div style="display:grid;gap:12px;margin-top:10px">${trackPanel()}${dogPanel()}</div></details>`
     : `<div id="safe-box">${safePanel()}</div>${isBB() ? `<div id="bb-box" style="display:grid;gap:20px">${bbPanels()}</div>` : ""}
+    ${firePlayersPanel()}
     <section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
       <div class="panel-b">${isBB() && withVal.some((x) => !x.a.best.fire) ? `<div class="dim" style="font-size:12.5px;margin-bottom:8px">Picks without 🔥 are <b>info only</b>: that group has broken even (48% of 390 won).</div>` : ""}<div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
