@@ -170,6 +170,8 @@ function analyze(m) {
   const ok2 = SP.key !== "esoccer" ? ok : badPair ? [] : ok.filter((o) => o.edge <= 0.15 && !badPick(o.k === "A" ? m.a : m.b) && !alertsFor(m, o.k).length);
   const best = ok2.sort((x, y) => (y.k === fire) - (x.k === fire) || y.edge - x.edge)[0] || null;
   if (best) best.fire = best.k === fire;
+  // eSoccer (Dec 30): only 🔥 picks. The others lost 13% on 354 picks, in both halves of the record (picks.py fire_split)
+  if (best && !best.fire && SP.key === "esoccer") return { opts, best: null, passed: best };
   return { opts, best };
 }
 function rating(edge) { return edge >= 0.06 ? ["Strong", "rt-strong"] : edge >= 0.035 ? ["Good", "rt-good"] : ["Moderate", "rt-mod"]; }
@@ -191,17 +193,18 @@ function reasons(m, pick) {
   return r;
 }
 function matchCard(m, withReasons = true) {
-  const { opts, best } = analyze(m);
+  const { opts, best, passed } = analyze(m);
   const mins = minsTo(m.start);
   const when = mins > 0 ? `in ${mins} min · ${tShort(m.start)}` : `started ${-mins} min ago`;
   const show = !!best && SP.key !== "cs2";   // CS2 winner picks stopped Dec 10
   const [rl, rc] = show ? rating(best.edge) : ["", ""];
   return `<article class="pickc">
-    ${hasLook() ? `${vsBanner(m, vsMid(m))}<div class="vsb-i"><span class="dim">${esc(tourShort(m.tour))} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</span> ${kLink(m.id)}${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>` : `<div class="pickc-h">${av(m.a)}<div style="min-width:0"><div class="nm"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span>&nbsp;<span class="dim">vs</span>&nbsp;<span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> ${kLink(m.id)}</div>
+    ${hasLook() ? `${vsBanner(m, vsMid(m))}<div class="vsb-i"><span class="dim">${esc(tourShort(m.tour))} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</span> ${kLink(m.id)}${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? (SP.key === "esoccer" ? ` <span class="rt rt-good">⭐ Best group</span>` : ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>`) : ""}` : ""}</div>` : `<div class="pickc-h">${av(m.a)}<div style="min-width:0"><div class="nm"><span data-pl="${esc(m.a)}" style="cursor:pointer">${esc(m.a)}</span>&nbsp;<span class="dim">vs</span>&nbsp;<span data-pl="${esc(m.b)}" style="cursor:pointer">${esc(m.b)}</span> ${kLink(m.id)}</div>
       <div class="dim" style="font-size:12px">${esc(m.tour)} · ${esc(m.ta)} vs ${esc(m.tb)} · ${when}${m.xg ? ` · exp. score ${m.xg[0].toFixed(1)}–${m.xg[1].toFixed(1)}` : ""}</div></div>${show ? `<span class="rt ${rc}">${best.fire ? "🔥 " : ""}${rl}</span>${sweet(best.edge) ? ` <span class="rt rt-strong" title="Net edge 8–15 pts after the fee: in the real record these won 63% (+26%)">🎯 8+</span>` : ""}` : ""}</div>`}
     <div class="tbl-wrap"><table class="tbl" style="min-width:0"><thead><tr><th class="l">Outcome</th><th>Ours</th><th>Kalshi</th><th>Edge</th></tr></thead><tbody>
       ${opts.map((o) => `<tr style="cursor:default${show && o.k === best.k ? ";font-weight:700" : ""}"><td class="l">${esc(o.label)}</td><td class="pct">${pct(o.p)}</td><td>${cents(o.ask)}</td><td>${edgeCell(o.p, o.ask)}</td></tr>`).join("")}</tbody></table></div>
     ${show && withReasons ? `<div class="pickc-m"><span class="mk mk-point">Pick: ${esc(best.label)}</span></div><ul class="why">${reasons(m, best).map((t) => `<li>${t}</li>`).join("")}</ul>` : show ? "" : (() => {
+      if (passed) return `<div class="dim" style="font-size:12px">No pick: ${esc(passed.label)} looks cheap, but it has no 🔥. Picks like that have lost money.</div>`;
       // eSoccer: a side can have value on price but carry red flags; say so instead of "no value"
       const flagged = SP.key === "esoccer" ? analyze(m).opts.find((o) => o.k !== "T" && o.edge != null && o.edge >= MIN_NET && o.edge <= 0.15 && alertsFor(m, o.k).length) : null;
       return flagged ? `<div class="dim" style="font-size:12px">${esc(flagged.label)} has value on price (+${Math.round(flagged.edge * 100)} pts), but the Analyst skips it because of the alerts below.</div>` : `<div class="dim" style="font-size:12px">No value: Kalshi prices are at or above our probabilities.</div>`;
@@ -399,6 +402,17 @@ function firePlayersPanel() {
     ${L.some(idle) ? `<p class="hp-n">No 🔥 pick in the last week: ${L.filter(idle).map((x) => `${esc(x.name)} (${x.won}/${x.n})`).join(", ")}.</p>` : ""}
     <p class="hp-n">This is their past record with a 🔥 pick. Being on the list is not a reason to bet without the 🔥. Players with 5+ picks only.</p></div></section>`;
 }
+/* eSoccer: what the Analyst picks now and why the rest is gone */
+function fireOnlyPanel() {
+  const S = (D.picks || {}).split;
+  if (SP.key !== "esoccer" || !S || !S.fire.settled) return "";
+  const row = (n, sub, r, k) => `<div class="fo ${k}"><span><b>${n}</b><small>${sub}</small></span><em>${pct(r.hit)}</em><i class="${r.roi >= 0 ? "pos" : "neg"}">${r.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(r.roi * 100))}%</i></div>`;
+  return `<section class="panel"><div class="panel-h"><h2>Only 🔥 picks</h2><span class="sub">Record since Nov 27, after Kalshi's fee</span></div><div class="panel-b">
+    ${S.star8.settled ? row("⭐ Best group", `🔥 with an edge of 8+ pts · ${S.star8.wins} of ${S.star8.settled} won`, S.star8, "top") : ""}
+    ${row("🔥 Picks", `${S.fire.wins} of ${S.fire.settled} won`, S.fire, "")}
+    ${S.noFire.settled ? row("Without 🔥", `${S.noFire.wins} of ${S.noFire.settled} won · no longer shown`, S.noFire, "off") : ""}
+    <p class="hp-n" style="margin-top:12px">⭐ is rare lately, and two players, Elmatador and Mavi, made most of that record. Some days have no pick at all.</p></div></section>`;
+}
 const starPick = (id) => (isBB() && ((D.picks || {}).recent || []).find((r) => r.key === id && r.status === "open" && r.fire && r.ask >= 0.65 && r.ask <= 0.80)) || null;
 const rebPick = (id) => (isBB() && REB && REB.picks.find((p) => p.id === id)) || null;
 async function rebInit() {
@@ -482,7 +496,7 @@ function viewAnalyst(app) {
   app.innerHTML = `<div class="view">
     ${aiCore(`Watching ${ups.length} upcoming matches against Kalshi's prices`)}
     <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
-      <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; ${SP.key === "esoccer" ? "winners only — draws went 0 for 11; " : SP.draws ? "draws need 6+; " : ""}a 🔥 side goes first). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
+      <div style="font-size:13px;color:var(--fg-2)">For each upcoming match the analyst compares our ${SP.draws ? "win / draw / loss" : "win / loss"} probabilities with the Kalshi Yes prices and picks the outcome with the biggest edge (only if it beats the price by 3+ points after Kalshi's fee; ${SP.key === "esoccer" ? "winners only — draws went 0 for 11; " : SP.draws ? "draws need 6+; " : ""}${SP.key === "esoccer" ? "and only when that side has the 🔥" : "a 🔥 side goes first"}). Prices are a snapshot from the last update; matches start every few minutes, so always open <b>Kalshi</b> for the live price.</div>
       ${tourSeg("tour-seg")}
       <div class="legend"><span class="rt rt-strong">Strong</span> +6 pts or more <span class="rt rt-good">Good</span> +3.5 to +6 <span class="rt rt-mod">Moderate</span> +3 to +3.5 · edges are <b>after Kalshi's fee</b></div>
     </div></section>
@@ -491,13 +505,15 @@ function viewAnalyst(app) {
     <section class="panel"><div class="panel-h"><h2>Upcoming matches</h2><span class="sub">Info only: no series-winner picks</span></div>
       <div class="panel-b"><div class="ana-top">${analyzed.map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
     <details class="panel" style="padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Old record of the stopped winner picks and underdogs</summary><div style="display:grid;gap:12px;margin-top:10px">${trackPanel()}${dogPanel()}</div></details>`
-    : `<div id="safe-box">${safePanel()}</div>${isBB() ? `<div id="bb-box" style="display:grid;gap:20px">${bbPanels()}</div>` : ""}
-    ${firePlayersPanel()}
-    <section class="panel"><div class="panel-h"><h2>Value picks</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
-      <div class="panel-b">${isBB() && withVal.some((x) => !x.a.best.fire) ? `<div class="dim" style="font-size:12.5px;margin-bottom:8px">Picks without 🔥 are <b>info only</b>: that group has broken even (48% of 390 won).</div>` : ""}<div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">No value picks among the upcoming matches. Ask for an update closer to the next matches.</div>`}</div></div></section>
+    : `${isBB() ? `<div id="safe-box">${safePanel()}</div>` : ""}${isBB() ? `<div id="bb-box" style="display:grid;gap:20px">${bbPanels()}</div>` : ""}
+    ${fireOnlyPanel()}
+    ${isBB() ? firePlayersPanel() : ""}
+    <section class="panel"><div class="panel-h"><h2>${SP.key === "esoccer" ? "Picks now" : "Value picks"}</h2><span class="sub">${withVal.length} of ${ups.length} upcoming matches</span></div>
+      <div class="panel-b">${isBB() && withVal.some((x) => !x.a.best.fire) ? `<div class="dim" style="font-size:12.5px;margin-bottom:8px">Picks without 🔥 are <b>info only</b>: that group has broken even (48% of 390 won).</div>` : ""}<div class="ana-top">${withVal.map((x) => matchCard(x.m)).join("") || `<div class="empty">${SP.key === "esoccer" ? "No 🔥 pick right now. Check back closer to the next matches." : "No value picks among the upcoming matches. Ask for an update closer to the next matches."}</div>`}</div></div></section>
+    ${isBB() ? "" : `${firePlayersPanel()}<div id="safe-box">${safePanel()}</div>`}
     <section class="panel"><div class="panel-h"><h2>Other upcoming matches</h2></div>
       <div class="panel-b"><div class="ana-top">${analyzed.filter((x) => !withVal.includes(x)).map((x) => matchCard(x.m, false)).join("") || `<div class="empty">None.</div>`}</div></div></section>
-    ${dogPanel()}
+    ${SP.key === "esoccer" ? "" : dogPanel()}
     ${trackPanel()}
     ${mapsAnalystPanel()}`}
   </div>`;
@@ -506,7 +522,7 @@ function viewAnalyst(app) {
   const L = [`Scanning ${ups.length} upcoming ${SP.key === "esoccer" ? "eSoccer" : "eBasketball"} matches against Kalshi's prices.`];
   if (SP.key === "cs2") { startAi(app, ["Series-winner picks are stopped: they lost live. I only show map picks (Strong and map overs), the ones that won."]); return; }
   withVal.slice(0, 4).forEach(({ m, a }) => L.push(`${m.a} vs ${m.b}: ${a.best.label} at ${cents(a.best.ask)}. Edge +${(a.best.edge * 100).toFixed(1)} pts after the fee · ${rating(a.best.edge)[0]}${a.best.fire ? " 🔥" : ""}.`));
-  L.push(withVal.length ? `${withVal.length} value ${withVal.length === 1 ? "pick" : "picks"} right now. I only show a pick when my odds beat Kalshi's price after the fee.` : "No value right now. I keep watching the prices and update every few minutes.");
+  L.push(withVal.length ? `${withVal.length} value ${withVal.length === 1 ? "pick" : "picks"} right now. I only show a pick when my odds beat Kalshi's price after the fee.` : SP.key === "esoccer" ? "No 🔥 pick right now. I pass on the rest, because they lost money. I keep watching." : "No value right now. I keep watching the prices and update every few minutes.");
   startAi(app, L);
 }
 
@@ -1123,7 +1139,8 @@ function trackPanel() {
   const cls = (x) => (x == null ? "" : x >= 0 ? "pos" : "neg");
   // eSoccer: draw bets were stopped on Nov 28 (0 of 11); the headline shows the winner picks the Analyst makes today
   const drawOld = SP.key === "esoccer" && T.byMarket && T.byMarket.T && T.byMarket.T.picks ? T.byMarket.T : null;
-  const a = drawOld && T.byMarket.Win ? T.byMarket.Win : T.all;
+  const fo = SP.key === "esoccer" && T.split && T.split.fire.settled ? T.split : null;   // headline = the picks shown today
+  const a = fo ? fo.fire : drawOld && T.byMarket.Win ? T.byMarket.Win : T.all;
   const row = (name, r) => `<tr style="cursor:default"><td class="l">${name}</td><td>${r.picks}</td><td>${r.settled}</td><td><b>${pctv(r.hit)}</b></td><td>${pctv(r.avgProb)}</td><td>${r.avgPrice == null ? "–" : Math.round(r.avgPrice * 100) + "¢"}</td><td class="${cls(r.settled ? r.pnl : null)}"><b>${money(r.settled ? r.pnl : null)}</b></td><td class="${cls(r.roi)}">${r.roi == null ? "–" : (r.roi >= 0 ? "+" : "") + Math.round(r.roi * 100) + "%"}</td></tr>`;
   const st = (r) => (r.status === "open" ? `<span class="dim">pending</span>` : r.status === "void" ? `<span class="dim">void</span>` : r.won ? `<span class="pos"><b>✓ won</b></span>` : `<span class="neg"><b>✗ lost</b></span>`);
   return `<section class="panel"><div class="panel-h"><h2>Track record</h2><span class="sub">Every Analyst pick with a Kalshi price, saved before the game${T.since ? " · since " + new Date(T.since).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span></div>
@@ -1131,12 +1148,12 @@ function trackPanel() {
     <section class="kpis">
       <div class="kpi"><div class="lbl">Picks</div><div class="val">${a.picks}</div><div class="hint">${a.open} pending</div></div>
       <div class="kpi"><div class="lbl">Hit rate</div><div class="val">${pctv(a.hit)}</div><div class="hint">expected ${pctv(a.avgProb)} · price ${a.avgPrice == null ? "–" : Math.round(a.avgPrice * 100) + "¢"}</div></div>
-      <div class="kpi"><div class="lbl">Profit</div><div class="val ${cls(a.settled ? a.pnl : null)}">${money(a.settled ? a.pnl : null)}</div><div class="hint">$1 per pick, after Kalshi fees${drawOld ? ` · winners only (old draw bets: ${drawOld.wins}/${drawOld.settled}, ${money(drawOld.pnl)})` : ""}</div></div>
+      <div class="kpi"><div class="lbl">Profit</div><div class="val ${cls(a.settled ? a.pnl : null)}">${money(a.settled ? a.pnl : null)}</div><div class="hint">$1 per pick, after Kalshi fees${fo ? " · 🔥 picks only" : drawOld ? ` · winners only (old draw bets: ${drawOld.wins}/${drawOld.settled}, ${money(drawOld.pnl)})` : ""}</div></div>
       <div class="kpi"><div class="lbl">Beat the close</div><div class="val ${a.clvAvg == null ? "" : a.clvAvg > 0 ? "pos" : "neg"}">${a.clvBeat == null ? "–" : Math.round(a.clvBeat * 100) + "%"}</div><div class="hint" title="Closing line value: the mid of the last Kalshi quote before kick-off minus the price when the pick was made. Beating the close consistently is the pros' main sign of a real edge, long before profits show it.">${a.clvAvg == null ? "closing mid price vs pick price" : `avg ${a.clvAvg >= 0 ? "+" : ""}${Math.round(a.clvAvg * 100)}¢ · ${a.clvN} picks`}</div></div>
       <div class="kpi"><div class="lbl">Return</div><div class="val ${cls(a.roi)}">${a.roi == null ? "–" : (a.roi >= 0 ? "+" : "") + Math.round(a.roi * 100) + "%"}</div><div class="hint">${a.settled} settled</div></div>
     </section>
     <div class="tbl-wrap"><table class="tbl" style="min-width:620px"><thead><tr><th class="l">Rating</th><th>Picks</th><th>Settled</th><th>Hit</th><th>Expected</th><th>Avg price</th><th>Profit</th><th>Return</th></tr></thead>
-      <tbody>${["Strong", "Good", "Moderate"].map((k) => row(`<span class="rt ${k === "Strong" ? "rt-strong" : k === "Good" ? "rt-good" : "rt-mod"}">${k}</span>`, T.byRating[k])).join("")}${row("<b>All</b>", a)}</tbody></table></div>
+      <tbody>${["Strong", "Good", "Moderate"].map((k) => row(`<span class="rt ${k === "Strong" ? "rt-strong" : k === "Good" ? "rt-good" : "rt-mod"}">${k}</span>`, T.byRating[k])).join("")}${fo ? row("<b>🔥 Shown now</b>", a) + row("Without 🔥", fo.noFire) : ""}${row(fo ? "All" : "<b>All</b>", fo ? T.all : a)}</tbody></table></div>
     ${T.recent.length ? `<details><summary style="cursor:pointer;font-weight:600">Latest picks (${T.recent.length})</summary><div class="tbl-wrap" style="margin-top:8px"><table class="tbl" style="min-width:680px"><thead><tr><th class="l">Start</th><th class="l">Game</th><th class="l">Pick</th><th>Ours</th><th>Price</th><th>Close</th><th class="l">Rating</th><th class="l">Result</th><th>Profit</th></tr></thead>
       <tbody>${T.recent.map((r) => `<tr style="cursor:default"><td class="l">${new Date(r.start).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td><td class="l">${esc(r.game || "")}</td><td class="l">${esc(r.label)}</td><td>${pctv(r.p)}</td><td>${Math.round(r.ask * 100)}¢</td><td class="${r.clv == null ? "dim" : r.clv > 0 ? "pos" : r.clv < 0 ? "neg" : "dim"}">${r.close == null ? "–" : Math.round(r.close * 100) + "¢"}</td><td class="l">${r.rating}</td><td class="l">${st(r)}</td><td class="${cls(r.pnl)}">${r.pnl == null ? "–" : money(r.pnl)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
     <p class="chart-note" style="margin:0">Picks are recorded at each data update with the price at that moment, so your own entry price can differ. Results fill in as games finish. A few days of picks are needed before the numbers mean much.</p>

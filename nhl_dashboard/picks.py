@@ -175,6 +175,18 @@ def fire_players(rows):
     return [dict(name=k, n=v["n"], won=v["won"], roi=round(v["pnl"] / v["cost"], 3), last=v["last"]) for k, v in sorted(rec.items(), key=lambda kv: -kv[1]["won"])]
 
 
+FIRE_ONLY_SINCE = "2026-12-30"   # eSoccer: from here on the page shows 🔥 picks only; the others are still recorded, to keep checking
+
+
+def fire_split(rows):
+    """🔥 vs no 🔥, and ⭐ = 🔥 with an edge of 8+ pts. Dec 30 study, eSoccer: 🔥 74% of 416, +7%, both halves +;
+    no 🔥 42% of 354, -13%, both halves -; ⭐ 79% of 106, +18% (+18% / +18%), but two players made 72 of the 106 and since
+    Dec 22 there was only one. A model retrained daily on form, session, teams and the price did not beat Kalshi's price."""
+    fire = [r for r in rows if r.get("fire")]
+    return dict(fire=fire, noFire=[r for r in rows if not r.get("fire")], star8=[r for r in fire if 0.08 <= r["edge"] <= 0.15],
+                fireNew=[r for r in fire if r["start"] >= FIRE_ONLY_SINCE])
+
+
 def summary(store, recent=60):
     rows = [dict(v, key=k) for k, v in store.items()]
 
@@ -200,7 +212,7 @@ def summary(store, recent=60):
         x = by_player.setdefault(str(r["pid"]), [0, 0])
         x[0] += 1
         x[1] += 1 if r["won"] else 0
-    return dict(since=first, all=agg(rows), star=dict(all=agg(star), new=agg([r for r in star if r["start"] >= STAR_SINCE]), since=STAR_SINCE), firePlayers=fire_players(rows), byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
+    return dict(since=first, all=agg(rows), star=dict(all=agg(star), new=agg([r for r in star if r["start"] >= STAR_SINCE]), since=STAR_SINCE), firePlayers=fire_players(rows), split={k: agg(v) for k, v in fire_split(rows).items()}, byRating=by, byPlayer=by_player, byMarket={m: agg([r for r in rows if r["market"] == m]) for m in markets},
                 recent=[{k: r.get(k) for k in ("start", "label", "market", "p", "ask", "edge", "rating", "status", "won", "pnl", "game", "gid", "pid", "line", "close", "clv", "fire", "key", "side", "t")} for r in last_rows])
 
 

@@ -159,3 +159,5 @@ button.tick { cursor: pointer; }
 .hp b { display: block; font: italic 800 20px/1.05 var(--f-display); text-transform: uppercase; overflow-wrap: anywhere; } .hp small { font-size: 12.5px; color: var(--fg-2); }
 .hp em, .hp i { font: 800 20px/1 var(--f-display); text-align: right; } .hp-g.hot .hp { border-top-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .hp-g.bad .shirt { filter: grayscale(.8); opacity: .75; }
+.fo { display: grid; grid-template-columns: minmax(0, 1fr) 54px 58px; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
+.fo b { display: block; font: italic 800 20px/1.1 var(--f-display); } .fo small { font-size: 12.5px; color: var(--fg-2); } .fo em, .fo i { font: 800 24px/1 var(--f-display); text-align: right; } .fo.off b, .fo.off em { color: var(--fg-2); }
