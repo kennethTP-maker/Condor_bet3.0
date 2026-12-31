@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -185,6 +186,46 @@ def lock_ok(r, a, b, hist, ev, pl):
     return None
 
 
+STAR_MIN, STAR_RATE = 8, 0.8   # ⭐ the player met BOTH lines in 80%+ of his last 10 games (8+ games known)
+CODE = {v: k for k, v in STAT.items()}
+
+
+def pname(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z ]", "", re.sub(r"\b(jr|sr|ii|iii|iv)\b\.?", "", s)).strip()
+
+
+def box_logs():
+    """{player name: [(date, {PTS, PRA, 3PT, REB}), ...]} from the box scores fetch_nba.py keeps (games he played)."""
+    H = {}
+    for g in json.loads((HERE / "cache" / "nba_games.json").read_text()).values():
+        for p in g.get("players") or []:   # id, name, team, position, minutes, pts, reb, ast, threes, starter
+            if p[4]:
+                H.setdefault(pname(p[1]), []).append((datetime.strptime(g["date"], "%Y-%m-%d"), {"PTS": p[5], "PRA": p[5] + p[6] + p[7], "3PT": p[8], "REB": p[6]}))
+    for v in H.values():
+        v.sort(key=lambda t: t[0])
+    return H
+
+
+def both_lines(b, logs):
+    """[games where the player met both lines, games] over his last 10 before this one, or None."""
+    if b["sport"] != "NBA":
+        return None
+    ev = b["key"].split("|")[0]
+    need = []
+    for l in b["legs"]:
+        x = re.search(r"(\d+)\+", l["label"].split(":")[-1])
+        if not x:
+            return None
+        need.append((CODE[l["stat"]], int(x.group(1))))
+    G = [v for d, v in logs.get(pname(b["player"]), []) if d < ev_date(ev)][-10:]
+    return [sum(all(v[s] >= n for s, n in need) for v in G), len(G)] if len(G) >= 5 else None
+
+
+def is_star(h):
+    return bool(h) and h[1] >= STAR_MIN and h[0] / h[1] >= STAR_RATE
+
+
 def pick_pairs(rows, hist=None):
     picks = []
     for (ev, pl), st in rows.items():
@@ -259,6 +300,14 @@ def main():
         st = datetime.fromisoformat(b["start"].replace("Z", "+00:00"))
         if "won" not in b and now > st + timedelta(hours=4.5):
             settle(b)
+    try:
+        logs = box_logs()
+    except Exception as e:  # noqa: BLE001
+        print("nba box scores:", e)
+        logs = {}
+    for b in book.values():   # his record on these two lines as it stood before the game
+        if "hit" not in b or "won" not in b:
+            b["hit"] = both_lines(b, logs) or b.get("hit")
     cut = iso(now - timedelta(days=60))
     book = {k: v for k, v in book.items() if v["start"] >= cut}
     BOOK.parent.mkdir(parents=True, exist_ok=True)
@@ -269,14 +318,24 @@ def main():
     for r in RULES:
         xs = [b for b in done if b["rule"] == r["id"]]
         rec[r["id"]] = dict(n=len(xs), won=sum(b["won"] for b in xs), roi=round(sum(b["pnl"] for b in xs) / len(xs), 3) if xs else None)
+    # do the ⭐ players keep delivering? one combo per player and game
+    seen, sr = set(), {True: [0, 0], False: [0, 0]}
+    for b in done:
+        k = b["key"].rsplit("|", 1)[0]
+        if b.get("hit") and b["hit"][1] >= STAR_MIN and k not in seen:
+            seen.add(k)
+            c = sr[is_star(b["hit"])]
+            c[0] += b["won"]
+            c[1] += 1
     live = sorted([b for b in book.values() if "won" not in b and b["start"] > iso(now)], key=lambda b: (b["start"], -b["fair"] + b["prod"]))
     # Dec 31: the Record tab opens each combo type with its bets of the last days (in play and settled)
-    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl")},
+    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl", "hit")},
                           legs=[dict(label=l["label"], stat=l["stat"], won=l.get("won"), url=l.get("url") if "won" not in b else None) for l in b["legs"]])
     since = iso(now - timedelta(hours=60))
     days = [slim(b) for b in sorted(book.values(), key=lambda b: b["start"], reverse=True) if since <= b["start"] <= iso(now)]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=iso(now), picks=live, rules=RULES, avoid=AVOID, record=rec,
+                                   stars=dict(min=STAR_MIN, rate=STAR_RATE, star=sr[True], rest=sr[False]),
                                    recent=sorted(done, key=lambda b: b["start"], reverse=True)[:80], days=days,
                                    assumed=ASSUMED, edge=EDGE), separators=(",", ":")))
     print(f"OK combos: {len(live)} open picks · {len(done)} settled")
