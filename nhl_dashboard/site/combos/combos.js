@@ -49,7 +49,7 @@ function betsHtml(id) {
   // one short line per bet, under its game
   const short = (l) => legText(l).replace("points + rebounds + assists", "PRA");
   const line = (p) => { const done = p.won != null, legs = p.legs.map((l) => (l.url && !done ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${short(l)}</a>` : `${done && !p.won && !l.won ? "❌ " : ""}${short(l)}`)).join(" + ");
-    const right = done ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "Won" : "Lost"}</b><small>${money2(5 * p.pnl)}</small>` : p.max ? `<b class="pos">${c(p.max)}</b><small>or less</small>` : `<small>Waiting for<br>the result</small>`;
+    const right = done ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "Won" : "Lost"}</b><small>${money2(5 * p.pnl)}</small>` : p.max && new Date(p.start) > Date.now() ? `<b class="pos">${c(p.max)}</b><small>or less</small>` : `<small>Waiting for<br>the result</small>`;
     return `<div class="cb-r"><span><b>${esc(p.player)}</b><small>${legs}</small></span><em>${right}</em></div>`; };
   const g = (xs) => { const G = new Map(); xs.forEach((p) => { const k = p.game + "|" + p.start; if (!G.has(k)) G.set(k, []); G.get(k).push(p); });
     return [...G].map(([k, ps]) => `<div class="cb-g"><p>${esc(k.split("|")[0])} · ${tShort(k.split("|")[1])}</p>${ps.map(line).join("")}</div>`).join(""); };
@@ -75,7 +75,7 @@ const list = (xs) => (xs.length ? `<div style="display:grid;gap:8px">${xs.map((p
 /* Dec 31: real combos bought on Kalshi cost far more than "the two prices multiplied" */
 const WARN = `<section class="panel" style="border-left:4px solid #e0a030"><div class="panel-b" style="font-size:14px;line-height:1.55"><b>⚠️ Do not bet these yet.</b> The profits here use a price we assumed. The first real Kalshi combos we checked cost about twice that, close to the price of the cheaper line alone. At that price most of these combos lose. We are collecting real prices to correct the record.</div></section>`;
 function viewToday(app) {
-  const P = (D.picks || []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const P = (D.picks || []).filter((p) => new Date(p.start) > Date.now()).sort((a, b) => a.start.localeCompare(b.start));
   const top = P.filter((p) => p.lane === "star");
   const more = P.filter((p) => p.lane === "best" || p.lane === "lock");
   const test = P.filter((p) => p.lane === "test");
