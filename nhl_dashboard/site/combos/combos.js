@@ -72,12 +72,14 @@ function card(p, res) {
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">${foot}</div></div>`;
 }
 const list = (xs) => (xs.length ? `<div style="display:grid;gap:8px">${xs.map((p) => card(p, false)).join("")}</div>` : `<div class="empty" style="padding:8px">None right now. New ones show up before each game.</div>`);
+/* Dec 31: real combos bought on Kalshi cost far more than "the two prices multiplied" */
+const WARN = `<section class="panel" style="border-left:4px solid #e0a030"><div class="panel-b" style="font-size:14px;line-height:1.55"><b>⚠️ Do not bet these yet.</b> The profits here use a price we assumed. The first real Kalshi combos we checked cost about twice that, close to the price of the cheaper line alone. At that price most of these combos lose. We are collecting real prices to correct the record.</div></section>`;
 function viewToday(app) {
   const P = (D.picks || []).slice().sort((a, b) => a.start.localeCompare(b.start));
   const top = P.filter((p) => p.lane === "star");
   const more = P.filter((p) => p.lane === "best" || p.lane === "lock");
   const test = P.filter((p) => p.lane === "test");
-  app.innerHTML = `<div class="view">
+  app.innerHTML = `<div class="view">${WARN}
     <section class="panel" style="border-left:4px solid #22c55e"><div class="panel-b" style="font-size:14px;line-height:1.6"><b>How to bet</b>
       <ol style="margin:4px 0 0 18px;padding:0">
         <li>Pick a player below.</li>
@@ -85,7 +87,7 @@ function viewToday(app) {
         <li>Bet only if Kalshi's combo price is at or under the <b class="pos">green number</b>. If it costs more, skip it.</li>
         <li>Bet the same small amount every time (2–5% of your money).</li></ol>
       <div class="dim" style="font-size:12px;margin-top:6px">PRA = points + rebounds + assists added together.</div></div></section>
-    <section class="panel"><div class="panel-h"><h2>⭐ Best bets</h2><span class="sub">the combos that won most often this season</span></div><div class="panel-b">${list(top)}</div></section>
+    <section class="panel"><div class="panel-h"><h2>⭐ Best group</h2><span class="sub">the combos that won most often this season</span></div><div class="panel-b">${list(top)}</div></section>
     <section class="panel"><details><summary class="panel-h" style="cursor:pointer;list-style:none"><h2>More combos (${more.length})</h2><span class="sub">also positive this season, but win less often · tap to open</span></summary><div class="panel-b">${list(more)}</div></details></section>
     ${test.length ? `<section class="panel"><details><summary class="panel-h" style="cursor:pointer;list-style:none"><h2>🧪 Experimental (${test.length})</h2><span class="sub">not proven yet · better to skip</span></summary><div class="panel-b">${list(test)}</div></details></section>` : ""}</div>`;
 }
@@ -99,8 +101,8 @@ function viewRecord(app) {
     return `<details class="cb" data-rule="${esc(r.id)}"${OPEN.has(r.id) ? " open" : ""}><summary><span class="cb-n">${r.sport === "NFL" ? "🏈" : "🏀"} ${esc((SIMPLE[r.id] || {}).name || r.name)}${r.lane === "star" ? " ⭐" : r.lane === "test" ? " 🧪" : ""}<small>won ${R.won} of ${R.n} (${Math.round(R.won / R.n * 100)}%)${n ? ` · <b>${n} today</b>` : ""}</small></span><b class="${usd >= 0 ? "pos" : "neg"}">${money(usd)}</b><i aria-hidden="true"></i></summary><div class="cb-b">${OPEN.has(r.id) ? betsHtml(r.id) : ""}</div></details>`;
   }).join("");
   const rec = (D.recent || []).slice(0, 40);
-  app.innerHTML = `<div class="view">
-    <section class="panel"><div class="panel-h"><h2>How it's going</h2><span class="sub">if you had bet $5 on every combo · tap a row to see its bets · total <b class="${total >= 0 ? "pos" : "neg"}">${money(total)}</b></span></div>
+  app.innerHTML = `<div class="view">${WARN}
+    <section class="panel"><div class="panel-h"><h2>How it's going</h2><span class="sub">tap a row to see its bets · $5 on each at our assumed price <b class="${total >= 0 ? "pos" : "neg"}">${money(total)}</b></span></div>
       <div class="panel-b">${rows}
       <p class="dim" style="font-size:12px;margin-top:6px">Assumes Kalshi charged each combo its two prices multiplied plus ${Math.round(D.assumed * 100)}%.</p></div></section>
     <section class="panel"><div class="panel-h"><h2>Latest results</h2></div><div class="panel-b">${rec.length ? `<div style="display:grid;gap:8px">${rec.map((p) => card(p, true)).join("")}</div>` : `<div class="empty">Nothing settled yet.</div>`}</div></section></div>`;
@@ -115,9 +117,10 @@ function viewAvoid(app) {
 }
 function viewHow(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>How it works</h2></div><div class="panel-b" style="font-size:14px;line-height:1.6;display:grid;gap:10px">
-    <p><b>The idea in one line:</b> two lines of the <b>same player</b> usually win together, but Kalshi prices the combo as if they were separate. That makes these combos cheaper than they should be.</p>
-    <p><b>Example:</b> if a player scores 20+ points, he almost always also gets 30+ points + rebounds + assists. Kalshi charges each line on its own, so the combo is a bargain.</p>
+    <p><b>The idea in one line:</b> two lines of the <b>same player</b> usually win together. If Kalshi priced them as if they were separate, the combo would be cheap. The first real prices we checked say it does not.</p>
+    <p><b>Example:</b> if a player scores 20+ points, he almost always also gets 30+ points + rebounds + assists. The combo is only a bargain if Kalshi charges less than the green number.</p>
     <p><b>Where the numbers come from:</b> every player line Kalshi settled this season (about 87,000 NBA and 42,000 NFL lines), with the real price before each game.</p>
+    <p>⚠️ That study multiplied the two prices. It did not use real combo prices.</p>
     <p><b>⭐ Best bets</b> won about 7 in 10 times this season and pay about ×1.9. <b>More combos</b> won about 6 in 10. <b>🧪 Experimental</b> ones are still being tested.</p>
     <p><b>The green number</b> is the most you should pay for the combo. Above it, the bargain is gone: skip it.</p>
     <p><b>Remember:</b> even 7 in 10 means 3 lose. Judge it by weeks, never by one night.</p></div></section></div>`;
