@@ -33,11 +33,38 @@ const legText = (l) => `${esc((l.label || "").split(": ").slice(-1)[0])} ${esc(S
 const icon = (p) => (p.sport === "NFL" ? "🏈" : "🏀");
 const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(0);
 
+const money2 = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
+/* the bets of one combo type: today's (to come, playing, settled) and the last day with results before today */
+const dayOf = (iso) => new Date(iso).toLocaleDateString("en-CA");
+const OPEN = new Set();   // rows left open, kept after a refresh
+function betsOf(id) {
+  const today = dayOf(Date.now()), next = (D.picks || []).filter((p) => p.rule === id).sort((a, b) => a.start.localeCompare(b.start));
+  const past = (D.days || D.recent || []).filter((p) => p.rule === id);
+  const T = past.filter((p) => dayOf(p.start) === today), before = past.filter((p) => dayOf(p.start) < today && p.won != null);
+  const last = before.length ? dayOf(before[0].start) : null;
+  return { now: next.filter((p) => dayOf(p.start) === today), later: next.filter((p) => dayOf(p.start) > today), T, last, B: before.filter((p) => dayOf(p.start) === last) };
+}
+function betsHtml(id) {
+  const b = betsOf(id);
+  // one short line per bet, under its game
+  const short = (l) => legText(l).replace("points + rebounds + assists", "PRA");
+  const line = (p) => { const done = p.won != null, legs = p.legs.map((l) => (l.url && !done ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${short(l)}</a>` : `${done && !p.won && !l.won ? "❌ " : ""}${short(l)}`)).join(" + ");
+    const right = done ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "Won" : "Lost"}</b><small>${money2(5 * p.pnl)}</small>` : p.max ? `<b class="pos">${c(p.max)}</b><small>or less</small>` : `<small>Waiting for<br>the result</small>`;
+    return `<div class="cb-r"><span><b>${esc(p.player)}</b><small>${legs}</small></span><em>${right}</em></div>`; };
+  const g = (xs) => { const G = new Map(); xs.forEach((p) => { const k = p.game + "|" + p.start; if (!G.has(k)) G.set(k, []); G.get(k).push(p); });
+    return [...G].map(([k, ps]) => `<div class="cb-g"><p>${esc(k.split("|")[0])} · ${tShort(k.split("|")[1])}</p>${ps.map(line).join("")}</div>`).join(""); };
+  const h = (t, xs) => { const d = xs.filter((p) => p.won != null), w = d.filter((p) => p.won).length, u = d.reduce((a, p) => a + 5 * (p.pnl || 0), 0); return `<div class="cb-h"><b>${t}</b>${d.length ? `<span>won ${w} of ${d.length} · <b class="${u >= 0 ? "pos" : "neg"}">${money2(u)}</b></span>` : ""}</div>`; };
+  const day = b.last && new Date(b.last + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  return `${h("Today", b.T)}${b.now.length || b.T.length ? g(b.now) + g(b.T) : `<p class="dim cb-e">No bets of this type today.</p>`}
+    ${b.later.length ? h("Coming up", []) + g(b.later) : ""}${b.B.length ? h(day, b.B) + g(b.B) : ""}`;
+}
 function card(p, res) {
   const S = SIMPLE[p.rule] || {};
-  const legs = p.legs.map((l) => `<div style="padding:2px 0">${res ? (l.won ? "✅" : "❌") : "•"} ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${legText(l)} ↗</a>` : legText(l)}</div>`).join("");
-  const foot = res
-    ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "✅ Won" : "❌ Lost"}</b>`
+  const legs = p.legs.map((l) => `<div style="padding:2px 0">${res && l.won != null ? (l.won ? "✅" : "❌") : "•"} ${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${legText(l)} ↗</a>` : legText(l)}</div>`).join("");
+  const foot = res && p.won == null
+    ? `<span class="dim" style="font-size:13px">Playing or waiting for the result</span>`
+    : res
+    ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "✅ Won" : "❌ Lost"}</b>${p.paid ? `<span class="dim" style="font-size:12px">at ${c(p.paid)} · $5 → ${money2(5 * p.pnl)}</span>` : ""}`
     : `<span style="font-size:14px">Bet if the combo costs <b class="pos" style="font-size:16px">${c(p.max)} or less</b></span><span class="dim" style="font-size:12px">pays about ×${(1 / p.max).toFixed(1)} · wins ${esc(S.win || "")}</span>`;
   return `<div class="panel" style="padding:10px 12px;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15px">${icon(p)} ${esc(p.player)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
@@ -68,14 +95,19 @@ function viewRecord(app) {
     const R = (D.record || {})[r.id] || {};
     if (!R.n) return "";
     const usd = 5 * R.roi * R.n; total += usd;
-    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line, #e5e7eb)"><div style="min-width:0">${r.sport === "NFL" ? "🏈" : "🏀"} ${esc((SIMPLE[r.id] || {}).name || r.name)}${r.lane === "star" ? " ⭐" : r.lane === "test" ? " 🧪" : ""}<div class="dim" style="font-size:12px">won ${R.won} of ${R.n} (${Math.round(R.won / R.n * 100)}%)</div></div><b class="${usd >= 0 ? "pos" : "neg"}" style="white-space:nowrap">${money(usd)}</b></div>`;
+    const b = betsOf(r.id), n = b.now.length + b.T.length;
+    return `<details class="cb" data-rule="${esc(r.id)}"${OPEN.has(r.id) ? " open" : ""}><summary><span class="cb-n">${r.sport === "NFL" ? "🏈" : "🏀"} ${esc((SIMPLE[r.id] || {}).name || r.name)}${r.lane === "star" ? " ⭐" : r.lane === "test" ? " 🧪" : ""}<small>won ${R.won} of ${R.n} (${Math.round(R.won / R.n * 100)}%)${n ? ` · <b>${n} today</b>` : ""}</small></span><b class="${usd >= 0 ? "pos" : "neg"}">${money(usd)}</b><i aria-hidden="true"></i></summary><div class="cb-b">${OPEN.has(r.id) ? betsHtml(r.id) : ""}</div></details>`;
   }).join("");
   const rec = (D.recent || []).slice(0, 40);
   app.innerHTML = `<div class="view">
-    <section class="panel"><div class="panel-h"><h2>How it's going</h2><span class="sub">if you had bet $5 on every combo · total <b class="${total >= 0 ? "pos" : "neg"}">${money(total)}</b></span></div>
+    <section class="panel"><div class="panel-h"><h2>How it's going</h2><span class="sub">if you had bet $5 on every combo · tap a row to see its bets · total <b class="${total >= 0 ? "pos" : "neg"}">${money(total)}</b></span></div>
       <div class="panel-b">${rows}
       <p class="dim" style="font-size:12px;margin-top:6px">Assumes Kalshi charged each combo its two prices multiplied plus ${Math.round(D.assumed * 100)}%.</p></div></section>
     <section class="panel"><div class="panel-h"><h2>Latest results</h2></div><div class="panel-b">${rec.length ? `<div style="display:grid;gap:8px">${rec.map((p) => card(p, true)).join("")}</div>` : `<div class="empty">Nothing settled yet.</div>`}</div></section></div>`;
+  app.querySelectorAll("details.cb").forEach((d) => d.addEventListener("toggle", () => {
+    const id = d.dataset.rule, box = $(".cb-b", d);
+    if (d.open) { OPEN.add(id); if (!box.innerHTML) box.innerHTML = betsHtml(id); } else OPEN.delete(id);
+  }));
 }
 function viewAvoid(app) {
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>⛔ Don't play these</h2><span class="sub">they lost money over the whole season</span></div>

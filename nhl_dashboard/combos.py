@@ -270,9 +270,14 @@ def main():
         xs = [b for b in done if b["rule"] == r["id"]]
         rec[r["id"]] = dict(n=len(xs), won=sum(b["won"] for b in xs), roi=round(sum(b["pnl"] for b in xs) / len(xs), 3) if xs else None)
     live = sorted([b for b in book.values() if "won" not in b and b["start"] > iso(now)], key=lambda b: (b["start"], -b["fair"] + b["prod"]))
+    # Dec 31: the Record tab opens each combo type with its bets of the last days (in play and settled)
+    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl")},
+                          legs=[dict(label=l["label"], stat=l["stat"], won=l.get("won"), url=l.get("url") if "won" not in b else None) for l in b["legs"]])
+    since = iso(now - timedelta(hours=60))
+    days = [slim(b) for b in sorted(book.values(), key=lambda b: b["start"], reverse=True) if since <= b["start"] <= iso(now)]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(dict(generatedAt=iso(now), picks=live, rules=RULES, avoid=AVOID, record=rec,
-                                   recent=sorted(done, key=lambda b: b["start"], reverse=True)[:80],
+                                   recent=sorted(done, key=lambda b: b["start"], reverse=True)[:80], days=days,
                                    assumed=ASSUMED, edge=EDGE), separators=(",", ":")))
     print(f"OK combos: {len(live)} open picks · {len(done)} settled")
 
