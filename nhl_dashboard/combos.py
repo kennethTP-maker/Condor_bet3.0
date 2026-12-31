@@ -16,8 +16,11 @@ Inputs: open Kalshi prop markets. Output: site/combos/data/combos.json; record i
 from __future__ import annotations
 
 import json
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 import math
 import re
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,11 +37,12 @@ EDGE = 0.10      # max price = fair / (1 + EDGE): keep at least 10% edge after K
 SPORTS = {
     "NFL": dict(kick=3.0, series={"REC": "KXNFLREC", "RECYDS": "KXNFLRECYDS", "TD": "KXNFLTD",
                                    "PASSYDS": "KXNFLPASSYDS", "PASSTDS": "KXNFLPASSTDS", "RSHYDS": "KXNFLRSHYDS"}),
-    "NBA": dict(kick=3.0, series={"PTS": "KXNBAPTS", "PRA": "KXNBAPRA", "3PT": "KXNBA3PT", "REB": "KXNBAREB"}),
+    "NBA": dict(kick=3.0, series={"PTS": "KXNBAPTS", "PRA": "KXNBAPRA", "3PT": "KXNBA3PT", "REB": "KXNBAREB",
+                                   "AST": "KXNBAAST"}),
 }
 STAT = {"REC": "receptions", "RECYDS": "receiving yds", "TD": "TD", "PASSYDS": "passing yds",
         "PASSTDS": "passing TD", "RSHYDS": "rushing yds", "PTS": "points", "PRA": "pts+reb+ast", "3PT": "threes",
-        "REB": "rebounds"}
+        "REB": "rebounds", "AST": "assists"}
 RULES = [
     # Dec 28: the best part of points + PRA x2 - both legs 65-85c and the combo 48-56c (season 706 combos: won 68.3%,
     # halves 67% / 69%, +20%; live Dec 21-22: 13 of 19 vs 19 of 33 for the rest)
@@ -100,8 +104,6 @@ def leg_rows(sport, now):
     S = SPORTS[sport]
     out = {}
     for stat, ser in S["series"].items():
-        if not any(stat in (r["a"], r["b"]) for r in RULES if r["sport"] == sport):
-            continue
         for m in open_markets(ser):
             ask, bid = fnum(m.get("yes_ask_dollars")), fnum(m.get("yes_bid_dollars")) or 0
             exp = m.get("occurrence_datetime") or m.get("expected_expiration_time")
@@ -125,7 +127,7 @@ def game_label(ev):
     two = {"KC", "TB", "NE", "NO", "SF", "GB", "LV", "LA"}
     if len(code) % 2 == 0:
         return f"{code[:len(code)//2]} @ {code[len(code)//2:]}"
-    k = 2 if code[:2] in two else len(code) - 2
+    k = len(code) - 2 if code[-2:] in two else 2   # LARTB = LAR @ TB, NELAR = NE @ LAR
     return f"{code[:k]} @ {code[k:]}"
 
 
@@ -201,16 +203,132 @@ def box_logs():
     for g in json.loads((HERE / "cache" / "nba_games.json").read_text()).values():
         for p in g.get("players") or []:   # id, name, team, position, minutes, pts, reb, ast, threes, starter
             if p[4]:
-                H.setdefault(pname(p[1]), []).append((datetime.strptime(g["date"], "%Y-%m-%d"), {"PTS": p[5], "PRA": p[5] + p[6] + p[7], "3PT": p[8], "REB": p[6]}))
+                H.setdefault(pname(p[1]), []).append((datetime.strptime(g["date"], "%Y-%m-%d"), {"PTS": p[5], "PRA": p[5] + p[6] + p[7], "3PT": p[8], "REB": p[6], "AST": p[7]}))
     for v in H.values():
         v.sort(key=lambda t: t[0])
     return H
 
 
+NFLBOX = HERE / "cache" / "nfl_box.json"
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/"
+
+
+def espn(path):
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(ESPN + path, timeout=15) as x:
+                return json.load(x)
+        except Exception:  # noqa: BLE001
+            time.sleep(1 + i)
+    return {}
+
+
+def nfl_logs(now):
+    """Same as box_logs for the NFL, from ESPN's box scores (cache/nfl_box.json, finished games only)."""
+    try:
+        A = json.loads(NFLBOX.read_text())
+    except Exception:  # noqa: BLE001
+        A = {}
+    year = now.year if now.month >= 8 else now.year - 1
+    # regular season weeks 1-18 and playoffs; after the first read only the weeks around today
+    weeks = [(2, w) for w in range(1, 19)] + [(3, w) for w in range(1, 6)]
+    if A:
+        done = max(g.get("w", 1) for g in A.values())
+        weeks = [x for i, x in enumerate(weeks, 1) if done - 1 <= i <= done + 2]
+    order = {x: i for i, x in enumerate([(2, w) for w in range(1, 19)] + [(3, w) for w in range(1, 6)], 1)}
+    new = []
+    with ThreadPoolExecutor(6) as ex:
+        for x, d in zip(weeks, ex.map(lambda x: espn(f"scoreboard?seasontype={x[0]}&week={x[1]}&dates={year}"), weeks)):
+            new += [dict(e, w=order[x]) for e in d.get("events", []) if e["status"]["type"]["completed"] and e["id"] not in A]
+    num = lambda x, k, c: float((x.get(k) or {}).get(c) or 0)  # noqa: E731
+    with ThreadPoolExecutor(6) as ex:
+        for e, d in zip(new, ex.map(lambda e: espn("summary?event=" + e["id"]), new)):
+            P = {}
+            for t in (d.get("boxscore") or {}).get("players") or []:
+                for g in t["statistics"]:
+                    if g["name"] in ("passing", "rushing", "receiving"):
+                        for a in g["athletes"]:
+                            P.setdefault(a["athlete"]["displayName"], {})[g["name"]] = dict(zip(g["keys"], a["stats"]))
+            if P:
+                day = datetime.fromisoformat(e["date"].replace("Z", "+00:00")) - timedelta(hours=5)
+                A[e["id"]] = dict(d=f"{day:%Y-%m-%d}", w=e["w"], p={n: {
+                    "REC": num(x, "receiving", "receptions"), "RECYDS": num(x, "receiving", "receivingYards"),
+                    "RSHYDS": num(x, "rushing", "rushingYards"), "PASSYDS": num(x, "passing", "passingYards"),
+                    "PASSTDS": num(x, "passing", "passingTouchdowns"),
+                    "TD": num(x, "rushing", "rushingTouchdowns") + num(x, "receiving", "receivingTouchdowns")} for n, x in P.items()})
+    old = f"{now - timedelta(days=200):%Y-%m-%d}"
+    A = {k: v for k, v in A.items() if v["d"] >= old}
+    NFLBOX.write_text(json.dumps(A, separators=(",", ":")))
+    H = {}
+    for g in A.values():
+        for n, v in g["p"].items():
+            H.setdefault(pname(n), []).append((datetime.strptime(g["d"], "%Y-%m-%d"), v))
+    for v in H.values():
+        v.sort(key=lambda t: t[0])
+    return H
+
+
+PROPBOOK = HERE / "cache" / "prop_stars.json"
+PROPLO, PROPHI = 0.50, 0.92
+# before Dec 29: how often a ⭐ player met the line again in his next game (one line per player and game).
+# NBA = Kalshi lines with their real price; NFL = box scores only, no prices
+PROPS = [
+    ("NBA", "PTS", dict(won=0.78, n=1385, roi=-0.014)), ("NBA", "PRA", dict(won=0.76, n=1044, roi=-0.001)),
+    ("NBA", "REB", dict(won=0.80, n=1570, roi=-0.018)), ("NBA", "AST", dict(won=0.80, n=973, roi=0.004)),
+    ("NBA", "3PT", dict(won=0.79, n=1190, roi=0.001)),
+    ("NFL", "REC", dict(won=0.74, n=512)), ("NFL", "RECYDS", dict(won=0.75, n=567)), ("NFL", "RSHYDS", dict(won=0.77, n=238)),
+    ("NFL", "PASSYDS", dict(won=0.72, n=126)), ("NFL", "PASSTDS", dict(won=0.76, n=97)), ("NFL", "TD", dict(won=0.77, n=22)),
+]
+
+
+def prop_stars(allrows, logs, now):
+    """⭐ players for every single prop: the highest line each one met in 8+ of his last 10 games."""
+    try:
+        book = json.loads(PROPBOOK.read_text())
+    except Exception:  # noqa: BLE001
+        book = {}
+    # a game still to come is worked out again on every run, so a line that stopped qualifying goes away
+    if any(allrows.values()):
+        book = {k: b for k, b in book.items() if b["start"] <= iso(now) or not allrows.get(b["sport"])}
+    for sport, rows in allrows.items():
+        for (ev, pl), st in rows.items():
+            for stat, legs in st.items():
+                best = None
+                for l in legs:
+                    if not PROPLO <= l["ask"] <= PROPHI:
+                        continue
+                    b = dict(key=f"{ev}|{pl}|{stat}", rule=f"{sport}:{stat}", sport=sport, ev=ev, game=game_label(ev), player=l["name"],
+                             start=l["start"], price=l["ask"], legs=[dict(t=l["t"], label=l["label"], stat=STAT[stat])])
+                    b["hit"] = both_lines(b, logs)
+                    if is_star(b["hit"]) and (best is None or l["ask"] < best["price"]):
+                        best = b
+                if best:
+                    best["legs"][0]["url"] = page_url(best["legs"][0]["t"])
+                    book[best["key"]] = best
+    due = [b for b in book.values() if "won" not in b and iso(now - timedelta(hours=3)) > b["start"]]
+    for i in range(0, len(due), 50):
+        q = {b["legs"][0]["t"]: b for b in due[i:i + 50]}
+        for m in get("markets", tickers=",".join(q), limit=1000).get("markets", []):
+            if m.get("result") in ("yes", "no") and m["ticker"] in q:
+                b, p = q[m["ticker"]], q[m["ticker"]]["price"]
+                b["won"] = b["legs"][0]["won"] = m["result"] == "yes"
+                b["paid"] = p
+                b["pnl"] = round((b["won"] - p - fee(p)) / (p + fee(p)), 3)
+    book = {k: b for k, b in book.items() if b["start"] >= iso(now - timedelta(days=60))}
+    PROPBOOK.write_text(json.dumps(book, separators=(",", ":")))
+    types = []
+    for sport, stat, past in PROPS:
+        xs = [b for b in book.values() if b["rule"] == f"{sport}:{stat}" and "won" in b]
+        types.append(dict(id=f"{sport}:{stat}", sport=sport, stat=STAT[stat], past=past, n=len(xs), won=sum(b["won"] for b in xs),
+                          pnl=round(sum(b["pnl"] for b in xs), 2)))
+    slim = lambda b: {k: b[k] for k in ("rule", "sport", "game", "player", "start", "price", "hit", "legs", "won", "paid", "pnl") if k in b}  # noqa: E731
+    return dict(types=types, picks=[slim(b) for b in book.values() if b["start"] > iso(now)],
+                days=sorted([slim(b) for b in book.values() if iso(now - timedelta(hours=60)) <= b["start"] <= iso(now)],
+                            key=lambda b: b["start"], reverse=True))
+
+
 def both_lines(b, logs):
-    """[games where the player met both lines, games] over his last 10 before this one, or None."""
-    if b["sport"] != "NBA":
-        return None
+    """[games where the player met every line, games] over his last 10 before this one, or None."""
     ev = b["key"].split("|")[0]
     need = []
     for l in b["legs"]:
@@ -218,7 +336,7 @@ def both_lines(b, logs):
         if not x:
             return None
         need.append((CODE[l["stat"]], int(x.group(1))))
-    G = [v for d, v in logs.get(pname(b["player"]), []) if d < ev_date(ev)][-10:]
+    G = [v for d, v in logs.get(b["sport"], {}).get(pname(b["player"]), []) if d < ev_date(ev)][-10:]
     return [sum(all(v[s] >= n for s, n in need) for v in G), len(G)] if len(G) >= 5 else None
 
 
@@ -288,8 +406,10 @@ def main():
     except Exception as e:  # noqa: BLE001
         print("nba history:", e)
         hist = {}
+    allrows = {}
     for sport in SPORTS:
-        picks += pick_pairs(leg_rows(sport, now), hist)
+        allrows[sport] = leg_rows(sport, now)
+        picks += pick_pairs(allrows[sport], hist)
     for p in picks:   # keep the latest qualifying combo before kickoff
         b = book.get(p["key"])
         book[p["key"]] = dict(p, first=b["first"] if b else iso(now), last=iso(now))
@@ -300,18 +420,25 @@ def main():
         st = datetime.fromisoformat(b["start"].replace("Z", "+00:00"))
         if "won" not in b and now > st + timedelta(hours=4.5):
             settle(b)
+    logs = {}
     try:
-        logs = box_logs()
+        logs["NBA"] = box_logs()
+        logs["NFL"] = nfl_logs(now)
     except Exception as e:  # noqa: BLE001
-        print("nba box scores:", e)
-        logs = {}
+        print("box scores:", e)
     for b in book.values():   # his record on these two lines as it stood before the game
-        if "hit" not in b or "won" not in b:
+        if not b.get("hit") or "won" not in b:
             b["hit"] = both_lines(b, logs) or b.get("hit")
     cut = iso(now - timedelta(days=60))
     book = {k: v for k, v in book.items() if v["start"] >= cut}
     BOOK.parent.mkdir(parents=True, exist_ok=True)
     BOOK.write_text(json.dumps(book, separators=(",", ":")))
+
+    try:
+        props = prop_stars(allrows, logs, now)
+    except Exception as e:  # noqa: BLE001
+        print("prop stars:", e)
+        props = None
 
     done = sorted([b for b in book.values() if "won" in b], key=lambda b: b["start"])
     rec = {}
@@ -334,7 +461,7 @@ def main():
     since = iso(now - timedelta(hours=60))
     days = [slim(b) for b in sorted(book.values(), key=lambda b: b["start"], reverse=True) if since <= b["start"] <= iso(now)]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(dict(generatedAt=iso(now), picks=live, rules=RULES, avoid=AVOID, record=rec,
+    OUT.write_text(json.dumps(dict(generatedAt=iso(now), picks=live, rules=RULES, avoid=AVOID, record=rec, props=props,
                                    stars=dict(min=STAR_MIN, rate=STAR_RATE, star=sr[True], rest=sr[False]),
                                    recent=sorted(done, key=lambda b: b["start"], reverse=True)[:80], days=days,
                                    assumed=ASSUMED, edge=EDGE), separators=(",", ":")))

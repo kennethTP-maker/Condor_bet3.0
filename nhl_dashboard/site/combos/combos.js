@@ -1,6 +1,6 @@
 /* Combo Analyst: same-player Kalshi combos whose legs move together. Data from combos.py. */
 "use strict";
-const VIEWS = ["today", "record", "avoid", "how"];
+const VIEWS = ["today", "players", "record", "avoid", "how"];
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x) => (x == null || isNaN(x) ? "–" : Math.round(x * 1000) / 10 + "%");
@@ -28,7 +28,7 @@ const SIMPLE = {
   pass3: { name: "QB passing yards + passing TDs", win: "test" },
   rectd3: { name: "Catches + touchdown", win: "test" },
 };
-const STATW = { points: "points", "pts+reb+ast": "points + rebounds + assists", threes: "threes", rebounds: "rebounds", receptions: "catches", "receiving yds": "receiving yards", TD: "touchdown", "passing yds": "passing yards", "passing TD": "passing TDs", "rushing yds": "rushing yards" };
+const STATW = { points: "points", "pts+reb+ast": "points + rebounds + assists", threes: "threes", rebounds: "rebounds", assists: "assists", receptions: "catches", "receiving yds": "receiving yards", TD: "touchdown", "passing yds": "passing yards", "passing TD": "passing TDs", "rushing yds": "rushing yards" };
 const legText = (l) => `${esc((l.label || "").split(": ").slice(-1)[0])} ${esc(STATW[l.stat] || l.stat)}`;
 const icon = (p) => (p.sport === "NFL" ? "🏈" : "🏀");
 const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(0);
@@ -41,8 +41,8 @@ const money2 = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
 const dayOf = (iso) => new Date(iso).toLocaleDateString("en-CA");
 const OPEN = new Set();   // rows left open, kept after a refresh
 function betsOf(id) {
-  const today = dayOf(Date.now()), next = (D.picks || []).filter((p) => p.rule === id).sort((a, b) => a.start.localeCompare(b.start));
-  const past = (D.days || D.recent || []).filter((p) => p.rule === id);
+  const today = dayOf(Date.now()), X = D.props || {}, next = [...(D.picks || []), ...(X.picks || [])].filter((p) => p.rule === id).sort((a, b) => a.start.localeCompare(b.start));
+  const past = [...(D.days || D.recent || []), ...(X.days || [])].filter((p) => p.rule === id);
   const T = past.filter((p) => dayOf(p.start) === today), before = past.filter((p) => dayOf(p.start) < today && p.won != null);
   const last = before.length ? dayOf(before[0].start) : null;
   return { now: next.filter((p) => dayOf(p.start) === today), later: next.filter((p) => dayOf(p.start) > today), T, last, B: before.filter((p) => dayOf(p.start) === last) };
@@ -52,10 +52,10 @@ function betsHtml(id) {
   // one short line per bet, under its game
   const short = (l) => legText(l).replace("points + rebounds + assists", "PRA");
   const line = (p) => { const done = p.won != null, legs = p.legs.map((l) => (l.url && !done ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${short(l)}</a>` : `${done && !p.won && !l.won ? "❌ " : ""}${short(l)}`)).join(" + ");
-    const right = done ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "Won" : "Lost"}</b><small>${money2(5 * p.pnl)}</small>` : p.max && new Date(p.start) > Date.now() ? `<b class="pos">${c(p.max)}</b><small>or less</small>` : `<small>Waiting for<br>the result</small>`;
+    const right = done ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "Won" : "Lost"}</b><small>${money2(5 * p.pnl)}</small>` : p.price && new Date(p.start) > Date.now() ? `<b>${c(p.price)}</b><small>now</small>` : p.max && new Date(p.start) > Date.now() ? `<b class="pos">${c(p.max)}</b><small>or less</small>` : `<small>Waiting for<br>the result</small>`;
     return `<div class="cb-r"><span><b>${esc(p.player)}${starTag(p)}</b><small>${legs}</small></span><em>${right}</em></div>`; };
   const g = (xs) => { const G = new Map(); xs.forEach((p) => { const k = p.game + "|" + p.start; if (!G.has(k)) G.set(k, []); G.get(k).push(p); });
-    return [...G].map(([k, ps]) => `<div class="cb-g"><p>${esc(k.split("|")[0])} · ${tShort(k.split("|")[1])}</p>${ps.sort((a, b) => starOf(b) - starOf(a)).map(line).join("")}</div>`).join(""); };
+    return [...G].map(([k, ps]) => `<div class="cb-g"><p>${esc(k.split("|")[0])} · ${tShort(k.split("|")[1])}</p>${ps.sort((a, b) => starOf(b) - starOf(a) || (starOf(a) ? b.hit[0] / b.hit[1] - a.hit[0] / a.hit[1] : 0)).map(line).join("")}</div>`).join(""); };
   const h = (t, xs) => { const d = xs.filter((p) => p.won != null), w = d.filter((p) => p.won).length, u = d.reduce((a, p) => a + 5 * (p.pnl || 0), 0); return `<div class="cb-h"><b>${t}</b>${d.length ? `<span>won ${w} of ${d.length} · <b class="${u >= 0 ? "pos" : "neg"}">${money2(u)}</b></span>` : ""}</div>`; };
   const day = b.last && new Date(b.last + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   return `${h("Today", b.T)}${b.now.length || b.T.length ? g(b.now) + g(b.T) : `<p class="dim cb-e">No bets of this type today.</p>`}
@@ -114,6 +114,24 @@ function viewRecord(app) {
       <div class="panel-b">${starNote()}${rows}
       <p class="dim" style="font-size:12px;margin-top:6px">Assumes Kalshi charged each combo its two prices multiplied plus ${Math.round(D.assumed * 100)}%.</p></div></section>
     <section class="panel"><div class="panel-h"><h2>Latest results</h2></div><div class="panel-b">${rec.length ? `<div style="display:grid;gap:8px">${rec.map((p) => card(p, true)).join("")}</div>` : `<div class="empty">Nothing settled yet.</div>`}</div></section></div>`;
+  openRows(app);
+}
+/* ⭐ Dec 31: for every single prop, the players who met that line in 8+ of their last 10 games */
+function viewPlayers(app) {
+  const X = D.props;
+  if (!X) { app.innerHTML = `<div class="panel"><div class="empty">No players yet. Tap Refresh in a few minutes.</div></div>`; return; }
+  const row = (t) => {
+    const b = betsOf(t.id), n = b.now.length + b.T.length, k = n || b.later.length, w = STATW[t.stat] || t.stat;
+    return `<details class="cb" data-rule="${esc(t.id)}"${OPEN.has(t.id) ? " open" : ""}><summary><span class="cb-n">${esc(w[0].toUpperCase() + w.slice(1))}<small>met it again <b>${Math.round(t.past.won * 100)}%</b> of the time${t.n ? ` · since Dec 31: ${t.won} of ${t.n}` : ""}</small></span><b>${k ? `${k} ⭐` : "–"}<small class="cb-w">${n ? "today" : k ? "coming up" : "none now"}</small></b><i aria-hidden="true"></i></summary><div class="cb-b">${OPEN.has(t.id) ? betsHtml(t.id) : ""}</div></details>`;
+  };
+  const sec = (sp, h) => `<section class="panel"><div class="panel-h"><h2>${h}</h2><span class="sub">tap a prop to see its players</span></div><div class="panel-b">${X.types.filter((t) => t.sport === sp).map(row).join("")}</div></section>`;
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>⭐ Players who deliver</h2></div><div class="panel-b" style="font-size:14px;line-height:1.55">
+    <p style="margin:0 0 8px">Each player met <b>that same line</b> in at least 8 of his last 10 games. We show the highest line he keeps meeting.</p>
+    <p style="margin:0"><b>They win often, but they do not make money by themselves.</b> This season the NBA ones won about 78% and cost about 78¢, so the profit was close to zero. For the NFL we do not have past prices yet, and games where a player had no catch, run or pass are not counted.</p></div></section>
+    ${sec("NBA", "🏀 NBA")}${sec("NFL", "🏈 NFL")}</div>`;
+  openRows(app);
+}
+function openRows(app) {
   app.querySelectorAll("details.cb").forEach((d) => d.addEventListener("toggle", () => {
     const id = d.dataset.rule, box = $(".cb-b", d);
     if (d.open) { OPEN.add(id); if (!box.innerHTML) box.innerHTML = betsHtml(id); } else OPEN.delete(id);
@@ -136,7 +154,7 @@ function viewHow(app) {
 function route() {
   let v = (location.hash || "#today").slice(1); if (!VIEWS.includes(v)) v = "today";
   document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ today: viewToday, record: viewRecord, avoid: viewAvoid, how: viewHow })[v]($("#app"));
+  ({ today: viewToday, players: viewPlayers, record: viewRecord, avoid: viewAvoid, how: viewHow })[v]($("#app"));
 }
 const CODE_V = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
 async function checkCodeVersion() {
