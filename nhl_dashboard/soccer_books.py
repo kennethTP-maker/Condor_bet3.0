@@ -26,6 +26,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from fetch_odds import keep
+
 HERE = Path(__file__).parent
 CACHE = HERE / "cache" / "soccer_books.json"
 ODDS = "https://api.the-odds-api.com/v4"
@@ -41,7 +43,7 @@ BOOK_NAME = {"draftkings": "DraftKings", "fanduel": "FanDuel", "betmgm": "BetMGM
              "williamhill": "William Hill", "paddypower": "Paddy Power", "skybet": "Sky Bet", "betfair_sb_uk": "Betfair",
              "unibet_uk": "Unibet", "betvictor": "BetVictor", "ladbrokes_uk": "Ladbrokes", "coral": "Coral", "pinnacle": "Pinnacle",
              "onexbet": "1xBet"}
-MIN_LEFT = 3000
+MIN_LEFT = max(3000, keep(datetime.now(timezone.utc)))   # Jan 1: leaves Line Shop its credits for the month
 DAILY = int(os.environ.get("SOCCER_PROPS_DAILY", "300"))
 YES_MARGIN = 1.07
 OUTLIER = 1.30

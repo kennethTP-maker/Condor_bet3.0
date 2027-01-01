@@ -55,6 +55,14 @@ SPORTS = {  # The Odds API sport key -> Kalshi game-winner series
 # credit budget: the /events list is free, so odds (1 credit) are only bought for sports with games in the next 36 h:
 # every run (20 min) when a game starts within 3 h, every 2 h otherwise. Stops buying below MIN_LEFT credits.
 MIN_LEFT = 1500
+# Jan 1: December's 20,000 credits ran out on the 24th and Line Shop went blind for a week. The credits renew on the 1st
+# (UTC), so this script leaves SHOP_DAY credits for every day left in the month to fetch_lines.py.
+SHOP_DAY = 250
+
+
+def keep(now):
+    nxt = (now.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return max(MIN_LEFT, SHOP_DAY * (nxt.date() - now.date()).days)
 
 
 def get(url, headers=None, tries=3):
@@ -83,6 +91,7 @@ def main():
         print("odds: no ODDS_API_KEY, skipped", file=sys.stderr)
         return
     now = datetime.now(timezone.utc)
+    left = None
     try:
         log = json.loads(LOG.read_text()) if LOG.exists() else {}
     except Exception:  # noqa: BLE001
@@ -90,9 +99,9 @@ def main():
     if offline:   # re-use the saved answers, no API calls, no credits
         active = {f.stem for f in RAW.glob("*.json")}
     else:
-        active, _ = get(f"{ODDS}/sports?" + urllib.parse.urlencode({"apiKey": key}))   # free call
+        active, hdr = get(f"{ODDS}/sports?" + urllib.parse.urlencode({"apiKey": key}))   # free call
         active = {s["key"] for s in active if s.get("active")}
-    left = None
+        left = hdr.get("x-requests-remaining") or hdr.get("X-Requests-Remaining")   # known before the first purchase
     meta = log.setdefault("_meta", {})
     why = {}
     for sport, series in SPORTS.items():
@@ -116,8 +125,8 @@ def main():
                 why[sport] = "not due"
                 continue
             why[sport] = f"bought ({len(mins)} games in 36h)"
-            if left is not None and int(float(left)) < MIN_LEFT:
-                print(f"odds: only {left} credits left, stop buying", file=sys.stderr)
+            if left is not None and int(float(left)) < keep(now):
+                print(f"odds: only {left} credits left, {keep(now)} kept for Line Shop: stop buying", file=sys.stderr)
                 break
         try:
             if offline:
