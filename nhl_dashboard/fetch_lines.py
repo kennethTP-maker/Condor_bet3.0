@@ -26,7 +26,7 @@ SPORT = "basketball_nba"
 PROPS = "player_points,player_rebounds,player_assists"
 REGIONS = "us,us_dfs,us_ex"
 WINDOWS = {"early": (240, 480), "late": (30, 100)}   # minutes before tip-off
-MIN_LEFT = 3000
+MIN_LEFT = 100   # fetch_odds.py keeps the credits this script needs
 
 
 def get(path, **q):
@@ -50,7 +50,7 @@ def main():
         print("lines: no ODDS_API_KEY, skipped", file=sys.stderr)
         return
     now = datetime.now(timezone.utc)
-    evs, _ = get(f"/sports/{SPORT}/events")   # free
+    evs, left = get(f"/sports/{SPORT}/events")   # free
     due = []
     for e in evs:
         st = datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00"))
@@ -63,7 +63,7 @@ def main():
         print("lines: no NBA game in a snapshot window", file=sys.stderr)
         return
     DIR.mkdir(parents=True, exist_ok=True)
-    files, left, bought = {}, None, 0
+    files, bought = {}, 0
     h2h = None
     for day, snap, e, mins in due:
         f = files.setdefault(day, json.loads((DIR / f"{day}.json").read_text()) if (DIR / f"{day}.json").exists() else {})
