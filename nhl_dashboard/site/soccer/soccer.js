@@ -1,7 +1,7 @@
 /* Soccer Props Radar: every Kalshi soccer market (game props + player props) priced by one match model.
    Data from fetch_soccer.py (data/soccer.json). Paper test: the Record tab decides what is worth betting. */
 "use strict";
-const VIEWS = ["analyst", "picks", "value", "games", "players", "record", "method"];
+const VIEWS = ["today", "matches", "scorers", "results", "more", "analyst", "picks", "value", "games", "players", "record", "method"];
 const GAME_GROUPS = ["Result", "Goals", "Team goals", "Handicap", "First team to score", "1st half", "2nd half", "Correct score", "Corners", "Team shots"];
 const PLAYER_GROUPS = ["Player goals", "Player other"];
 const $ = (s, el = document) => el.querySelector(s);
@@ -280,14 +280,12 @@ function viewGames(app) {
   }).join("")}</div>` : `<div class="panel"><div class="empty">No soccer markets open on Kalshi for this league.</div></div>`}</div>`;
 }
 function mkRow(m, g) {
-  const b = bestSide(m), live = started(g);
-  const e = live ? null : b ? b.e : null;
-  return `<tr style="cursor:default"><td class="l">${esc(m.label)}${m.src === "books" ? ` <span class="dim" title="Our % = no-vig consensus of ${m.nb} sportsbook(s)${m.pm != null ? "; model said " + pct(m.pm) : ""}">🏦</span>` : m.hist ? ` <span class="dim" title="From the player's ESPN history (per 90 × expected minutes × match)">📊</span>` : ""}${m.odd ? ` <span class="dim" title="Model and market more than ${Math.round(D.maxGap * 100)} points apart: usually a data mismatch, so no edge is shown">⚠️</span>` : ""}</td>
-    <td>${kLink(m, cents(m.ask))} <span class="dim">/ ${cents(m.bid)}</span></td><td><b>${pct(m.p)}</b>${m.p != null ? `<div class="sc-bar"><i style="width:${Math.round(m.p * 100)}%"></i></div>` : ""}</td>
-    <td class="${edgeCls(e)}">${e == null ? "–" : `${sgn(e)} <span class="${b.side === "YES" ? "sc-yes" : "sc-no"}" style="font-size:11px">${b.side}</span>`}</td><td class="dim">${fmtVol(m.vol)}</td></tr>`;
+  const b = started(g) ? null : bestSide(m), [w, c] = b && b.side === "NO" && b.e >= D.minEdge ? ["Cheap on NO", "sp-up"] : price3(started(g) ? null : m.eYes);
+  const name = m.kind === "total" && m.line != null && /^Over/.test(m.label) ? `${Math.ceil(m.line)} or more goals` : m.label;
+  return `<div class="sp-r"><span>${esc(name)}</span><b>${whole(m.p)}</b><span>${kLink(m, cents(m.ask))}${started(g) || m.p == null ? "" : ` <em class="${c}">${m.odd ? "Not sure" : w}</em>`}</span></div>`;
 }
 function boardTable(list, g) {
-  return `<div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Market</th><th>Yes ask / bid</th><th>Ours</th><th>Edge</th><th>Vol</th></tr></thead><tbody>${list.map((m) => mkRow(m, g)).join("")}</tbody></table></div>`;
+  return `<div class="sp-rows"><div class="sp-r h"><span>Bet</span><span>Chance</span><span>Kalshi</span></div>${list.map((m) => mkRow(m, g)).join("")}</div>`;
 }
 function openGame(gid) {
   const g = D.games.find((x) => x.id === gid);
@@ -297,12 +295,12 @@ function openGame(gid) {
   g.mk.forEach((m) => (by[m.group] = by[m.group] || []).push(m));
   const order = [...GAME_GROUPS, ...PLAYER_GROUPS].filter((k) => by[k]);
   const sortM = (a, b) => (a.player || "").localeCompare(b.player || "") || (a.kind > b.kind ? 1 : a.kind < b.kind ? -1 : 0) || (a.side || "").localeCompare(b.side || "") || (a.line ?? 0) - (b.line ?? 0) || (a.n ?? 0) - (b.n ?? 0);
-  const sh = $("#sheet");
+  const sh = $("#sheet"), openSet = new Set(sh.dataset.gid === gid ? [...sh.querySelectorAll("details[open]")].map((x) => x.dataset.k) : []); sh.dataset.gid = gid;   // a price refresh keeps what the user opened
   sh.innerHTML = `<div class="sheet-h"><div><h2 id="sheet-title">${esc(g.home)} vs ${esc(g.away)}</h2>
-      <div class="facts"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""}</span>${g.lam ? `<span>xG ${g.lam[0].toFixed(2)} – ${g.lam[1].toFixed(2)}</span>` : ""}<span>${anchorTag(g)}</span><span><a href="${esc(gameUrl(g))}" target="_blank" rel="noopener">Kalshi ↗</a></span></div></div>
+      <div class="facts"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${tShort(g.start)}${g.startSrc === "approx" ? " (approx)" : ""}</span>${g.lam ? `<span>We expect ${g.lam[0].toFixed(1)} – ${g.lam[1].toFixed(1)} goals</span>` : ""}<span>${anchorTag(g)}</span><span><a href="${esc(gameUrl(g))}" target="_blank" rel="noopener">Kalshi ↗</a></span></div></div>
       <button class="close" type="button" aria-label="Close">×</button></div>
-    ${started(g) ? `<div class="panel" style="padding:10px 14px;font-size:13px">⏱️ Match in progress: Kalshi prices are live, so the pre-game model shows no edge.</div>` : ""}
-    ${order.map((k) => `<div class="sc-grp">${esc(k)}</div>${boardTable(by[k].slice().sort(sortM), g)}`).join("")}
+    ${started(g) ? `<div class="panel" style="padding:10px 14px;font-size:13px">⏱️ Match in progress: Kalshi prices are live, and our chance is from before the match. Do not compare them.</div>` : ""}
+    ${order.map((k, i) => `<details class="sp-d" ${i < 2 || openSet.has(k) ? "open" : ""} data-k="${esc(k)}"><summary>${esc(TYPES[k] || k)} <small>${by[k].length}</small></summary>${boardTable(by[k].slice().sort(sortM), g)}</details>`).join("")}
     ${(g.bookProps || []).length ? `<div class="sc-grp">🏦 Sportsbooks · player props (${tShort(g.booksAt)})</div><div class="tbl-wrap"><table class="tbl sc-t" style="min-width:0;width:100%"><thead><tr><th class="l">Prop</th><th>Best</th><th>Fair</th><th>EV</th><th>Kalshi</th></tr></thead><tbody>
       ${g.bookProps.slice().sort((a, b) => a.player.localeCompare(b.player) || a.stat.localeCompare(b.stat) || a.n - b.n).map((b) => `<tr style="cursor:default"><td class="l">${esc(bpLabel(b))} <span class="dim">· ${b.nb} books</span></td><td>${dec(b.price)} <span class="dim">${esc(bkName(b.book))}</span></td><td><b>${pct(b.p)}</b></td><td class="${b.out ? "dim" : b.ev >= D.bookMinEv ? "pv-pos" : b.ev <= -0.05 ? "pv-neg" : "dim"}">${b.out ? `<span title="Price 30%+ above the other books: probably different rules or a stale line">⚠️</span> ` : ""}${(b.ev >= 0 ? "+" : "") + (b.ev * 100).toFixed(1)}%</td><td class="dim">${b.kask != null ? cents(b.kask) : "–"}</td></tr>`).join("")}
       </tbody></table></div>` : ""}
@@ -381,6 +379,131 @@ function viewMethod(app) {
   </div></section></div>`;
 }
 
+/* ---------- Simple screens (Jan 2): plain words first; the old technical screens stay under "More" */
+const MORE = [["analyst", "🚩 Corners and rule tests", "Every corners line, the sportsbooks, and how each rule did in the simulation."], ["picks", "⭐ Most likely results", "The model's surest calls for winner, goals and both teams to score."],
+  ["value", "💡 Price differences", "Every market where our chance is above Kalshi's price."], ["games", "📋 All matches, full detail", "Prices, our % and expected goals."],
+  ["players", "👟 Players, full table", "Shots, assists, saves and sportsbook prices."], ["record", "🧾 Full record", "Every number of the test, by market and by league."], ["method", "📖 How the model works", "The full method."]];
+const whole = (x) => (x == null ? "–" : x > 0 && x < 0.01 ? "<1%" : Math.round(x * 100) + "%");
+const usd = (x) => (x < 0 ? "−$" : "+$") + Math.abs(x).toFixed(Math.abs(x) >= 100 ? 0 : 2);
+const pays = (p) => "$" + (5 / (p + 0.07 * p * (1 - p))).toFixed(2);
+const hour = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+function dayOf(iso) {
+  const d = new Date(iso), k = (x) => x.toDateString(), t = new Date(), n = new Date(Date.now() + 864e5);
+  return k(d) === k(t) ? "Today" : k(d) === k(n) ? "Tomorrow" : d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+}
+function price3(e) {   // the price in one word
+  if (e == null) return ["No price", "sp-g"];
+  return e >= D.minEdge ? ["Cheap", "sp-up"] : e >= -0.035 ? ["Fair", "sp-g"] : ["Expensive", "sp-dn"];
+}
+const say = (x) => x.type === "Total" ? (x.text.startsWith("Over") ? `${Math.ceil(x.m.line)} or more goals` : `${Math.floor(x.m.line)} goals or fewer`)
+  : x.type === "BTTS" ? (x.text.endsWith("YES") ? "Both teams score" : "One team does not score") : x.text === "Draw" ? "It ends in a draw" : x.text.replace(/ to win$/, " wins");
+function plain(x) {   // a settled bet in words
+  const i = x.label.indexOf(": "), who = i > 0 ? x.label.slice(0, i) : "", what = i > 0 ? x.label.slice(i + 2) : x.label, no = x.side === "NO";
+  if (who && what === "first goalscorer") return `${who} ${no ? "does not score" : "scores"} the first goal`;
+  if (who && /^\d\+ goals$/.test(what)) return what === "1+ goals" ? `${who} ${no ? "does not score" : "scores"}` : `${who} ${no ? "does not score" : "scores"} ${what}`;
+  if (who) return no ? `${who}: NOT ${what}` : `${who}: ${what}`;
+  return no ? `NOT: ${what}` : what;
+}
+function total() {   // all Kalshi test bets together (corners are kept apart in the data)
+  const R = D.record, A = [R.all, R.corners].filter((a) => a && a.n), cost = A.reduce((s, a) => s + (a.roi ? a.pnl / a.roi : a.n * a.avgPrice), 0);
+  const n = A.reduce((s, a) => s + a.n, 0), won = A.reduce((s, a) => s + a.won, 0), pnl = A.reduce((s, a) => s + a.pnl, 0);
+  return { n, won, roi: cost ? pnl / cost : 0 };
+}
+function starTotal() {   // ⭐ bets, past test + new record
+  const R = D.record.noStar || {}, A = [R.test, R.live].filter((a) => a && a.n), n = A.reduce((s, a) => s + a.n, 0);
+  return n ? { n, won: A.reduce((s, a) => s + a.won, 0), roi: A.reduce((s, a) => s + a.roi * a.n, 0) / n } : { n: 0 };
+}
+function statusCard() {
+  const T = total(), S = starTotal(), good = T.roi > 0.02, even = Math.abs(T.roi) <= 0.02;
+  if (!T.n) return `<section class="panel sp-st"><b class="sp-big">⏳ No results yet</b></section>`;
+  return `<section class="panel sp-st ${good ? "up" : even ? "" : "dn"}"><b class="sp-big">${good ? "🟢 Winning so far" : even ? "🟡 About even so far" : "🔴 Losing so far"}</b>
+    <div class="sp-3"><div><b>${whole(T.won / T.n)}</b><small>Bets won<br>${T.won} of ${T.n}</small></div><div><b class="${T.roi >= 0 ? "pos" : "neg"}">${T.roi >= 0 ? "+" : "−"}${Math.abs(T.roi * 100).toFixed(1)}%</b><small>Return on<br>the money bet</small></div><div><b class="${(S.roi || 0) >= 0 ? "pos" : "neg"}">${S.n ? `${S.won} of ${S.n}` : "–"}</b><small>⭐ Best type<br>${S.n ? `${S.roi >= 0 ? "+" : "−"}${Math.abs(S.roi * 100).toFixed(0)}%` : ""}</small></div></div>
+    <p>${good ? "All of these are test bets without money. Start small." : `<b>All the bets together lose money.</b> ${S.n && S.roi > 0 ? "Only the ⭐ type is winning. Use the rest" : "Do not bet here yet. Use it"} to read the matches: who should win, and how many goals to expect.`}</p>
+    <a class="sp-l" href="#results">See results by type of bet ›</a></section>`;
+}
+const starCut = 0.02;   // more than 2¢ above the price of the pick: too late
+function starPicks() {
+  return ((D.record.noStar || {}).open || []).filter((x) => new Date(x.start).getTime() > Date.now()).sort((a, b) => a.start.localeCompare(b.start)).map((x) => {
+    const g = D.games.find((y) => y.mk.some((m) => m.t === x.t)), m = g && g.mk.find((y) => y.t === x.t), now = m && m.bid != null ? Math.round((1 - m.bid) * 100) / 100 : x.price;
+    return { x, g, now, late: now > x.price + starCut + 1e-9 || now > 0.95 };
+  });
+}
+function starSection() {
+  const R = D.record.noStar; if (!R) return "";
+  const P = starPicks(), L = R.live, T = R.test;
+  return `<h2 class="sp-h">⭐ Players who will NOT do it<small>${starTotal().roi > 0 ? "The only type of bet winning here: you" : "Losing now, do not bet it. You"} buy <b>NO</b>. Past test: ${T.won} of ${T.n}, +${Math.round(T.roi * 100)}%. ${L.n ? `New record since Jan 2: ${L.won} of ${L.n}, ${L.roi >= 0 ? "+" : "−"}${Math.abs(Math.round(L.roi * 100))}%.` : "New record starts Jan 2."}</small></h2>
+    ${P.length ? P.map(({ x, g, now, late }) => `<article class="panel sp-m" ${g ? `data-gid="${esc(g.id)}"` : ""}><div class="sp-mt"><span>${esc(D.leagues[x.league] || x.league)}</span><span>${dayOf(x.start)} ${hour(x.start)}</span></div>
+      <h3>${esc(plain(x))}</h3><p class="sp-sub">${esc(x.game)}</p>
+      <div class="sp-3"><div><b>${whole(x.p)}</b><small>Our chance</small></div><div><b>${cents(now)}</b><small>Price of NO now</small></div><div><b>${cents(Math.min(0.95, x.price + starCut))}</b><small>Max to pay</small></div></div>
+      ${late ? `<p class="sp-sub"><b>The price went up. Skip it unless it comes back down.</b></p>` : `<p class="sp-sub">In Kalshi choose <b>NO</b>. $5 pays ${pays(now)}.</p>`}<a class="sp-cta" href="${esc(kUrl(x.t))}" target="_blank" rel="noopener">Open in Kalshi</a></article>`).join("")
+      : `<div class="panel"><div class="empty">No ⭐ bet right now. Kalshi opens the player bets about a day before each match, so look again on match day.</div></div>`}
+    <p class="sp-note">Start small: one miss takes away the profit of about 6 wins, and ${T.n} bets can still be luck.</p>`;
+}
+function matchCard(g, day) {
+  const r = Object.fromEntries(g.mk.filter((m) => m.group === "Result" && m.kind === "win").map((m) => [m.side, m])), P = ["H", "T", "A"].map((s) => (r[s] && r[s].p) || 0), live = started(g);
+  const sum = P.reduce((a, b) => a + b, 0), rows = live ? [] : gamePicks(g);
+  return `<article class="panel sp-m" data-gid="${esc(g.id)}"><div class="sp-mt"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${live ? `<b class="neg">Playing now</b>` : (day === true ? dayOf(g.start) + " " : "") + hour(g.start)}</span></div>
+    <h3>${esc(g.home)} <i>vs</i> ${esc(g.away)}</h3>
+    ${sum > 0.5 ? `<div class="sp-bar" aria-hidden="true">${P.map((p, i) => `<i class="b${i}" style="flex:${Math.max(p, 0.02)}"></i>`).join("")}</div>
+    <div class="sp-bl"><span><b>${whole(P[0])}</b> ${esc(g.home)}</span><span><b>${whole(P[1])}</b> Draw</span><span><b>${whole(P[2])}</b> ${esc(g.away)}</span></div>` : ""}
+    ${rows.length ? `<div class="sp-rows"><div class="sp-r h"><span>Most likely</span><span>Chance</span><span>Kalshi</span></div>${rows.map((x) => { const [w, c] = price3(x.e); return `<div class="sp-r"><span>${esc(say(x))}</span><b>${whole(x.p)}</b><span>${x.price != null ? kLink(x.m, cents(x.price)) : "–"} <em class="${c}">${w}</em></span></div>`; }).join("")}</div>` : ""}
+    <div class="sp-more">Tap for every bet of this match ›</div></article>`;
+}
+const words = () => `<p class="sp-note"><b>Cheap</b> = Kalshi costs less than our chance. <b>Fair</b> = about right. <b>Expensive</b> = skip it. Cheap does not mean it will win${total().roi < 0 ? ": so far these bets lose money" : ""}.</p>`;
+function viewToday(app) {
+  const best = new Map(), K = D.record.corners || { n: 0 };
+  cornerPicks().forEach((x) => { const o = best.get(x.g.id); if (!o) best.set(x.g.id, { ...x, more: 0 }); else o.more++; });
+  const C = [...best.values()].sort((a, b) => a.g.start.localeCompare(b.g.start)), N = D.games.filter((g) => !started(g) && g.lam).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
+  app.innerHTML = `<div class="view">${statusCard()}${starSection()}
+    <h2 class="sp-h">🚩 Corners<small>${K.n && Math.abs(K.roi) > 0.02 ? (K.roi > 0 ? "Winning" : "Losing") : "About even"} so far: ${K.n ? `${K.won} of ${K.n}, ${K.roi >= 0 ? "+" : "−"}${Math.abs(K.roi * 100).toFixed(1)}%` : "no results yet"}. Test only, no real money.</small></h2>
+    ${C.length ? C.map(({ g, m, more }) => `<article class="panel sp-m" data-gid="${esc(g.id)}"><div class="sp-mt"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${dayOf(g.start)} ${hour(g.start)}</span></div>
+      <h3>${m.line != null ? Math.ceil(m.line) : parseInt(m.label, 10)} or more corners</h3><p class="sp-sub">${esc(g.home)} vs ${esc(g.away)}, both teams together${g.clam ? ` · we expect about ${Math.round(g.clam[0] + g.clam[1])}` : ""}</p>
+      <div class="sp-3"><div><b>${whole(m.p)}</b><small>Our chance</small></div><div><b>${cents(m.ask)}</b><small>Price now</small></div><div><b>${pays(m.ask)}</b><small>$5 pays</small></div></div>
+      <a class="sp-cta" href="${esc(kUrl(m.t))}" target="_blank" rel="noopener">See it in Kalshi</a>${more ? `<p class="sp-sub">${more} more corners line${more > 1 ? "s" : ""} of this match also pass${more > 1 ? "" : "es"}. Tap to see.</p>` : ""}</article>`).join("")
+      : `<div class="panel"><div class="empty">No corners bet right now. Kalshi opens corners 2 or 3 days before Premier League, La Liga and Champions League matches.</div></div>`}
+    <h2 class="sp-h">⚽ Next matches<small>What should happen, and if Kalshi's price is good.</small></h2>${words()}
+    <div class="sp-g">${N.map((g) => matchCard(g, true)).join("")}</div><a class="sp-l" href="#matches">See all matches ›</a></div>`;
+}
+function viewMatches(app) {
+  const G = games().slice().sort((a, b) => a.start.localeCompare(b.start)), cut = Date.now() + 3 * 864e5, near = G.filter((g) => new Date(g.start).getTime() < cut), late = G.filter((g) => new Date(g.start).getTime() >= cut);
+  const days = (L) => [...new Set(L.map((g) => dayOf(g.start)))].map((d) => `<h2 class="sp-h">${d}</h2><div class="sp-g">${L.filter((g) => dayOf(g.start) === d).map(matchCard).join("")}</div>`).join("");
+  app.innerHTML = `<div class="view">${leagueChips()}${words()}${G.length ? days(near) || `<div class="panel"><div class="empty">No matches in the next 3 days.</div></div>` : `<div class="panel"><div class="empty">No matches open on Kalshi for this league.</div></div>`}
+    ${late.length ? (st.late ? days(late) : `<button class="sp-cta" type="button" data-late="1">Show ${late.length} later matches</button>`) : ""}</div>`;
+}
+function viewScorers(app) {
+  const q = st.q.trim().toLowerCase(), cards = [];
+  games().slice().sort((a, b) => a.start.localeCompare(b.start)).forEach((g) => {
+    const t = `${g.home} ${g.away}`.toLowerCase().includes(q);
+    const L = g.mk.filter((m) => m.kind === "pgoal" && m.n === 1 && m.p != null && (!q || t || m.player.toLowerCase().includes(q))).sort((a, b) => b.p - a.p);
+    if (!L.length) return;
+    const row = (m) => { const s = (((g.players || {})[m.player]) || {}).status, [w, c] = price3(started(g) ? null : m.eYes); return `<div class="sp-r"><span>${esc(m.player)}${s === "start" ? ` <em class="sp-up">Starting</em>` : s === "bench" ? ` <em class="sp-g">Bench</em>` : ""}</span><b>${whole(m.p)}</b><span>${kLink(m, cents(m.ask))}${started(g) ? "" : ` <em class="${c}">${w}</em>`}</span></div>`; };
+    cards.push(`<article class="panel sp-m" data-gid="${esc(g.id)}"><div class="sp-mt"><span>${esc(D.leagues[g.league] || g.league)}</span><span>${started(g) ? `<b class="neg">Playing now</b>` : `${dayOf(g.start)} ${hour(g.start)}`}</span></div><h3>${esc(g.home)} <i>vs</i> ${esc(g.away)}</h3>
+      <div class="sp-rows"><div class="sp-r h"><span>Scores a goal</span><span>Chance</span><span>${started(g) ? "Kalshi, live" : "Kalshi"}</span></div>${L.slice(0, 8).map(row).join("")}</div>
+      <div class="sp-more">${L.length > 8 ? `${L.length - 8} more players. ` : ""}Tap for shots, assists and more ›</div></article>`);
+  });
+  app.innerHTML = `<div class="view">${leagueChips()}<div class="filters"><label class="fld">Find a player or team<input type="search" id="q" value="${esc(st.q)}" placeholder="Name…"></label></div>${words()}
+    ${cards.length ? `<div class="sp-g">${cards.slice(0, 30).join("")}</div>` : `<div class="panel"><div class="empty">${q ? "Nobody found with that name." : "No players yet. Kalshi opens them about a day before each match."}</div></div>`}</div>`;
+  const inp = $("#q");
+  inp.addEventListener("input", () => { st.q = inp.value; const pos = inp.selectionStart; viewScorers(app); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); });
+}
+const TYPES = { "Player goals": "Player goals", "Player other": "Assists, shots and saves", Corners: "Corners in the match", Goals: "Goals in the match", "Team goals": "Goals of one team", Result: "Who wins", Handicap: "Win by 2 or more", "1st half": "First half", "2nd half": "Second half", "Correct score": "Exact score", "First team to score": "First team to score", "Team shots": "Team shots",
+  Sportsbook: "Player bets at the sportsbooks", "Corners (books)": "Corners at the sportsbooks" };
+function viewResults(app) {
+  const R = D.record, E = Object.entries(R.byGroup).filter(([, a]) => a.n), book = (k) => k === "Sportsbook" || k === "Corners (books)";
+  const row = ([k, a]) => { const few = a.n < 30, c = few ? "sp-g" : a.roi > 0.02 ? "sp-up" : a.roi < -0.02 ? "sp-dn" : "sp-g", w = few ? "Few bets" : a.roi > 0.02 ? "Winning" : a.roi < -0.02 ? "Losing" : "Even";
+    return `<div class="sp-t"><span><b>${esc(TYPES[k] || k)}</b><small>Won ${a.won} of ${a.n} (${whole(a.won / a.n)})</small></span><em class="${c}">${w}</em><span class="v"><b class="${a.roi >= 0 ? "pos" : "neg"}">${a.roi >= 0 ? "+" : "−"}${Math.abs(a.roi * 100).toFixed(Math.abs(a.roi) < 0.1 ? 1 : 0)}%</b><small>$5 each: ${usd(a.roi * a.n * 5)}</small></span></div>`; };
+  const sort = (L) => L.sort((a, b) => (a[1].n < 30) - (b[1].n < 30) || b[1].roi - a[1].roi);
+  const win5 = (x) => (x.won ? (x.kind === "book" || x.kind === "cbook" ? x.pnl * 5 : (5 * x.pnl) / (1 - x.pnl)) : -5);
+  app.innerHTML = `<div class="view">${statusCard()}
+    ${R.noStar && R.noStar.test.n ? `<section class="panel"><div class="panel-h"><h2>⭐ Players who will NOT do it</h2><span class="sub">Buying NO at 80–95¢, when our chance is 5 points or more above the price</span></div><div class="panel-b">${[["Past test", R.noStar.test], ["New, since Jan 2", R.noStar.live]].filter(([, a]) => a && a.n).map(row).join("")}</div></section>` : ""}
+    <section class="panel"><div class="panel-h"><h2>Results by type of bet</h2><span class="sub">Bets on Kalshi. "Few bets" = under 30, too early to know.</span></div><div class="panel-b">${sort(E.filter(([k]) => !book(k))).map(row).join("")}</div></section>
+    ${E.some(([k]) => book(k)) ? `<section class="panel"><div class="panel-h"><h2>At the sportsbooks</h2><span class="sub">DraftKings, FanDuel and others, not Kalshi. Kept apart.</span></div><div class="panel-b">${sort(E.filter(([k]) => book(k))).map(row).join("")}</div></section>` : ""}
+    <section class="panel"><div class="panel-h"><h2>Last results</h2><span class="sub">What $5 on each one would have made</span></div><div class="panel-b">${R.list.slice(0, 40).map((x) => `<div class="sp-t"><span><b>${x.won ? "✅" : "❌"} ${esc(plain(x))}</b><small>${esc(x.game)} · ${new Date(x.start).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · paid ${x.kind === "book" || x.kind === "cbook" ? dec(x.price) : cents(x.price)}</small></span><span class="v"><b class="${x.won ? "pos" : "neg"}">${usd(win5(x))}</b></span></div>`).join("") || `<div class="empty">No results yet.</div>`}</div></section></div>`;
+}
+function viewMore(app) {
+  app.innerHTML = `<div class="view"><h2 class="sp-h">More detail<small>The technical screens, for when you want every number.</small></h2><section class="panel"><div class="panel-b">${MORE.map(([h, t, d]) => `<a class="sp-t" href="#${h}"><span><b>${t}</b><small>${d}</small></span><span class="v">›</span></a>`).join("")}</div></section></div>`;
+}
+
 /* ---------- live prices (every minute, through the Cloudflare proxy; the model stays from the last build) */
 function reprice(m) {
   if (m.p == null) return;
@@ -422,12 +545,15 @@ function stampLive() {
 
 /* ---------- routing / boot */
 function route() {
-  let v = (location.hash || "#analyst").slice(1); if (!VIEWS.includes(v)) v = "analyst";
-  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ analyst: viewAnalyst, picks: viewPicks, value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
+  let v = (location.hash || "#today").slice(1); if (!VIEWS.includes(v)) v = "today";
+  const old = MORE.some(([h]) => h === v);
+  document.querySelectorAll(".tab").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + (old ? "more" : v) ? "page" : "false"));
+  ({ today: viewToday, matches: viewMatches, scorers: viewScorers, results: viewResults, more: viewMore, analyst: viewAnalyst, picks: viewPicks, value: viewValue, games: viewGames, players: viewPlayers, record: viewRecord, method: viewMethod })[v]($("#app"));
+  if (old) $("#app .view").insertAdjacentHTML("afterbegin", `<a class="sp-l" href="#more">‹ Back to More</a>`);
 }
 document.addEventListener("click", (e) => {
   if (e.target.closest("a")) return;
+  if (e.target.closest("[data-late]")) { st.late = true; route(); return; }
   const c = e.target.closest(".sc-chip");
   if (c) {
     if (c.dataset.league) st.league = c.dataset.league;
@@ -447,13 +573,13 @@ async function checkCodeVersion() {
 }
 async function boot() {
   try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* private mode */ }
-  loadBT().then(() => { if (D && (location.hash || "#analyst") === "#analyst") route(); });
+  loadBT().then(() => { if (D && location.hash === "#analyst") route(); });
   try { await load(); } catch (e) { $("#app").innerHTML = `<div class="panel"><div class="empty">No soccer data yet: it is created on the next update.</div></div>`; return; }
-  const stamp = () => `<span><span class="live-dot" aria-hidden="true"></span>Model <b>${new Date(D.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</b> · <span id="live-lbl"></span></span>`;
+  const stamp = () => `<span><span class="live-dot" aria-hidden="true"></span>Updated <b>${new Date(D.generatedAt).toLocaleTimeString("en-US", { timeStyle: "short" })}</b> · <span id="live-lbl"></span></span>`;
   $("#meta").innerHTML = `<button class="theme-btn" id="refresh-btn" type="button">Refresh</button><span id="stamp">${stamp()}</span><button class="theme-btn" id="theme-btn" type="button">Theme</button>`;
   $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) { /* private mode */ } });
   $("#refresh-btn").addEventListener("click", async () => { checkCodeVersion(); try { await load(); $("#stamp").innerHTML = stamp(); route(); } catch (e) { /* keep old data */ } refreshLive(); });
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => { closeModal(); route(); window.scrollTo(0, 0); });
   route();
   refreshLive();
   liveTimer = setInterval(refreshLive, LIVE_EVERY);

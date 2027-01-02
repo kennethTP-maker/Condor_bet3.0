@@ -815,6 +815,16 @@ def update_picks(games, now, cbooks=()):
     return book
 
 
+NO_SINCE = "2027-01-02T21:00"
+
+
+def no_star(b):
+    """⭐ "He will not": NO on a player prop at 80-95c with +5c or more. Found Jan 2, 2027 in this app's own record (42 of 44,
+    +11%, both halves positive; the same bets with a smaller edge lost). Best of 59 rules tried, and the best of 59 looks this
+    good by luck about 1 time in 3, so only bets that start after NO_SINCE are a clean test."""
+    return b.get("kind") in ("pgoal", "pfirst", "pinfo") and b.get("side") == "NO" and 0.80 <= b["price"] <= 0.95 and (b.get("edge") or 0) >= 0.05
+
+
 def record(book):
     done = [b for b in book.values() if "won" in b]
     kal_done = [b for b in done if b.get("kind") not in ("book", "corners", "cbook")]
@@ -836,6 +846,8 @@ def record(book):
         leagues.setdefault(x["league"], []).append(x)
     return dict(all=agg(kal_done), books=agg([x for x in done if x.get("kind") == "book"]),
                 corners=agg([x for x in done if x.get("kind") == "corners"]),
+                noStar=dict(test=agg([x for x in done if no_star(x) and x["start"] < NO_SINCE]), live=agg([x for x in done if no_star(x) and x["start"] >= NO_SINCE]),
+                            open=[x for x in book.values() if no_star(x) and "won" not in x]),
                 cornersOpen=[x for x in book.values() if x.get("kind") == "corners" and "won" not in x],
                 cornerBooks=agg([x for x in done if x.get("kind") == "cbook"]),
                 cornerBooksList=sorted([x for x in done if x.get("kind") == "cbook"], key=lambda x: x["start"], reverse=True)[:40], byGroup={k: agg(v) for k, v in sorted(groups.items())},
