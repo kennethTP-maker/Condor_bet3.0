@@ -70,7 +70,7 @@ async function boot() {
       { name: "eBasketball Radar", href: "../ebasketball/", icon: "🏀", bg: "#f4723022", badge: ["b-edge", "EDGE"], desc: "NBA 2K matches: 🔥 picks, totals." },
       { name: "CS2 Radar", href: "../cs2/", icon: "🔫", bg: "#dc3c3d22", desc: "Counter-Strike 2: team ratings, picks at 45–65¢." },
       { name: "NHL Radar", href: "../", icon: "🏒", bg: "#4aa8ff22", desc: "Hockey: player props and underdogs under 35¢." },
-      { name: "Soccer Props", href: "../soccer/", icon: "🥅", bg: "#0b7a3e22", badge: ["b-test", "TEST"], desc: "Every Kalshi soccer prop (game + player) priced by one match model, Pinnacle-anchored.",
+      { name: "Soccer Props", href: "../soccer/", icon: "🥅", bg: "#0b7a3e22", badge: ["b-test", "TEST"], desc: "Real soccer: who should win, how many goals and who scores, next to Kalshi's price. Test only.",
         live: sp ? `${sp.games.filter((g) => !g.live).length} matches · ${sp.games.reduce((n, g) => n + g.mk.length, 0)} props open` : "" },
       { name: "NBA Radar", href: "../nba/", icon: "🏀", bg: "#8b97a822", badge: ["b-info", "INFO"], desc: "NBA players and Kalshi props (no edge found: info only)." },
     ]],
