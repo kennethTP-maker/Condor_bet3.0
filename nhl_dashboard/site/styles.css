@@ -347,3 +347,5 @@ td.pv-win { color: var(--up); font-weight: 700; background: color-mix(in srgb, v
 .cb-s { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: rgba(242,166,0,.18); font-size: 12px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 .cb-k { margin: 0 0 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line, #e5e7eb); font-size: 13px; line-height: 1.5; }
 .cb > summary > b { text-align: right; } .cb-w { display: block; font-size: 11px; font-weight: 500; opacity: .7; text-align: right; }
+.cb-l { display: block; margin-top: 2px; font-size: 12px; } .cb-r .cb-l.ok, .cb-l.ok { color: var(--up); } .cb-r .cb-l.no, .cb-l.no { color: var(--down); }
+.cb-f { background: rgba(234,88,12,.16); }

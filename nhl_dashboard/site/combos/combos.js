@@ -36,6 +36,14 @@ const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(0);
 /* ⭐ the player met both lines in 80%+ of his last 10 games */
 const starOf = (p) => !!(p.hit && D.stars && p.hit[1] >= D.stars.min && p.hit[0] / p.hit[1] >= D.stars.rate);
 const starTag = (p) => (starOf(p) ? ` <span class="cb-s" title="Met both lines in ${p.hit[0]} of his last ${p.hit[1]} games">⭐ ${p.hit[0]} of ${p.hit[1]}</span>` : "");
+/* Jan 2: what he did on these same lines in his last game */
+const lastGame = (p) => { const L = p.prev; if (!L) return "";
+  const u = (l) => legText(l).replace(/^\S+ /, "").replace("points + rebounds + assists", "PRA"), day = new Date(L.d + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const what = L.v.map((v, i) => `${v} ${u(p.legs[i])}`).join(" + ");
+  return `<small class="cb-l ${L.ok ? "ok" : "no"}">${L.ok ? "✅ Met it" : "❌ Missed it"} last game: ${what} · ${day}</small>`; };
+/* 🔥 he met it in each of his last 3 or more games */
+const fireOf = (p) => !!(p.prev && p.prev.run >= 3);
+const fireTag = (p) => (fireOf(p) ? ` <span class="cb-s cb-f">🔥 ${p.prev.run >= 10 ? "10+" : p.prev.run}</span>` : "");
 const money2 = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(2);
 /* the bets of one combo type: today's (to come, playing, settled) and the last day with results before today */
 const dayOf = (iso) => new Date(iso).toLocaleDateString("en-CA");
@@ -53,9 +61,9 @@ function betsHtml(id) {
   const short = (l) => legText(l).replace("points + rebounds + assists", "PRA");
   const line = (p) => { const done = p.won != null, legs = p.legs.map((l) => (l.url && !done ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${short(l)}</a>` : `${done && !p.won && !l.won ? "❌ " : ""}${short(l)}`)).join(" + ");
     const right = done ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "Won" : "Lost"}</b><small>${money2(5 * p.pnl)}</small>` : p.price && new Date(p.start) > Date.now() ? `<b>${c(p.price)}</b><small>now</small>` : p.max && new Date(p.start) > Date.now() ? `<b class="pos">${c(p.max)}</b><small>or less</small>` : `<small>Waiting for<br>the result</small>`;
-    return `<div class="cb-r"><span><b>${esc(p.player)}${starTag(p)}</b><small>${legs}</small></span><em>${right}</em></div>`; };
+    return `<div class="cb-r"><span><b>${esc(p.player)}${starTag(p)}${fireTag(p)}</b><small>${legs}</small>${lastGame(p)}</span><em>${right}</em></div>`; };
   const g = (xs) => { const G = new Map(); xs.forEach((p) => { const k = p.game + "|" + p.start; if (!G.has(k)) G.set(k, []); G.get(k).push(p); });
-    return [...G].map(([k, ps]) => `<div class="cb-g"><p>${esc(k.split("|")[0])} · ${tShort(k.split("|")[1])}</p>${ps.sort((a, b) => starOf(b) - starOf(a) || (starOf(a) ? b.hit[0] / b.hit[1] - a.hit[0] / a.hit[1] : 0)).map(line).join("")}</div>`).join(""); };
+    return [...G].map(([k, ps]) => `<div class="cb-g"><p>${esc(k.split("|")[0])} · ${tShort(k.split("|")[1])}</p>${ps.sort((a, b) => starOf(b) - starOf(a) || (starOf(a) ? b.hit[0] / b.hit[1] - a.hit[0] / a.hit[1] : 0) || ((b.prev || {}).run || 0) - ((a.prev || {}).run || 0)).map(line).join("")}</div>`).join(""); };
   const h = (t, xs) => { const d = xs.filter((p) => p.won != null), w = d.filter((p) => p.won).length, u = d.reduce((a, p) => a + 5 * (p.pnl || 0), 0); return `<div class="cb-h"><b>${t}</b>${d.length ? `<span>won ${w} of ${d.length} · <b class="${u >= 0 ? "pos" : "neg"}">${money2(u)}</b></span>` : ""}</div>`; };
   const day = b.last && new Date(b.last + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   return `${h("Today", b.T)}${b.now.length || b.T.length ? g(b.now) + g(b.T) : `<p class="dim cb-e">No bets of this type today.</p>`}
@@ -70,8 +78,8 @@ function card(p, res) {
     ? `<b class="${p.won ? "pos" : "neg"}">${p.won ? "✅ Won" : "❌ Lost"}</b>${p.paid ? `<span class="dim" style="font-size:12px">at ${c(p.paid)} · $5 → ${money2(5 * p.pnl)}</span>` : ""}`
     : `<span style="font-size:14px">Bet if the combo costs <b class="pos" style="font-size:16px">${c(p.max)} or less</b></span><span class="dim" style="font-size:12px">pays about ×${(1 / p.max).toFixed(1)} · wins ${esc(S.win || "")}</span>`;
   return `<div class="panel" style="padding:10px 12px;margin:0">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15px">${icon(p)} ${esc(p.player)}${starTag(p)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
-    <div style="font-size:14px;margin:6px 0">${legs}</div>
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15px">${icon(p)} ${esc(p.player)}${starTag(p)}${fireTag(p)}</b><span class="dim" style="font-size:12px">${esc(p.game)} · ${tShort(p.start)}</span></div>
+    <div style="font-size:14px;margin:6px 0">${legs}${lastGame(p)}</div>
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">${foot}</div></div>`;
 }
 const list = (xs) => (xs.length ? `<div style="display:grid;gap:8px">${xs.map((p) => card(p, false)).join("")}</div>` : `<div class="empty" style="padding:8px">None right now. New ones show up before each game.</div>`);
@@ -126,8 +134,8 @@ function viewPlayers(app) {
   };
   const sec = (sp, h) => `<section class="panel"><div class="panel-h"><h2>${h}</h2><span class="sub">tap a prop to see its players</span></div><div class="panel-b">${X.types.filter((t) => t.sport === sp).map(row).join("")}</div></section>`;
   app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>⭐ Players who deliver</h2></div><div class="panel-b" style="font-size:14px;line-height:1.55">
-    <p style="margin:0 0 8px">Each player met <b>that same line</b> in at least 8 of his last 10 games. We show the highest line he keeps meeting.</p>
-    <p style="margin:0"><b>They win often, but they do not make money by themselves.</b> This season the NBA ones won about 78% and cost about 78¢, so the profit was close to zero. For the NFL we do not have past prices yet, and games where a player had no catch, run or pass are not counted.</p></div></section>
+    <p style="margin:0 0 8px">Each player met <b>that same line</b> in at least 8 of his last 10 games. We show the highest line he keeps meeting, and if he met it in his last game (✅ or ❌). <b>🔥 6</b> = he met it in his last 6 games in a row (shown from 3).</p>
+    <p style="margin:0"><b>They win often, but they do not make money by themselves.</b> This season the NBA ones won about 78% and cost about 78¢, so the profit was close to zero. NBA ⭐ players with 🔥 did it again 80% of the time, those without it 76%. Kalshi charges more for the 🔥 ones too, so the profit is the same. For the NFL we do not have past prices yet, and games where a player had no catch, run or pass are not counted.</p></div></section>
     ${sec("NBA", "🏀 NBA")}${sec("NFL", "🏈 NFL")}</div>`;
   openRows(app);
 }

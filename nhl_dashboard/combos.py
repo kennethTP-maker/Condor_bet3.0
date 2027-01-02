@@ -305,6 +305,9 @@ def prop_stars(allrows, logs, now):
                 if best:
                     best["legs"][0]["url"] = page_url(best["legs"][0]["t"])
                     book[best["key"]] = best
+    for b in book.values():   # games of the last days saved before "prev" existed
+        if "prev" not in b and b["start"] >= iso(now - timedelta(hours=60)):
+            both_lines(b, logs)
     due = [b for b in book.values() if "won" not in b and iso(now - timedelta(hours=3)) > b["start"]]
     for i in range(0, len(due), 50):
         q = {b["legs"][0]["t"]: b for b in due[i:i + 50]}
@@ -321,14 +324,15 @@ def prop_stars(allrows, logs, now):
         xs = [b for b in book.values() if b["rule"] == f"{sport}:{stat}" and "won" in b]
         types.append(dict(id=f"{sport}:{stat}", sport=sport, stat=STAT[stat], past=past, n=len(xs), won=sum(b["won"] for b in xs),
                           pnl=round(sum(b["pnl"] for b in xs), 2)))
-    slim = lambda b: {k: b[k] for k in ("rule", "sport", "game", "player", "start", "price", "hit", "legs", "won", "paid", "pnl") if k in b}  # noqa: E731
+    slim = lambda b: {k: b[k] for k in ("rule", "sport", "game", "player", "start", "price", "hit", "prev", "legs", "won", "paid", "pnl") if k in b}  # noqa: E731
     return dict(types=types, picks=[slim(b) for b in book.values() if b["start"] > iso(now)],
                 days=sorted([slim(b) for b in book.values() if iso(now - timedelta(hours=60)) <= b["start"] <= iso(now)],
                             key=lambda b: b["start"], reverse=True))
 
 
 def both_lines(b, logs):
-    """[games where the player met every line, games] over his last 10 before this one, or None."""
+    """[games where the player met every line, games] over his last 10 before this one, or None.
+    Also leaves in b["prev"] his last game: date, what he did on each line, if he met them all, and how many in a row."""
     ev = b["key"].split("|")[0]
     need = []
     for l in b["legs"]:
@@ -337,7 +341,13 @@ def both_lines(b, logs):
             return None
         need.append((CODE[l["stat"]], int(x.group(1))))
     G = [v for d, v in logs.get(b["sport"], {}).get(pname(b["player"]), []) if d < ev_date(ev)][-10:]
-    return [sum(all(v[s] >= n for s, n in need) for v in G), len(G)] if len(G) >= 5 else None
+    if len(G) < 5:
+        return None
+    met = [all(v[s] >= n for s, n in need) for v in G]
+    day = [d for d, v in logs[b["sport"]][pname(b["player"])] if d < ev_date(ev)][-1]
+    b["prev"] = dict(d=f"{day:%Y-%m-%d}", v=[int(G[-1][s]) for s, _ in need], ok=met[-1],
+                     run=next((i for i, x in enumerate(reversed(met)) if not x), len(met)))
+    return [sum(met), len(met)]
 
 
 def is_star(h):
@@ -427,7 +437,7 @@ def main():
     except Exception as e:  # noqa: BLE001
         print("box scores:", e)
     for b in book.values():   # his record on these two lines as it stood before the game
-        if not b.get("hit") or "won" not in b:
+        if not b.get("hit") or "won" not in b or ("prev" not in b and b["start"] >= iso(now - timedelta(hours=60))):
             b["hit"] = both_lines(b, logs) or b.get("hit")
     cut = iso(now - timedelta(days=60))
     book = {k: v for k, v in book.items() if v["start"] >= cut}
@@ -456,7 +466,7 @@ def main():
             c[1] += 1
     live = sorted([b for b in book.values() if "won" not in b and b["start"] > iso(now)], key=lambda b: (b["start"], -b["fair"] + b["prod"]))
     # Dec 31: the Record tab opens each combo type with its bets of the last days (in play and settled)
-    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl", "hit")},
+    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl", "hit", "prev")},
                           legs=[dict(label=l["label"], stat=l["stat"], won=l.get("won"), url=l.get("url") if "won" not in b else None) for l in b["legs"]])
     since = iso(now - timedelta(hours=60))
     days = [slim(b) for b in sorted(book.values(), key=lambda b: b["start"], reverse=True) if since <= b["start"] <= iso(now)]
