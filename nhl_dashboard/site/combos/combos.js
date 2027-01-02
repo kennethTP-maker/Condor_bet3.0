@@ -37,9 +37,11 @@ const money = (x) => (x >= 0 ? "+" : "−") + "$" + Math.abs(x).toFixed(0);
 const starOf = (p) => !!(p.hit && D.stars && p.hit[1] >= D.stars.min && p.hit[0] / p.hit[1] >= D.stars.rate);
 const starTag = (p) => (starOf(p) ? ` <span class="cb-s" title="Met both lines in ${p.hit[0]} of his last ${p.hit[1]} games">⭐ ${p.hit[0]} of ${p.hit[1]}</span>` : "");
 /* Jan 2: what he did on these same lines in his last game */
-const lastGame = (p) => { const L = p.prev; if (!L) return "";
+const lastGame = (p) => { const L = p.prev; if (!L || !L.v) return "";
   const u = (l) => legText(l).replace(/^\S+ /, "").replace("points + rebounds + assists", "PRA"), day = new Date(L.d + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const what = L.v.map((v, i) => `${v} ${u(p.legs[i])}`).join(" + ");
+  const say = (vs) => vs.map((v, i) => `${v} ${u(p.legs[i])}`).join(" + "), what = say(L.v);
+  // the game is over: first what he did in the game of the bet, then the game before it in grey
+  if (p.won != null) return `${p.got ? `<small class="cb-l ${p.won ? "ok" : "no"}"><b>In this game: ${say(p.got)}</b></small>` : ""}<small class="cb-l dim">Game before (${day}): ${what}</small>`;
   return `<small class="cb-l ${L.ok ? "ok" : "no"}">${L.ok ? "✅ Met it" : "❌ Missed it"} last game: ${what} · ${day}</small>`; };
 /* 🔥 he met it in each of his last 3 or more games */
 const fireOf = (p) => !!(p.prev && p.prev.run >= 3);

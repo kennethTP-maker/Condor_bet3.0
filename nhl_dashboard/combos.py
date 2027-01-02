@@ -308,6 +308,9 @@ def prop_stars(allrows, logs, now):
     for b in book.values():   # games of the last days saved before "prev" existed
         if "prev" not in b and b["start"] >= iso(now - timedelta(hours=60)):
             both_lines(b, logs)
+    for b in book.values():
+        if not b.get("got") and iso(now - timedelta(hours=60)) <= b["start"] <= iso(now):
+            b["got"] = this_game(b, logs)
     due = [b for b in book.values() if "won" not in b and iso(now - timedelta(hours=3)) > b["start"]]
     for i in range(0, len(due), 50):
         q = {b["legs"][0]["t"]: b for b in due[i:i + 50]}
@@ -324,7 +327,7 @@ def prop_stars(allrows, logs, now):
         xs = [b for b in book.values() if b["rule"] == f"{sport}:{stat}" and "won" in b]
         types.append(dict(id=f"{sport}:{stat}", sport=sport, stat=STAT[stat], past=past, n=len(xs), won=sum(b["won"] for b in xs),
                           pnl=round(sum(b["pnl"] for b in xs), 2)))
-    slim = lambda b: {k: b[k] for k in ("rule", "sport", "game", "player", "start", "price", "hit", "prev", "legs", "won", "paid", "pnl") if k in b}  # noqa: E731
+    slim = lambda b: {k: b[k] for k in ("rule", "sport", "game", "player", "start", "price", "hit", "prev", "got", "legs", "won", "paid", "pnl") if k in b}  # noqa: E731
     return dict(types=types, picks=[slim(b) for b in book.values() if b["start"] > iso(now)],
                 days=sorted([slim(b) for b in book.values() if iso(now - timedelta(hours=60)) <= b["start"] <= iso(now)],
                             key=lambda b: b["start"], reverse=True))
@@ -348,6 +351,12 @@ def both_lines(b, logs):
     b["prev"] = dict(d=f"{day:%Y-%m-%d}", v=[int(G[-1][s]) for s, _ in need], ok=met[-1],
                      run=next((i for i, x in enumerate(reversed(met)) if not x), len(met)))
     return [sum(met), len(met)]
+
+
+def this_game(b, logs):
+    """What he did on each line in the game of the bet, once its box score is in."""
+    G = [v for d, v in logs.get(b["sport"], {}).get(pname(b["player"]), []) if d == ev_date(b["key"].split("|")[0])]
+    return [int(G[0][CODE[l["stat"]]]) for l in b["legs"]] if G else None
 
 
 def is_star(h):
@@ -436,6 +445,9 @@ def main():
         logs["NFL"] = nfl_logs(now)
     except Exception as e:  # noqa: BLE001
         print("box scores:", e)
+    for b in book.values():
+        if not b.get("got") and "won" in b and b["start"] >= iso(now - timedelta(hours=60)):
+            b["got"] = this_game(b, logs)
     for b in book.values():   # his record on these two lines as it stood before the game
         if not b.get("hit") or "won" not in b or ("prev" not in b and b["start"] >= iso(now - timedelta(hours=60))):
             b["hit"] = both_lines(b, logs) or b.get("hit")
@@ -466,7 +478,7 @@ def main():
             c[1] += 1
     live = sorted([b for b in book.values() if "won" not in b and b["start"] > iso(now)], key=lambda b: (b["start"], -b["fair"] + b["prod"]))
     # Dec 31: the Record tab opens each combo type with its bets of the last days (in play and settled)
-    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl", "hit", "prev")},
+    slim = lambda b: dict({k: b.get(k) for k in ("rule", "sport", "game", "player", "start", "won", "paid", "pnl", "hit", "prev", "got")},
                           legs=[dict(label=l["label"], stat=l["stat"], won=l.get("won"), url=l.get("url") if "won" not in b else None) for l in b["legs"]])
     since = iso(now - timedelta(hours=60))
     days = [slim(b) for b in sorted(book.values(), key=lambda b: b["start"], reverse=True) if since <= b["start"] <= iso(now)]
