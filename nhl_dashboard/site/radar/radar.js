@@ -35,7 +35,7 @@ function viewTypes(app) {
     <div style="font-size:13px;margin:3px 0"><b>Live:</b> ${recTxt(t)}</div><div class="tt-ev">${esc(t.why)}${t.test ? " Still in Test at Totals Desk: weak study, good live record." : ""} <a href="${esc(t.href)}">Open ${esc(t.app)} ↗</a></div>
     ${t.picks.length ? t.picks.slice(0, 5).map((x) => pickRow(x)).join("") + (t.picks.length > 5 ? `<details><summary style="cursor:pointer;font-size:13px;padding:6px 0">+ ${t.picks.length - 5} more</summary>${t.picks.slice(5).map((x) => pickRow(x)).join("")}</details>` : "") : `<div class="empty" style="padding:8px">No open picks right now.</div>`}</div>`;
   const W = D.weak || [];
-  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>💪 Proven types</h2><span class="sub">Ranked by live return. A type stays only while its live record holds: Totals ${D.strong.n}+ picks, ${Math.round(D.strong.hit * 100)}%+ won, +${Math.round(D.strong.roi * 100)}% or better; eSports tournaments ${D.typeMin.n}+ ladder steps and positive.</span></div>
+  app.innerHTML = `<div class="view"><section class="panel"><div class="panel-h"><h2>💪 Proven types</h2><span class="sub">Ranked by live return. A type stays only while its live record holds: Totals ${D.strong.n}+ picks, ${Math.round(D.strong.hit * 100)}%+ won, +${Math.round(D.strong.roi * 100)}% or better; eSports tournaments ${D.typeMin.n}+ picks and positive.</span></div>
     <div class="panel-b">${D.types.length ? D.types.map(panel).join("") : `<div class="empty">No bet type meets the bar right now.</div>`}</div></section>
     ${W.length ? `<section class="panel" style="border-left:4px solid var(--down)"><div class="panel-h"><h2>🚫 Left out</h2><span class="sub">Losing or too few live results: their picks are hidden.</span></div><div class="panel-b">${W.map((t) => `<div class="tt-row"><span>${esc(t.sport)} · ${esc(t.name)}</span><span class="tt-r">${t.won} of ${t.n} · <span class="${t.roi >= 0 ? "pos" : "neg"}">${pct(t.roi)}</span></span></div>`).join("")}</div></section>` : ""}</div>`;
 }
@@ -57,7 +57,7 @@ function viewRules(app) {
     <p><b>Singles, not parlays.</b> A parlay adds no edge, it only multiplies it and loses far more often (4-leg parlays of 88% picks lose 4 times in 10). Simulated on the NBA 1st half: singles +0.4%, 4-leg combos +2%, 6-leg −17%.</p>
     <p><b>Price.</b> Never pay above the max shown on a pick: above it the edge was not there.</p>
     <p><b>What was tested and does NOT work</b> (Dec 2026): Kalshi vs Pinnacle's fair price on game winners (945 games: Kalshi follows the sharp books, "+3% edge" picks lost 16%); first touchdown; touchdowns under 20¢; cheap lottos; soccer team-goal overs.</p>
-    <p><b>Where the list comes from.</b> Totals Desk (live record since Dec 11) and the eSports 🔥 picks judged by the ladder's real steps. A type drops out by itself when its live record falls below the bar.</p></div></section></div>`;
+    <p><b>Where the list comes from.</b> Totals Desk (live record since Dec 11) and the eSports 🔥 picks judged by every pick of the app. A type drops out by itself when its live record falls below the bar.</p></div></section></div>`;
 }
 function route() {
   let v = (location.hash || "#now").slice(1); if (!VIEWS.includes(v)) v = "now";

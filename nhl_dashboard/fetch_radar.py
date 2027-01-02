@@ -9,7 +9,7 @@
    A study on Dec 15, 2026 found none: this is an alarm, not a money machine.
 2. Proven edges: reads the other apps' data (run after them) and keeps only bet types with a positive live record:
    - Totals Desk "Strongest" rules (10+ settled, 55%+ won, +10% or better) and their open picks;
-   - eBasketball / eSoccer 🔥 picks at the ladder's 60-80c band, per tournament, judged by the ladder's live steps
+   - eBasketball / eSoccer 🔥 picks at the ladder's 60-80c band, per tournament, judged by every settled pick of the app
      (real Kalshi prices); a tournament with a losing record is left out.
 """
 import json, math, os, re, sys, time, urllib.parse, urllib.request
@@ -23,7 +23,7 @@ ARB = HERE / "cache" / "radar_arb.json"
 KALSHI = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 HDR = json.loads(os.environ.get("KALSHI_HDR", "{}"))
 STRONG = dict(n=10, hit=0.55, roi=0.10)
-TYPE_MIN = dict(n=15, roi=0.0)     # eSports tournament: 15+ ladder steps and a positive return
+TYPE_MIN = dict(n=50, roi=0.0)     # eSports tournament: 50+ settled 🔥 picks and a positive return
 
 
 def fee(p):
@@ -145,7 +145,6 @@ def totals_types(now):
 def esports_types(now):
     lad = load("ladder/data/ladder.json")
     lo, hi = (lad.get("rules") or {}).get("ebasketball", [0.6, 0.8])
-    steps = [s for r in lad.get("runs") or [] for s in r["steps"] if s.get("won") is not None]
     out = []
     for sport, icon, nice in (("ebasketball", "🏀", "eBasketball"), ("esoccer", "⚽", "eSoccer")):
         d = load(f"{sport}/data/{sport}.json")
@@ -153,11 +152,13 @@ def esports_types(now):
         for p in d.get("players") or []:
             if p.get("tours"):
                 tour_of[p["name"]] = p["tours"][0]
-        rec = {}
-        for s in steps:
-            if s["sport"] != sport:
+        # Jan 2: every 🔥 pick of the app in the band, not only the ones the ladder played (Valhalla Cup 4 read 36 of 38;
+        # the whole list was 76%, so the page and the eSoccer app told two different stories)
+        rec, ms = {}, json.loads((HERE / "cache" / f"{sport}_matches.json").read_text())
+        for key, s in json.loads((HERE / "cache" / f"picks_{sport}.json").read_text()).items():
+            if s.get("status") != "settled" or s.get("won") not in (True, False) or not s.get("fire") or not lo <= s["ask"] <= hi:
                 continue
-            t = tour_of.get(s["label"].replace(" wins", ""), "?")
+            t = (ms.get(key) or {}).get("tour") or tour_of.get(s["label"].replace(" wins", ""), "All matches" if sport == "ebasketball" else "?")
             a = rec.setdefault(t, [0, 0, 0.0, 0.0])
             a[0] += 1
             a[1] += bool(s["won"])
@@ -170,7 +171,7 @@ def esports_types(now):
             ok = n >= TYPE_MIN["n"] and roi > TYPE_MIN["roi"]
             picks = []
             for m in d.get("upcoming") or []:
-                if m.get("tour") != tour or not m.get("fire") or m["start"] < iso(now):
+                if (m.get("tour") or ("All matches" if sport == "ebasketball" else None)) != tour or not m.get("fire") or m["start"] < iso(now):
                     continue
                 for side in m["fire"]:
                     ask = ((m.get("pa") if side == "A" else m.get("pb")) or {}).get("ask")
@@ -181,7 +182,7 @@ def esports_types(now):
                                       max=hi, url=f"https://kalshi.com/markets/kx{sport}game/{sport}-game/{m['id'].lower()}"))
             out.append(dict(id=f"{sport}_{tour}", app=f"{nice} Radar", href=f"../{sport}/", sport=f"{icon} {nice}", name=f"{tour} · 🔥 picks at {round(lo * 100)}–{round(hi * 100)}¢",
                             test=False, n=n, won=w, roi=round(roi, 4), usd5=round(5 * pnl / cost * n, 2) if cost else 0, picks=sorted(picks, key=lambda x: x["start"]) if ok else [],
-                            ok=ok, why="Live record of the ladder's steps (real Kalshi prices, fee included)."))
+                            ok=ok, why="Every 🔥 pick of the app at this price (real Kalshi prices, fee included)."))
     return out
 
 
