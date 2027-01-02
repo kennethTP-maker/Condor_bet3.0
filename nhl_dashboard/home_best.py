@@ -33,8 +33,9 @@ def bets(sport, ok):
 
 
 def top3():
-    r = load("site/top3/data/top3.json")["record"]["live"]
-    return r["won"], r["n"], r["pnl"]
+    d = load("site/top3/data/top3.json")
+    rs = [d["record"]["live"]] + ([d["women"]["record"]["live"]] if d.get("women") else [])   # both sports together
+    return sum(r["won"] for r in rs), sum(r["n"] for r in rs), sum(r["pnl"] for r in rs)
 
 
 def cs2():
@@ -68,7 +69,7 @@ def stars():
 
 
 ROWS = [
-    ("top3", "up to 3 picks a day", top3),
+    ("top3", "eBasketball + women's college", top3),
     ("ebasketball", "⭐ picks: 🔥 at 65–80¢", lambda: bets("ebasketball", lambda x, a: x.get("fire") and 0.65 <= a <= 0.80)),
     ("esoccer", "only the 🔥 picks", lambda: bets("esoccer", lambda x, a: x.get("fire"))),
     ("cs2", "only the ⭐ picks", cs2),

@@ -72,9 +72,14 @@ def main():
                              score=(sc if a else sc[::-1]) if sc else None))
     out = dict(generatedAt=datetime.now(timezone.utc).isoformat(timespec="seconds"), slots=SLOTS, fromHour=FROM_HOUR, utcOffset=UTC_OFF, liveSince=LIVE_SINCE,
                record=dict(replay=record([r for r in rows if r["day"] < LIVE_SINCE]), live=record([r for r in rows if r["day"] >= LIVE_SINCE])), picks=rows[-120:])
+    try:   # second sport, own slots and own record
+        import top3_women
+        out["women"] = top3_women.update()
+    except Exception as e:  # noqa: BLE001
+        print(f"top3 women: {e}", file=sys.stderr)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
-    print(f"OK top3: {out['record']}", file=sys.stderr)
+    print(f"OK top3: {out['record']} · women: {(out.get('women') or {}).get('record')}", file=sys.stderr)
 
 
 if __name__ == "__main__":

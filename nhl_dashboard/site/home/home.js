@@ -55,7 +55,7 @@ async function boot() {
   const L = lin || {};
   const groups = [
     ["Bet with these", [
-      { name: "Top 3 of the day", href: "../top3/", icon: "🏆", bg: "#ff8a2b22", badge: ["b-edge", "NEW"], desc: "At most three eBasketball picks a day, each with the highest price worth paying." },
+      { name: "Top 3 of the day", href: "../top3/", icon: "🏆", bg: "#ff8a2b22", badge: ["b-edge", "NEW"], desc: "Up to three picks a day in eBasketball and in women's college basketball, each with the highest price worth paying." },
       { name: "Alert Picks", href: "../alerts/", icon: "📲", bg: "#0aac2322", badge: ["b-edge", "EDGE"], desc: "The bot's picks with the live price. Your phone gets an alert when one is ready.",
         live: `⚽ ${esF.length} eSoccer 🔥 in the next 2 h · 🏀 ${ebF.length} eBasketball 🔥 in 3 h` },
       { name: "Best Bets", href: "../best/", icon: "⭐", bg: "#f2a60022", desc: "Only the picks that follow the bot rules, with results (✅ Results tab)." },
@@ -85,8 +85,8 @@ async function boot() {
         live: cb ? `${(cb.picks || []).filter((p) => p.lane === "lock").length} 🎯 70%+ · ${(cb.picks || []).length} combo${(cb.picks || []).length === 1 ? "" : "s"} open` : "" },
     ]],
   ];
-  const win = winners(best, groups.flatMap(([, ts]) => ts)), up = new Set(win ? best.apps.map((a) => HREF[a.id]) : []);
-  $("#tiles").innerHTML = win + groups.map(([g, ts]) => [win ? g.replace("Bet with these", "Tools") : g, ts.filter((t) => !up.has(t.href))]).filter(([, ts]) => ts.length).map(([g, ts]) => `<div class="sec">${esc(g)}</div><div class="grid">${ts.map(tile).join("")}</div>`).join("");
+  const win = $("#best").innerHTML = winners(best, groups.flatMap(([, ts]) => ts)), up = new Set(win ? best.apps.map((a) => HREF[a.id]) : []);
+  $("#tiles").innerHTML = groups.map(([g, ts]) => [win ? g.replace("Bet with these", "Tools") : g, ts.filter((t) => !up.has(t.href))]).filter(([, ts]) => ts.length).map(([g, ts]) => `<div class="sec">${esc(g)}</div><div class="grid">${ts.map(tile).join("")}</div>`).join("");
 }
 $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} });
 try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
