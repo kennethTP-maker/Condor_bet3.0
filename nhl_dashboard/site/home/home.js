@@ -19,9 +19,23 @@ function tile(t) {
     <div class="t">${esc(t.name)}${t.badge ? `<span class="badge ${t.badge[0]}">${esc(t.badge[1])}</span>` : ""}</div>
     <div class="d">${esc(t.desc)}</div>${t.live ? `<div class="live">${t.live}</div>` : ""}</div></a>`;
 }
+/* 🟢 Jan 2: the apps in profit right now, apart from the rest. best.json only lists apps whose live record makes money. */
+const HREF = { ebasketball: "../ebasketball/", esoccer: "../esoccer/", nba: "../nba/", nhl: "../", top3: "../top3/", cs2: "../cs2/", parlays: "../parlays/", ladder: "../ladder/", soccer: "../soccer/", totals: "../totals/", combos: "../combos/" };
+function winners(B, apps) {
+  const A = ((B && B.apps) || []).map((a) => ({ ...a, t: apps.find((t) => t.href === HREF[a.id]) })).filter((a) => a.t);
+  if (!A.length) return "";
+  const row = (main, sub) => (a, i) => `<a class="wr" href="${a.t.href}"><span class="wn">${i + 1}</span><span class="ic" style="background:${a.t.bg}">${a.t.icon}</span>
+    <span class="wt"><b>${esc(a.t.name)}</b><small>${esc(a.what)}${a.few ? ` · <i>few bets yet</i>` : ""}</small></span><span class="wv"><b>${main(a)}</b><small>${sub(a)}</small></span></a>`;
+  const pct = (x) => Math.round(x * 100) + "%", rank = (k) => (a, b) => a.few - b.few || b[k] - a[k];
+  const box = (h, s, xs, f) => `<div class="win"><div class="wh">${h}<small>${s}</small></div>${xs.map(f).join("")}</div>`;
+  return `<div class="sec up">🟢 Best apps right now</div><div class="wins">
+    ${box("💰 Most profit", "profit on every dollar bet", [...A].sort(rank("roi")), row((a) => `+${pct(a.roi)}`, (a) => `$5 each: +$${Math.round(a.usd5)}`))}
+    ${box("🎯 Most accurate", "how often they win", A.filter((a) => a.hit >= 0.6).sort(rank("hit")), row((a) => pct(a.hit), (a) => `${a.won} of ${a.n}`))}</div>
+    <p class="wp">Live results at Kalshi's real prices. An app leaves this list by itself when it stops making money.</p>`;
+}
 async function boot() {
-  const [es, eb, cs, lad, par, lin, ud, sp, rad, cb] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
-    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../underdog/data/underdog.json", "../soccer/data/soccer.json", "../radar/data/radar.json", "../combos/data/combos.json"].map(J));
+  const [es, eb, cs, lad, par, lin, ud, sp, rad, cb, best] = await Promise.all(["../esoccer/data/esoccer.json", "../ebasketball/data/ebasketball.json", "../cs2/data/cs2.json",
+    "../ladder/data/ladder.json", "../parlays/data/parlays.json", "../lines/data/lines.json", "../underdog/data/underdog.json", "../soccer/data/soccer.json", "../radar/data/radar.json", "../combos/data/combos.json", "data/best.json"].map(J));
   const h = new Date().getHours();
   const night = h < 11;
   $("#hello").textContent = (h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening") + " · " + new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -71,7 +85,8 @@ async function boot() {
         live: cb ? `${(cb.picks || []).filter((p) => p.lane === "lock").length} 🎯 70%+ · ${(cb.picks || []).length} combo${(cb.picks || []).length === 1 ? "" : "s"} open` : "" },
     ]],
   ];
-  $("#tiles").innerHTML = groups.map(([g, ts]) => `<div class="sec">${esc(g)}</div><div class="grid">${ts.map(tile).join("")}</div>`).join("");
+  const win = winners(best, groups.flatMap(([, ts]) => ts)), up = new Set(win ? best.apps.map((a) => HREF[a.id]) : []);
+  $("#tiles").innerHTML = win + groups.map(([g, ts]) => [win ? g.replace("Bet with these", "Tools") : g, ts.filter((t) => !up.has(t.href))]).filter(([, ts]) => ts.length).map(([g, ts]) => `<div class="sec">${esc(g)}</div><div class="grid">${ts.map(tile).join("")}</div>`).join("");
 }
 $("#theme-btn").addEventListener("click", () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); r.dataset.theme = cur === "dark" ? "light" : "dark"; try { localStorage.setItem("es-theme", r.dataset.theme); } catch (e) {} });
 try { const t = localStorage.getItem("es-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
