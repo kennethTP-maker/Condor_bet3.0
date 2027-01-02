@@ -492,3 +492,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+    try:   # the home page ranking reads every app's record: this is the last data script of the run
+        import home_best
+        home_best.main()
+    except Exception as e:  # noqa: BLE001
+        print("home best:", e)
